@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Exports the platformer to Web (HTML5) with headless Godot and prepares it
+# for hosting where files must stay under 32 MiB: the .wasm is gzipped and a
+# small fetch shim in index.html decompresses it in the browser.
+# Usage: tools/export_web.sh [path-to-godot-binary]
+set -euo pipefail
+GODOT="${1:-${GODOT:-godot}}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT="$ROOT/brackleys-beginner-tutorial"
+OUT="$ROOT/build/web"
+
+rm -rf "$OUT" && mkdir -p "$OUT"
+"$GODOT" --headless --path "$PROJECT" --import >/dev/null 2>&1 || true
+"$GODOT" --headless --path "$PROJECT" --export-release "Web" "$OUT/index.html"
+
+# The host only serves known file types, so ship the engine (.wasm, gzipped)
+# and the game data (.pck) as base64 text; the shim below decodes them.
+gzip -9 -c "$OUT/index.wasm" | base64 -w0 > "$OUT/index.wasm.txt"
+base64 -w0 "$OUT/index.pck" > "$OUT/index.pck.txt"
+rm "$OUT/index.wasm" "$OUT/index.pck"
+
+python3 - "$OUT/index.html" <<'PY'
+import sys
+p = sys.argv[1]
+html = open(p, encoding="utf-8").read()
+shim = """<meta name="claude:search" content="Knight's Quest is a small 2D pixel-art platformer made with Godot. Run and jump a little knight across grassy blocks, collect coins and avoid enemies, using on-screen touch buttons or the keyboard.">
+<script>
+// The engine asks for index.wasm and index.pck; serve the base64 .txt copies
+// (the .wasm one is also gzipped) and decode them here.
+(() => {
+  const realFetch = window.fetch.bind(window);
+  const fromB64 = (s) => {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
+    const bin = atob(s), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const m = /index\\.(wasm|pck)(\\?|$)/.exec(url);
+    if (!m) return realFetch(input, init);
+    const res = await realFetch(url.replace('index.' + m[1], 'index.' + m[1] + '.txt'), init);
+    let buf = fromB64((await res.text()).trim());
+    if (buf[0] === 0x1f && buf[1] === 0x8b) {
+      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+      buf = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    const type = m[1] === 'wasm' ? 'application/wasm' : 'application/octet-stream';
+    return new Response(buf, { status: 200, headers: { 'Content-Type': type, 'Content-Length': String(buf.length) } });
+  };
+})();
+</script>
+"""
+html = html.replace("<title>Brackleys beginner tutorial</title>", "<title>Knight's Quest</title>\n" + shim, 1)
+open(p, "w", encoding="utf-8").write(html)
+PY
+echo "Web build ready in $OUT"
