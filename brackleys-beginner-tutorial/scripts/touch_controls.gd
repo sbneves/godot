@@ -1,19 +1,20 @@
 extends CanvasLayer
-## On-screen buttons for touch devices (iPhone/iPad). Each button presses the
-## same input action the keyboard uses, so player.gd and pause_menu.gd need no
-## changes. Buttons only show when a touchscreen is present.
+## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
+## move, plus jump and pause buttons. Each one presses the same input action
+## the keyboard uses, so player.gd and pause_menu.gd need no changes. The
+## controls only show when a touchscreen is present.
 
 const BUTTON_SIZE := 96.0
 const SPACING := 24.0
 const MIN_MARGIN := 24.0
 
-@onready var left_button: TouchScreenButton = $Left
-@onready var right_button: TouchScreenButton = $Right
+@onready var joystick: VirtualJoystick = $Joystick
 @onready var jump_button: TouchScreenButton = $Jump
 @onready var pause_button: TouchScreenButton = $Pause
 
 
 func _ready() -> void:
+	joystick.visible = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -31,8 +32,8 @@ func _layout() -> void:
 	var right := view_size.x - insets.size.x - MIN_MARGIN
 	var bottom := view_size.y - insets.size.y - MIN_MARGIN
 
-	left_button.position = Vector2(left, bottom - BUTTON_SIZE)
-	right_button.position = Vector2(left + BUTTON_SIZE + SPACING, bottom - BUTTON_SIZE)
+	# The stick fills a square in the bottom-left corner.
+	joystick.position = Vector2(left, bottom - joystick.size.y)
 	jump_button.position = Vector2(right - BUTTON_SIZE, bottom - BUTTON_SIZE)
 	pause_button.position = Vector2(right - BUTTON_SIZE, top)
 

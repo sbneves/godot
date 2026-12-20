@@ -15,7 +15,7 @@ func _ready() -> void:
 	if OS.has_feature("web") or OS.has_feature("mobile"):
 		quit_button.hide()
 	if DisplayServer.is_touchscreen_available():
-		hint_label.text = "Use the on-screen buttons to move, jump and pause"
+		hint_label.text = "Use the stick to move and the buttons to jump and pause"
 	start_button.grab_focus()
 
 
