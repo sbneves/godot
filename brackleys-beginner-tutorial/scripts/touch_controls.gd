@@ -1,19 +1,28 @@
 extends CanvasLayer
-## On-screen buttons for touch devices (iPhone/iPad). Each button presses the
-## same input action the keyboard uses, so player.gd and pause_menu.gd need no
-## changes. Buttons only show when a touchscreen is present.
+## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
+## move, plus jump and pause buttons. Each one presses the same input action
+## the keyboard uses, so player.gd and pause_menu.gd need no changes. The
+## controls only show when a touchscreen is present.
 
 const BUTTON_SIZE := 96.0
 const SPACING := 24.0
 const MIN_MARGIN := 24.0
+## Extra room between the stick and the screen edges, so the thumb is not
+## pushed against the corner.
+const STICK_INSET := Vector2(40.0, 24.0)
+## The jump button is 50% bigger than the others (its SVG is imported at 1.5x)
+## and mirrors the stick on the right side.
+const JUMP_SIZE := BUTTON_SIZE * 1.5
+## Transparent margin around the circle inside the button SVGs (4 of 96 px).
+const SVG_PADDING := 4.0 / 96.0
 
-@onready var left_button: TouchScreenButton = $Left
-@onready var right_button: TouchScreenButton = $Right
+@onready var joystick: VirtualJoystick = $Joystick
 @onready var jump_button: TouchScreenButton = $Jump
 @onready var pause_button: TouchScreenButton = $Pause
 
 
 func _ready() -> void:
+	joystick.visible = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -31,9 +40,12 @@ func _layout() -> void:
 	var right := view_size.x - insets.size.x - MIN_MARGIN
 	var bottom := view_size.y - insets.size.y - MIN_MARGIN
 
-	left_button.position = Vector2(left, bottom - BUTTON_SIZE)
-	right_button.position = Vector2(left + BUTTON_SIZE + SPACING, bottom - BUTTON_SIZE)
-	jump_button.position = Vector2(right - BUTTON_SIZE, bottom - BUTTON_SIZE)
+	# The stick fills a square in the bottom-left corner.
+	joystick.position = Vector2(left + STICK_INSET.x, bottom - joystick.size.y - STICK_INSET.y)
+	# Same distance from the screen edges to the drawn circle as the stick.
+	var stick_padding := (joystick.size.x - joystick.joystick_size) / 2.0
+	var jump_inset := STICK_INSET + Vector2.ONE * (stick_padding - JUMP_SIZE * SVG_PADDING)
+	jump_button.position = Vector2(right - JUMP_SIZE - jump_inset.x, bottom - JUMP_SIZE - jump_inset.y)
 	pause_button.position = Vector2(right - BUTTON_SIZE, top)
 
 
