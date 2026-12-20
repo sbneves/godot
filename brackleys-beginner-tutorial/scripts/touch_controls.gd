@@ -7,6 +7,9 @@ extends CanvasLayer
 const BUTTON_SIZE := 96.0
 const SPACING := 24.0
 const MIN_MARGIN := 24.0
+## Extra room between the stick and the screen edges, so the thumb is not
+## pushed against the corner.
+const STICK_INSET := Vector2(40.0, 24.0)
 
 @onready var joystick: VirtualJoystick = $Joystick
 @onready var jump_button: TouchScreenButton = $Jump
@@ -33,7 +36,7 @@ func _layout() -> void:
 	var bottom := view_size.y - insets.size.y - MIN_MARGIN
 
 	# The stick fills a square in the bottom-left corner.
-	joystick.position = Vector2(left, bottom - joystick.size.y)
+	joystick.position = Vector2(left + STICK_INSET.x, bottom - joystick.size.y - STICK_INSET.y)
 	jump_button.position = Vector2(right - BUTTON_SIZE, bottom - BUTTON_SIZE)
 	pause_button.position = Vector2(right - BUTTON_SIZE, top)
 
