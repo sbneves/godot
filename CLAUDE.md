@@ -1,0 +1,48 @@
+# Guia para o Claude neste repositório
+
+Repositório de aprendizado de Godot (GDScript). O dono trabalha **pelo iPhone**, em sessões do Claude Code na nuvem: não há desktop, editor do Godot nem Xcode. Tudo é feito editando os arquivos de texto do projeto e usando o Godot em modo headless.
+
+## Projetos
+
+- `brackleys-beginner-tutorial/` — **projeto principal**: o platformer "Knight's Quest" (Godot 4.7, cena inicial `scenes/main_menu.tscn`).
+- `brackeys_platformer_assets/` — assets originais do tutorial.
+- `first-script/`, `getting-started/`, `instancing_starter/`, `pong/` — exercícios antigos; não mexer sem pedido.
+- `tools/export_web.sh` — exporta o platformer para Web.
+- `build/` — saída da exportação (ignorada pelo git).
+
+## Ambiente
+
+O ambiente de nuvem "Godot" roda um script de setup que instala o Godot 4.7.1 em `/opt/godot/godot` (comando `godot` no PATH) e os templates de exportação **Web** (só eles). Se `godot` não existir na sessão, baixe de `https://github.com/godotengine/godot/releases/download/4.7.1-stable/` o `Godot_v4.7.1-stable_linux.x86_64.zip` e extraia `templates/web_*` e `templates/version.txt` do `Godot_v4.7.1-stable_export_templates.tpz` para `~/.local/share/godot/export_templates/4.7.1.stable/`.
+
+## Fluxo de trabalho
+
+1. Editar cenas (`.tscn`), scripts (`.gd`) e `project.godot` direto como texto.
+2. Validar: `godot --headless --path brackleys-beginner-tutorial --import` e procurar `ERROR`/`SCRIPT ERROR` na saída.
+3. Exportar: `tools/export_web.sh godot` (gera `build/web/`).
+4. Testar no Chromium com Playwright: servir `build/web` com `python3 -m http.server` e abrir com `hasTouch: true`; toques simulados via CDP `Input.dispatchTouchEvent`. Tirar screenshots para conferir layout.
+5. Atualizar o artefato do jogo com os arquivos de `build/web/` (ver abaixo) para o dono testar no Safari do iPhone.
+6. Commit, push na branch de trabalho e PR quando pedido.
+
+### Artefato do jogo
+
+O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`). Atualize **esse mesmo** artefato com `publish_files` (slug + versão atual de `get_artifact`) em vez de criar outro, enviando os 9 arquivos de `build/web/`: `index.html`, `index.js`, `index.wasm.txt`, `index.pck.txt`, `index.audio.worklet.js`, `index.audio.position.worklet.js`, `index.png`, `index.icon.png`, `index.apple-touch-icon.png`.
+
+### Por que a exportação Web é diferente do padrão
+
+- A hospedagem do artefato limita cada arquivo a 32 MiB e só aceita certas extensões (não aceita `.pck` nem `.gz`). O `.wasm` do Godot tem ~39 MB.
+- Por isso `tools/export_web.sh` grava o `.wasm` comprimido com gzip e em base64 (`index.wasm.txt`) e o `.pck` em base64 (`index.pck.txt`), e injeta no `index.html` um shim de `fetch` que decodifica os dois no navegador. Não troque para os arquivos `.wasm`/`.pck` crus.
+- O preset "Web" em `export_presets.cfg` é **single-threaded** (`variant/thread_support=false`): a hospedagem não envia os cabeçalhos de cross-origin isolation exigidos pela versão com threads.
+- O projeto usa o renderer Forward Plus no desktop; na Web o Godot usa Compatibility automaticamente.
+
+## Controles de toque (`brackleys-beginner-tutorial`)
+
+- `scenes/touch_controls.tscn` + `scripts/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
+- Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
+- `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
+- `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
+- Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
+
+## Observações
+
+- Logo no começo da fase há um degrau mais alto: o cavaleiro para ali até pular. É design da fase, não bug.
+- O dono escreve em português: responda em português.
