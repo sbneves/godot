@@ -37,7 +37,7 @@ shim = """<meta name="claude:search" content="Knight's Quest is a small 2D pixel
   };
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.url;
-    const m = /index\\.(wasm|pck)(\?|$)/.exec(url);
+    const m = /index\\.(wasm|pck)(\\?|$)/.exec(url);
     if (!m) return realFetch(input, init);
     const res = await realFetch(url.replace('index.' + m[1], 'index.' + m[1] + '.txt'), init);
     let buf = fromB64((await res.text()).trim());
