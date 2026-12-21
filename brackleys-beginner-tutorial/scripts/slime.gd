@@ -11,11 +11,14 @@ var direction = 1
 # Called every frame. 'delta' is the elapsed time since the previous frame.
 func _process(delta: float) -> void:
 	
+	var old_direction = direction
 	if ray_cast_right.is_colliding():
 		direction = -1
 		animated_sprite.flip_h = true
 	if ray_cast_left.is_colliding():
 		direction = 1
 		animated_sprite.flip_h = false
+	if direction != old_direction:
+		Debug.event("slime", "%s turned %s at x=%.0f" % [name, "left" if direction < 0 else "right", position.x])
 	
 	position.x += direction * SPEED * delta

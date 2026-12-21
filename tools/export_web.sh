@@ -51,7 +51,12 @@ shim = """<meta name="claude:search" content="Knight's Quest is a small 2D pixel
 })();
 </script>
 """
-html = html.replace("<title>Brackleys beginner tutorial</title>", "<title>Knight's Quest</title>\n" + shim, 1)
+import re
+# Put the shim right after <title>, whatever the project name is, and stop the
+# build if it is missing: without it the page can't load the .txt files.
+html, n = re.subn(r"<title>.*?</title>", lambda m: m.group(0) + "\n" + shim, html, count=1)
+if n != 1:
+    sys.exit("export_web.sh: <title> not found in index.html, fetch shim not injected")
 open(p, "w", encoding="utf-8").write(html)
 PY
 echo "Web build ready in $OUT"

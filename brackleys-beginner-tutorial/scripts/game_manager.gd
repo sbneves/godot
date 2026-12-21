@@ -10,4 +10,5 @@ func _ready() -> void:
 
 func add_point():
 	score += 1
+	Debug.event("score", "%d -> %d" % [score - 1, score])
 	score_label.text = "You collected " + str(score) + " coins."

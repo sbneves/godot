@@ -25,11 +25,15 @@ func _ready() -> void:
 	joystick.visible = DisplayServer.is_touchscreen_available()
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+	Debug.event("touch", "touchscreen %s" % DisplayServer.is_touchscreen_available())
 
 
 func _process(_delta: float) -> void:
 	# Hide the controls behind the pause menu.
-	visible = not get_tree().paused
+	var should_show := not get_tree().paused
+	if should_show != visible:
+		Debug.event("touch", "controls %s" % ("shown" if should_show else "hidden"))
+	visible = should_show
 
 
 func _layout() -> void:
@@ -47,6 +51,8 @@ func _layout() -> void:
 	var jump_inset := STICK_INSET + Vector2.ONE * (stick_padding - JUMP_SIZE * SVG_PADDING)
 	jump_button.position = Vector2(right - JUMP_SIZE - jump_inset.x, bottom - JUMP_SIZE - jump_inset.y)
 	pause_button.position = Vector2(right - BUTTON_SIZE, top)
+	Debug.event("touch", "layout view %s stick %s jump %s pause %s" % [
+		view_size, joystick.position, jump_button.position, pause_button.position])
 
 
 ## Returns the notch / home-indicator insets in viewport units:

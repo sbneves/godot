@@ -4,5 +4,6 @@ extends Area2D
 @onready var animation_player: AnimationPlayer = $AnimationPlayer
 
 func _on_body_entered(body: Node2D) -> void:
+	Debug.event("coin", "%s picked up by %s" % [name, body.name])
 	game_manager.add_point()
 	animation_player.play("pickup")

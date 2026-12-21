@@ -6,8 +6,6 @@ const MAX_HEALTH = 2
 const DEATH_TIME = 2.0  # Time before scene reload
 const DAMAGE_TIME = 1.0
 var health
-var is_dead = false
-var is_taking_damage = false
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 # Animation state enum for type safety
@@ -24,14 +22,15 @@ enum PlayerState {
 	DEATH,
 	DAMAGE
 }
-var player_state : PlayerState
+var player_state := PlayerState.NORMAL
+var _was_on_floor := true
 
 func _ready() -> void:
 	health = MAX_HEALTH
-	player_state = PlayerState.NORMAL
+	Debug.event("player", "ready at %s hp %d" % [position, health])
 
 func _physics_process(delta: float) -> void:
-	if is_dead or is_taking_damage:
+	if player_state != PlayerState.NORMAL:
 		move_and_slide()
 		return
 		
@@ -39,6 +38,21 @@ func _physics_process(delta: float) -> void:
 	handle_input()
 	play_animation()
 	move_and_slide()
+	if is_on_floor() != _was_on_floor:
+		_was_on_floor = is_on_floor()
+		Debug.event("player", "%s at %s" % ["landed" if _was_on_floor else "left floor", position.round()])
+
+func set_state(new_state: PlayerState) -> void:
+	if new_state == player_state:
+		return
+	Debug.event("player", "state %s -> %s hp %d" % [
+		PlayerState.keys()[player_state], PlayerState.keys()[new_state], health])
+	player_state = new_state
+
+func play(anim: String) -> void:
+	if animated_sprite.animation != anim:
+		Debug.event("player", "anim %s -> %s" % [animated_sprite.animation, anim])
+	animated_sprite.play(anim)
 
 func apply_gravity(delta: float) -> void:
 	# Add the gravity.
@@ -49,6 +63,7 @@ func handle_input() -> void:
 	# Handle jump.
 	if Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = JUMP_VELOCITY
+		Debug.event("player", "jump at %s" % position.round())
 
 	# Get the input direction: -1, 0, 1
 	var direction := Input.get_axis("move_left", "move_right")
@@ -76,31 +91,38 @@ func play_animation() -> void:
 	else:
 		new_state = AnimationState.RUN
 	
-	animated_sprite.play(new_state)
+	play(new_state)
 
-func take_damage(dmg: int) -> void:
+func take_damage(dmg: int, source: Node = null) -> void:
+	# A dead knight stays dead: no damage animation over the death one.
+	if player_state == PlayerState.DEATH:
+		return
+	Debug.event("player", "took %d damage from %s hp %d -> %d" % [
+		dmg, source.name if source else "?", health, health - dmg])
 	health -= dmg
-	if health <= 0 and is_dead == false:
+	if health <= 0:
 		die()
 	else:
-		is_taking_damage = true
-		animated_sprite.play("damage")
+		set_state(PlayerState.DAMAGE)
+		play(AnimationState.DAMAGE)
 		get_tree().create_timer(DAMAGE_TIME, false).timeout.connect(_on_damage_timer_timeout)
 		
 
 func _on_damage_timer_timeout() -> void:
-	is_taking_damage = false
+	if player_state == PlayerState.DAMAGE:
+		set_state(PlayerState.NORMAL)
 	
 func die() -> void:
-	if is_dead:
+	if player_state == PlayerState.DEATH:
 		return
 	
-	is_dead = true
+	set_state(PlayerState.DEATH)
 	velocity.x = 0
-	animated_sprite.play("death")
+	play(AnimationState.DEATH)
 
 	get_tree().create_timer(DEATH_TIME, false).timeout.connect(_on_death_timer_timeout)
 
 
 func _on_death_timer_timeout() -> void:
+	Debug.event("player", "death timer done, reloading level")
 	get_tree().reload_current_scene()
