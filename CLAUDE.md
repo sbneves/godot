@@ -40,6 +40,8 @@ O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5
 - Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
+- O jogador pode mover e redimensionar cada controle em Pausa > Options > Adjust Buttons (`start_editing()`): todo filho direto do `TouchControls` que seja `VirtualJoystick` ou `TouchScreenButton` entra automaticamente. Ao criar um controle novo, calcule a posição padrão em `_layout()` usando `control_size()` (já escalado); o deslocamento e a escala do jogador são aplicados depois.
+- `scripts/settings.gd` é o autoload `Settings`: volume de música/efeitos (buses `Music` e `SFX`, multiplicando o volume do `default_bus_layout.tres`) e layout dos controles, salvos em `user://settings.cfg` (IndexedDB na Web). Os testes usam `Settings.persist = false`.
 - Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
 
 ## Debug e testes automáticos
