@@ -111,9 +111,11 @@ target_position = Vector2(-9, 0)
 stream = ExtResource("3_hurt")
 volume_db = -4.0
 pitch_scale = 1.4
+bus = &"SFX"
 
 [node name="DeathSound" type="AudioStreamPlayer2D" parent="." unique_id=1740502302]
 stream = ExtResource("4_expl")
 volume_db = -6.0
+bus = &"SFX"
 
 [connection signal="body_entered" from="Area2D" to="Area2D" method="_on_body_entered"]

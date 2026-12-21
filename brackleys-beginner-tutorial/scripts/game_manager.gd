@@ -5,6 +5,8 @@ var score = 0
 @onready var jump_hint: Label = $"../Labels/Label"
 
 func _ready() -> void:
+	# After a death the music stopped: start it again with the level.
+	Music.play_level()
 	if DisplayServer.is_touchscreen_available():
 		jump_hint.text = "Tap the jump button"
 

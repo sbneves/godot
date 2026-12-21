@@ -23,6 +23,7 @@ buses/default_bus_layout="uid://cnlywgmbcnq81"
 
 Music="*uid://bg02itik5kkxf"
 Debug="*res://scripts/debug_log.gd"
+Transition="*res://scripts/transition.gd"
 
 [display]
 

@@ -3,6 +3,7 @@
 [ext_resource type="Texture2D" uid="uid://bu362m42d6oxx" path="res://assets/sprites/knight.png" id="1_3vyb7"]
 [ext_resource type="Script" uid="uid://b52bemtfqsmmc" path="res://scripts/player.gd" id="1_g2els"]
 [ext_resource type="Script" path="res://scripts/spell_caster.gd" id="2_caster"]
+[ext_resource type="AudioStream" uid="uid://cojhqgncr6n7p" path="res://assets/sounds/hurt.wav" id="3_hurt"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_31cv2"]
 atlas = ExtResource("1_3vyb7")
@@ -258,3 +259,7 @@ shape = SubResource("CircleShape2D_li2ur")
 [node name="SpellCaster" type="Node2D" parent="." unique_id=1740502211]
 position = Vector2(0, -10)
 script = ExtResource("2_caster")
+
+[node name="HurtSound" type="AudioStreamPlayer" parent="." unique_id=1764021901]
+stream = ExtResource("3_hurt")
+bus = &"SFX"

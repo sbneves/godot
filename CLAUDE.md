@@ -41,7 +41,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 
 - `scenes/touch_controls.tscn` + `scripts/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, o **analógico de mira** (`Aim`, ponta roxa) logo à esquerda do pulo, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
 - Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
-- **Magia**: `scripts/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `scenes/spell.tscn` (`scripts/spell.gd`). Segurar o analógico de mira (ações `aim_*`) dispara na direção apontada a cada `COOLDOWN`; um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH. O projétil chama `take_hit()` no pai da área que tocar (hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
+- **Magia**: `scripts/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `scenes/spell.tscn` (`scripts/spell.gd`). Arrastar o analógico de mira (ações `aim_*`) só mira: aparece uma linha pontilhada com a trajetória, cortada na primeira parede. Soltar o analógico dispara naquela direção (pedido do dono: nada de disparo contínuo). Um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH. O projétil chama `take_hit()` no pai da área que tocar (hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
 - Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
@@ -53,6 +53,12 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web.
+
+## Dano, morte e música
+
+- Dano não mortal (`player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Queda na killzone chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
+- Morte: hit stop maior, pulinho (não na queda), `Music.play_death()` e depois `Transition.reload_scene()` (fade para preto, autoload `scripts/transition.gd`).
+- `Music` (autoload `scenes/music.tscn` + `scripts/music.gd`, `AudioStreamPlayer` não posicional): `play_level()` é chamado pelo `GameManager` ao carregar a fase; `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
 
 ## Observações
 
