@@ -23,6 +23,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func set_paused(value: bool) -> void:
+	if value != get_tree().paused:
+		Debug.event("pause", "paused" if value else "resumed")
 	get_tree().paused = value
 	visible = value
 	if value:
@@ -35,11 +37,13 @@ func _on_resume_button_pressed() -> void:
 
 func _on_restart_button_pressed() -> void:
 	set_paused(false)
+	Debug.event("pause", "restart level")
 	get_tree().reload_current_scene()
 
 
 func _on_main_menu_button_pressed() -> void:
 	set_paused(false)
+	Debug.event("pause", "back to main menu")
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 

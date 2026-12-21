@@ -17,7 +17,7 @@ O ambiente de nuvem "Godot" roda um script de setup que instala o Godot 4.7.1 em
 ## Fluxo de trabalho
 
 1. Editar cenas (`.tscn`), scripts (`.gd`) e `project.godot` direto como texto.
-2. Validar: `godot --headless --path brackleys-beginner-tutorial --import` e procurar `ERROR`/`SCRIPT ERROR` na saída.
+2. Validar: `godot --headless --path brackleys-beginner-tutorial --import` e procurar `ERROR`/`SCRIPT ERROR` na saída. Depois rodar os cenários de teste (ver "Debug e testes automáticos").
 3. Exportar: `tools/export_web.sh godot` (gera `build/web/`).
 4. Testar no Chromium com Playwright: servir `build/web` com `python3 -m http.server` e abrir com `hasTouch: true`; toques simulados via CDP `Input.dispatchTouchEvent`. Tirar screenshots para conferir layout.
 5. Atualizar o artefato do jogo com os arquivos de `build/web/` (ver abaixo) para o dono testar no Safari do iPhone.
@@ -41,6 +41,14 @@ O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
 - Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
+
+## Debug e testes automáticos
+
+- `scripts/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
+- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento e pulo, de teclado ou toque), `coin`, `score`, `slime`, `killzone`, `pause`, `menu`, `scene`, `touch`.
+- Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
+- O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
+- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web.
 
 ## Observações
 

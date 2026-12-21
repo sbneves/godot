@@ -22,6 +22,7 @@ buses/default_bus_layout="uid://cnlywgmbcnq81"
 [autoload]
 
 Music="*uid://bg02itik5kkxf"
+Debug="*res://scripts/debug_log.gd"
 
 [display]
 
