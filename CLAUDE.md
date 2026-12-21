@@ -50,6 +50,12 @@ O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web.
 
+## Dano, morte e música
+
+- Dano não mortal (`player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Queda na killzone chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
+- Morte: hit stop maior, pulinho (não na queda), `Music.play_death()` e depois `Transition.reload_scene()` (fade para preto, autoload `scripts/transition.gd`).
+- `Music` (autoload `scenes/music.tscn` + `scripts/music.gd`, `AudioStreamPlayer` não posicional): `play_level()` é chamado pelo `GameManager` ao carregar a fase; `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
+
 ## Observações
 
 - Logo no começo da fase há um degrau mais alto: o cavaleiro para ali até pular. É design da fase, não bug.
