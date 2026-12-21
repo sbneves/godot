@@ -10,6 +10,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   music.gd/.tscn   Music: música de fundo, de fase e de morte
   transition.gd    Transition: fade para preto ao trocar de cena
   game_state.gd    GameState: lista de fases, fase atual, moedas, navegação
+  settings.gd      Settings: volumes e layout dos controles de toque (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
 enemies/     inimigos
