@@ -29,7 +29,6 @@ var player_state : PlayerState
 func _ready() -> void:
 	health = MAX_HEALTH
 	player_state = PlayerState.NORMAL
-	print(health)
 
 func _physics_process(delta: float) -> void:
 	if is_dead or is_taking_damage:
@@ -81,28 +80,23 @@ func play_animation() -> void:
 
 func take_damage(dmg: int) -> void:
 	health -= dmg
-	print(health)
 	if health <= 0 and is_dead == false:
 		die()
 	else:
-		print("take damage")
 		is_taking_damage = true
 		animated_sprite.play("damage")
 		get_tree().create_timer(DAMAGE_TIME, false).timeout.connect(_on_damage_timer_timeout)
 		
 
 func _on_damage_timer_timeout() -> void:
-	print("damage taken")
 	is_taking_damage = false
 	
 func die() -> void:
 	if is_dead:
 		return
 	
-	print("You died!")
 	is_dead = true
 	velocity.x = 0
-	print("Playing death")
 	animated_sprite.play("death")
 
 	get_tree().create_timer(DEATH_TIME, false).timeout.connect(_on_death_timer_timeout)
