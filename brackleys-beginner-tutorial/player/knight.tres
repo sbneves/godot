@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="PlayerStats" format=3]
+
+[ext_resource type="Script" path="res://player/player_stats.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+speed = 130.0
+jump_velocity = -300.0
+max_health = 2
+knockback = Vector2(120, -160)
+knockback_drag = 300.0
+stun_time = 0.4
+invulnerable_time = 2.0
+tint = Color(1, 1, 1, 1)

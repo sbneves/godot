@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://7a4qlqu3bl3l"]
+
+[ext_resource type="Script" path="res://game/game.gd" id="1_game"]
+[ext_resource type="PackedScene" uid="uid://6sxo714qusq" path="res://player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="3_pause"]
+[ext_resource type="PackedScene" path="res://ui/touch_controls.tscn" id="4_touch"]
+
+[node name="Game" type="Node2D" unique_id=1985138608]
+script = ExtResource("1_game")
+
+[node name="Player" parent="." unique_id=327376114 instance=ExtResource("2_player")]
+
+[node name="Camera2D" type="Camera2D" parent="Player" unique_id=1260978985]
+position = Vector2(0, -5)
+zoom = Vector2(4, 4)
+position_smoothing_enabled = true
+
+[node name="PauseMenu" parent="." instance=ExtResource("3_pause")]
+
+[node name="TouchControls" parent="." instance=ExtResource("4_touch")]

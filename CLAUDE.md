@@ -4,7 +4,7 @@ Repositório de aprendizado de Godot (GDScript). O dono trabalha **pelo iPhone**
 
 ## Projetos
 
-- `brackleys-beginner-tutorial/` — **projeto principal**: o platformer "Knight's Quest" (Godot 4.7, cena inicial `scenes/main_menu.tscn`).
+- `brackleys-beginner-tutorial/` — **projeto principal**: o platformer "Knight's Quest" (Godot 4.7, cena inicial `ui/main_menu.tscn`). Organização em pastas por assunto e receitas para nova fase, inimigo ou skin: **`brackleys-beginner-tutorial/ARCHITECTURE.md`** (leia antes de mexer na estrutura).
 - `brackeys_platformer_assets/` — assets originais do tutorial.
 - `first-script/`, `getting-started/`, `instancing_starter/`, `pong/` — exercícios antigos; não mexer sem pedido.
 - `tools/export_web.sh` — exporta o platformer para Web.
@@ -39,26 +39,27 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 
 ## Controles de toque (`brackleys-beginner-tutorial`)
 
-- `scenes/touch_controls.tscn` + `scripts/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, o **analógico de mira** (`Aim`, ponta roxa) logo à esquerda do pulo, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
+- `ui/touch_controls.tscn` + `ui/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, o **analógico de mira** (`Aim`, ponta roxa) logo à esquerda do pulo, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
 - Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
-- **Magia**: `scripts/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `scenes/spell.tscn` (`scripts/spell.gd`). Arrastar o analógico de mira (ações `aim_*`) só mira: aparece uma linha pontilhada com a trajetória, cortada na primeira parede. Soltar o analógico dispara naquela direção (pedido do dono: nada de disparo contínuo). Um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH. O projétil chama `take_hit()` no pai da área que tocar (hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
+- **Magia**: `player/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `player/spell.tscn` (`player/spell.gd`). Arrastar o analógico de mira (ações `aim_*`) só mira: aparece uma linha pontilhada com a trajetória, cortada na primeira parede. Soltar o analógico dispara naquela direção (pedido do dono: nada de disparo contínuo). Um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH (`player.can_act()`). O projétil chama `take_hit()` no pai da área que tocar (todo `Enemy`; hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
 - Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
 
 ## Debug e testes automáticos
 
-- `scripts/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
+- `autoload/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
 - Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
-- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web.
+- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
 
 ## Dano, morte e música
 
-- Dano não mortal (`player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Queda na killzone chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
-- Morte: hit stop maior, pulinho (não na queda), `Music.play_death()` e depois `Transition.reload_scene()` (fade para preto, autoload `scripts/transition.gd`).
-- `Music` (autoload `scenes/music.tscn` + `scripts/music.gd`, `AudioStreamPlayer` não posicional): `play_level()` é chamado pelo `GameManager` ao carregar a fase; `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
+- Valores do cavaleiro (velocidade, pulo, vida, knockback, stun, invulnerabilidade, aparência) ficam em `player/knight.tres` (`PlayerStats`), não em constantes.
+- Dano não mortal (`player/player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Quem fere é sempre um `HitBox` (`components/hitbox.gd`); a killzone é um HitBox com `is_fall = true`, que chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
+- Morte: hit stop maior, pulinho (não na queda), o Player emite `died` (o `game/game.gd` chama `Music.play_death()`) e depois `death_finished` (o `game.gd` chama `GameState.restart_level()`, que usa `Transition.reload_scene()`, fade para preto do autoload `autoload/transition.gd`).
+- `Music` (autoload `autoload/music.tscn` + `autoload/music.gd`, `AudioStreamPlayer` não posicional): `play_level(level.music)` é chamado pelo `game.gd` ao carregar a fase (fase sem música própria usa a padrão); `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
 
 ## Observações
 

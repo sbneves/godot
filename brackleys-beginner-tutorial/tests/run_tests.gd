@@ -8,12 +8,13 @@ extends SceneTree
 ## deterministic (the "t=" wall-clock time in the lines is then meaningless).
 ## (tests/ is left out of the Web export by export_presets.cfg.)
 
-const GAME := "res://scenes/game.tscn"
-const MAIN_MENU := "res://scenes/main_menu.tscn"
+const GAME := "res://game/game.tscn"
+const MAIN_MENU := "res://ui/main_menu.tscn"
 ## Most waits are short; the death timer needs ~2 s (120 frames).
 const DEFAULT_TIMEOUT := 180
 
 var debug: Node
+var game_state: Node  # autoload names are not in scope in a -s script
 var events: Array = []  # [category, message]
 var cursor := 0  # events before this index were already matched
 var failures: Array[String] = []
@@ -26,11 +27,13 @@ func _initialize() -> void:
 
 func _run() -> void:
 	debug = root.get_node("Debug")
+	game_state = root.get_node("GameState")
 	debug.enabled = true
 	debug.echo = "--verbose-events" in OS.get_cmdline_user_args()
 	debug.logged.connect(_on_logged)
 
 	await _scenario("menu start button opens the level", _test_menu_start)
+	await _scenario("game scene loads the level and spawns the knight", _test_level_loaded)
 	await _scenario("jump leaves the floor and lands", _test_jump)
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
@@ -39,6 +42,7 @@ func _run() -> void:
 	await _scenario("staying in the slime hurts again after invulnerability", _test_rehit_inside)
 	await _scenario("hit mid-jump falls instead of floating", _test_hit_mid_jump)
 	await _scenario("killzone kills and reloads the level", _test_killzone)
+	await _scenario("coins from a failed try don't count after the restart", _test_score_reset)
 	await _scenario("killzone kills even while invulnerable", _test_killzone_invulnerable)
 	await _scenario("death stops the music, the level restarts it", _test_death_music)
 	await _scenario("pause action pauses and resumes", _test_pause)
@@ -61,6 +65,16 @@ func _test_menu_start() -> void:
 	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
 
 
+func _test_level_loaded() -> void:
+	await _load(GAME)
+	var level := _level()
+	_check(level != null and level.scene_file_path == game_state.current_level_path(), "current level loaded")
+	var spawn: Vector2 = level.get_node("PlayerSpawn").global_position
+	_check(_player().global_position.distance_to(spawn) < 20.0, "knight starts at PlayerSpawn")
+	_check(_player().get_node("Camera2D").limit_bottom == level.camera_limit_bottom, "camera limits from the level")
+	_check(_player().health == _player().stats.max_health, "health from PlayerStats")
+
+
 func _test_jump() -> void:
 	await _load(GAME)
 	var player := _player()
@@ -74,11 +88,12 @@ func _test_jump() -> void:
 
 func _test_coin() -> void:
 	await _load(GAME)
-	var coin: Node2D = current_scene.get_node("Coins/Coin")
+	var coin: Node2D = _level().get_node("Coins/Coin")
 	_player().global_position = coin.global_position
 	_check(await _wait_event("coin", "Coin picked up by Player"), "coin event")
 	_check(await _wait_event("score", "0 -> 1"), "score event")
-	_check(current_scene.get_node("GameManager").score == 1, "GameManager.score == 1")
+	_check(game_state.score == 1, "game_state.score == 1")
+	_check(_level().get_node("Labels/ScoreLabel").text == "You collected 1 coins.", "score label updated")
 
 
 func _test_slime() -> void:
@@ -95,7 +110,7 @@ func _test_slime() -> void:
 func _test_knockback() -> void:
 	await _load(GAME)
 	var player := _player()
-	var slime: Node2D = current_scene.get_node("Enemies/Slime")
+	var slime: Node2D = _level().get_node("Enemies/Slime")
 	# Coming from the left: he must be pushed to the left and up.
 	player.global_position = slime.global_position + Vector2(-6, -2)
 	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
@@ -153,7 +168,7 @@ func _test_hit_mid_jump() -> void:
 	# Running right and jumping at the moment of the hit.
 	Input.action_press("move_right")
 	_touch_slime()
-	player.velocity.y = player.JUMP_VELOCITY
+	player.velocity.y = player.stats.jump_velocity
 	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
 	await _frames(20)
 	Input.action_release("move_right")
@@ -165,7 +180,7 @@ func _test_killzone() -> void:
 	await _load(GAME)
 	var player := _player()
 	player.global_position = Vector2(player.global_position.x, 150)
-	_check(await _wait_event("killzone", "Player fell in"), "killzone event")
+	_check(await _wait_event("killzone", "Killzone touched Player"), "killzone event")
 	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
 	_check(player.health == 0, "health stops at 0 (got %d)" % player.health)
 	var vy := player.velocity.y
@@ -173,7 +188,7 @@ func _test_killzone() -> void:
 	_check(player.velocity.y > vy, "dead knight keeps falling faster (vy %.0f -> %.0f)" % [vy, player.velocity.y])
 	_check(await _wait_event("player", "reloading level"), "death timer")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
-	_check(_player().health == _player().MAX_HEALTH, "full health after reload")
+	_check(_player().health == _player().stats.max_health, "full health after reload")
 
 
 func _test_killzone_invulnerable() -> void:
@@ -182,7 +197,7 @@ func _test_killzone_invulnerable() -> void:
 	_touch_slime()
 	_check(await _wait_event("player", "invulnerable for"), "hit first")
 	player.global_position = Vector2(player.global_position.x, 150)
-	_check(await _wait_event("killzone", "Player fell in"), "killzone event")
+	_check(await _wait_event("killzone", "Killzone touched Player"), "killzone event")
 	_check(await _wait_event("player", "state DAMAGE -> DEATH"), "dies anyway")
 
 
@@ -195,6 +210,20 @@ func _test_death_music() -> void:
 	# The new level's _ready runs before the scene_changed event.
 	_check(await _wait_event("music", "level music started"), "music starts again")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+
+
+func _test_score_reset() -> void:
+	game_state.start_game()
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+	var coin: Node2D = _level().get_node("Coins/Coin")
+	_player().global_position = coin.global_position
+	_check(await _wait_event("score", "0 -> 1"), "coin counted")
+	_player().global_position = Vector2(_player().global_position.x, 150)
+	_check(await _wait_event("player", "reloading level"), "death timer")
+	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	await _frames(2)
+	_check(game_state.score == 0, "score back to the level start (got %d)" % game_state.score)
 
 
 func _test_pause() -> void:
@@ -233,7 +262,7 @@ func _test_cast() -> void:
 func _test_spell_kills_slime() -> void:
 	await _load(GAME)
 	var player := _player()
-	var slime: Node2D = current_scene.get_node("Enemies/Slime")
+	var slime: Node2D = _level().get_node("Enemies/Slime")
 	# Freeze the slime where it walks and put the knight on the same ground,
 	# a little to its left (the start has a step that would block the shots).
 	slime.set_process(false)
@@ -243,8 +272,10 @@ func _test_spell_kills_slime() -> void:
 		await _cast_at(slime)
 		_check(await _wait_event("slime", "took 1 damage from Spell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
 	_check(await _wait_event("slime", "Slime died"), "slime died")
-	_check(await _wait_until(func(): return not is_instance_valid(slime)), "slime removed from the level")
-	_check(player.health == player.MAX_HEALTH, "knight unharmed")
+	# Capture the id, not the node: a lambda holding a freed node logs an error.
+	var slime_id := slime.get_instance_id()
+	_check(await _wait_until(func(): return not is_instance_id_valid(slime_id)), "slime removed from the level")
+	_check(player.health == player.stats.max_health, "knight unharmed")
 
 
 func _test_no_cast_when_hurt() -> void:
@@ -322,6 +353,10 @@ func _player() -> CharacterBody2D:
 	return current_scene.get_node("Player")
 
 
+func _level() -> Node2D:
+	return current_scene.get_node("Level")
+
+
 ## Holds the aim stick toward `target` until one spell is cast.
 func _cast_at(target: Node2D) -> void:
 	var dir := (target.global_position + Vector2(0, -6) - _player().global_position).normalized()
@@ -337,5 +372,5 @@ func _cast_at(target: Node2D) -> void:
 
 
 func _touch_slime() -> void:
-	var slime: Node2D = current_scene.get_node("Enemies/Slime")
+	var slime: Node2D = _level().get_node("Enemies/Slime")
 	_player().global_position = slime.global_position + Vector2(0, -2)

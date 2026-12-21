@@ -1,0 +1,32 @@
+[gd_scene format=3 uid="uid://6sxo714qusq"]
+
+[ext_resource type="SpriteFrames" path="res://player/knight_frames.tres" id="1_3vyb7"]
+[ext_resource type="Script" uid="uid://b52bemtfqsmmc" path="res://player/player.gd" id="1_g2els"]
+[ext_resource type="AudioStream" uid="uid://cojhqgncr6n7p" path="res://assets/sounds/hurt.wav" id="3_hurt"]
+[ext_resource type="Script" path="res://player/spell_caster.gd" id="2_caster"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_li2ur"]
+radius = 6.0
+
+[node name="Player" type="CharacterBody2D" unique_id=327376114]
+z_index = 5
+collision_layer = 2
+script = ExtResource("1_g2els")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1395297692]
+position = Vector2(0, -12)
+sprite_frames = ExtResource("1_3vyb7")
+animation = &"idle"
+autoplay = "idle"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1908844189]
+position = Vector2(0, -6)
+shape = SubResource("CircleShape2D_li2ur")
+
+[node name="HurtSound" type="AudioStreamPlayer" parent="." unique_id=1764021901]
+stream = ExtResource("3_hurt")
+bus = &"SFX"
+
+[node name="SpellCaster" type="Node2D" parent="." unique_id=1740502211]
+position = Vector2(0, -10)
+script = ExtResource("2_caster")
