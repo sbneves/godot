@@ -35,6 +35,7 @@ func _run() -> void:
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
 	await _scenario("two slime hits kill the knight", _test_two_hits)
+	await _scenario("hit mid-jump falls instead of floating", _test_hit_mid_jump)
 	await _scenario("killzone kills and reloads the level", _test_killzone)
 	await _scenario("pause action pauses and resumes", _test_pause)
 
@@ -95,12 +96,32 @@ func _test_two_hits() -> void:
 	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
 
 
+func _test_hit_mid_jump() -> void:
+	await _load(GAME)
+	var player := _player()
+	# Running right and jumping at the moment of the hit.
+	Input.action_press("move_right")
+	_touch_slime()
+	player.velocity.y = player.JUMP_VELOCITY
+	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
+	Input.action_release("move_right")
+	var x := player.global_position.x
+	await _frames(30)
+	_check(player.player_state == player.PlayerState.DAMAGE, "still in DAMAGE after 30 frames")
+	_check(player.velocity.y > 0 or player.is_on_floor(), "gravity pulls him down (vy=%.0f)" % player.velocity.y)
+	_check(absf(player.global_position.x - x) < 2.0, "no sideways slide (dx=%.1f)" % (player.global_position.x - x))
+
+
 func _test_killzone() -> void:
 	await _load(GAME)
 	var player := _player()
 	player.global_position = Vector2(player.global_position.x, 150)
 	_check(await _wait_event("killzone", "Player fell in"), "killzone event")
 	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
+	_check(player.health == 0, "health stops at 0 (got %d)" % player.health)
+	var vy := player.velocity.y
+	await _frames(10)
+	_check(player.velocity.y > vy, "dead knight keeps falling faster (vy %.0f -> %.0f)" % [vy, player.velocity.y])
 	_check(await _wait_event("player", "reloading level"), "death timer")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
 	_check(_player().health == _player().MAX_HEALTH, "full health after reload")
