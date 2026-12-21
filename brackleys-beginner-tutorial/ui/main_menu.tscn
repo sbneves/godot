@@ -70,7 +70,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.6, 0.65, 0.75, 1)
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 16
-text = "A/D or arrows to move  -  Space to jump  -  Esc to pause"
+text = "WASD to move  -  Space to jump  -  Mouse to aim and cast  -  Esc to pause"
 horizontal_alignment = 1
 
 [connection signal="pressed" from="CenterContainer/VBoxContainer/StartButton" to="." method="_on_start_button_pressed"]

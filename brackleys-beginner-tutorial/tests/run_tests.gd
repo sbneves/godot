@@ -55,6 +55,9 @@ func _run() -> void:
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
+	await _scenario("W jumps too", _test_w_jumps)
+	await _scenario("holding the mouse aims at the cursor, releasing casts", _test_mouse_cast)
+	await _scenario("emulated mouse clicks from touches don't cast", _test_touch_mouse_ignored)
 
 	print("\n%d failure(s)" % failures.size())
 	for f in failures:
@@ -347,6 +350,46 @@ func _test_no_cast_when_hurt() -> void:
 	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell while hurt")
 
 
+func _test_w_jumps() -> void:
+	await _load(GAME)
+	var player := _player()
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	_check(InputMap.action_has_event(&"jump", _key(KEY_W)), "W is bound to jump")
+	_check(InputMap.action_has_event(&"move_left", _key(KEY_A)) and InputMap.action_has_event(&"move_right", _key(KEY_D)), "A/D move")
+
+
+func _test_mouse_cast() -> void:
+	await _load(GAME)
+	var player := _player()
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	var caster: Node2D = player.get_node("SpellCaster")
+	# Cursor up and to the left of the knight, in canvas coordinates.
+	var target := player.global_position + Vector2(-40, -40)
+	var screen := root.get_canvas_transform() * target
+	_mouse_move(screen)
+	_mouse_button(screen, true)
+	await _frames(20)
+	_check(caster.is_aiming(), "aiming while the button is held")
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while held")
+	_mouse_button(screen, false)
+	_check(await _wait_event("spell", "cast dir (-0."), "cast toward the cursor on release")
+	_check(", -0." in events[cursor - 1][1], "cast upward, toward the cursor")
+	await _frames(5)
+	_check(not caster.is_aiming(), "aim line gone after release")
+
+
+func _test_touch_mouse_ignored() -> void:
+	await _load(GAME)
+	var player := _player()
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	var screen := root.get_canvas_transform() * (player.global_position + Vector2(40, 0))
+	_mouse_button(screen, true, InputEvent.DEVICE_ID_EMULATION)
+	await _frames(10)
+	_mouse_button(screen, false, InputEvent.DEVICE_ID_EMULATION)
+	await _frames(10)
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell from emulated clicks")
+
+
 # --- helpers -----------------------------------------------------------------
 
 func _scenario(title: String, body: Callable) -> void:
@@ -453,5 +496,32 @@ func _screen_touch(pos: Vector2, pressed: bool) -> void:
 func _screen_drag(pos: Vector2) -> void:
 	var ev := InputEventScreenDrag.new()
 	ev.position = _to_window(pos)
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _key(code: Key) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	return ev
+
+
+## Mouse events take window coordinates, like touches.
+func _mouse_move(pos: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = _to_window(pos)
+	ev.global_position = ev.position
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _mouse_button(pos: Vector2, pressed: bool, device := 0) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = _to_window(pos)
+	ev.global_position = ev.position
+	ev.pressed = pressed
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+	ev.device = device
 	Input.parse_input_event(ev)
 	Input.flush_buffered_events()

@@ -4,6 +4,8 @@ extends Node2D
 ## - Touch: drag the aim stick on the right (actions aim_*) to aim: only a
 ##   dotted line shows the bolt's path. Let go of the stick to cast in that
 ##   direction. A quick tap on the stick casts straight ahead.
+## - Mouse (desktop): hold the left button to aim at the cursor (same dotted
+##   line), let go to cast toward it. A quick click casts toward the cursor.
 ## - Keyboard: the `attack` action casts straight ahead.
 ## No aiming or casting while hurt or dead.
 
@@ -27,6 +29,9 @@ var _aim_dir := Vector2.RIGHT
 var _line_end := Vector2.ZERO
 ## How far a bolt flies before it fizzles (read from spell_scene).
 var _spell_range := 0.0
+## The left mouse button was pressed on the game (not on a menu button) and is
+## still held: aim at the cursor.
+var _mouse_held := false
 
 @onready var player: Player = get_parent()
 @onready var sprite: AnimatedSprite2D = player.get_node("AnimatedSprite2D")
@@ -46,6 +51,23 @@ func _physics_process(delta: float) -> void:
 		if _aiming:
 			_set_aiming(false)
 			Debug.event("spell", "aim canceled")
+		_mouse_held = false
+		return
+
+	if _mouse_held:
+		var to_mouse := get_global_mouse_position() - global_position
+		if to_mouse.length() > 1.0:
+			_aim_dir = to_mouse.normalized()
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			# Button let go: cast toward the cursor.
+			_mouse_held = false
+			_set_aiming(false)
+			cast(_aim_dir)
+			return
+		if not _aiming:
+			_set_aiming(true)
+		_update_line()
+		_face(_aim_dir)
 		return
 
 	var aim := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
@@ -61,6 +83,18 @@ func _physics_process(delta: float) -> void:
 		cast(_aim_dir)
 	elif Input.is_action_just_pressed("attack"):
 		cast(_facing())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var click := event as InputEventMouseButton
+	# Touches also arrive as emulated mouse clicks: those belong to the touch
+	# controls, not to the mouse aim.
+	if click == null or click.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if click.button_index == MOUSE_BUTTON_LEFT and click.pressed and player.can_act():
+		_mouse_held = true
+		Debug.event("input", "mouse aim pressed")
+		get_viewport().set_input_as_handled()
 
 
 ## Casts on release from the touch stick's own `flicked` signal, for a flick so
