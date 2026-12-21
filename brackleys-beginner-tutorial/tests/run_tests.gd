@@ -42,6 +42,9 @@ func _run() -> void:
 	await _scenario("killzone kills even while invulnerable", _test_killzone_invulnerable)
 	await _scenario("death stops the music, the level restarts it", _test_death_music)
 	await _scenario("pause action pauses and resumes", _test_pause)
+	await _scenario("attack key casts a spell that fizzles", _test_cast)
+	await _scenario("aim stick casts toward the slime and kills it", _test_spell_kills_slime)
+	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 
 	print("\n%d failure(s)" % failures.size())
 	for f in failures:
@@ -204,6 +207,48 @@ func _test_pause() -> void:
 	_check(not paused, "tree is running")
 
 
+func _test_cast() -> void:
+	await _load(GAME)
+	var player := _player()
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	await _tap_action("attack")
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "cast facing right")
+	_check(await _wait_event("spell", "fizzled"), "spell fizzles")
+	# The cooldown keeps a held aim from shooting every frame.
+	Input.action_press("aim_left")
+	await _frames(50)
+	Input.action_release("aim_left")
+	var casts := events.filter(func(e): return e[0] == "spell" and "cast dir (-1.00" in e[1]).size()
+	_check(casts >= 2 and casts <= 3, "2-3 casts in 50 frames of aiming (got %d)" % casts)
+	_check(player.get_node("AnimatedSprite2D").flip_h, "knight turned left")
+
+
+func _test_spell_kills_slime() -> void:
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = current_scene.get_node("Enemies/Slime")
+	# Freeze the slime where it walks and put the knight on the same ground,
+	# a little to its left (the start has a step that would block the shots).
+	slime.set_process(false)
+	player.global_position = slime.global_position + Vector2(-50, -4)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	for hp in [[3, 2], [2, 1], [1, 0]]:
+		await _cast_at(slime)
+		_check(await _wait_event("slime", "took 1 damage from Spell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
+	_check(await _wait_event("slime", "Slime died"), "slime died")
+	_check(await _wait_until(func(): return not is_instance_valid(slime)), "slime removed from the level")
+	_check(player.health == player.MAX_HEALTH, "knight unharmed")
+
+
+func _test_no_cast_when_hurt() -> void:
+	await _load(GAME)
+	_touch_slime()
+	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
+	await _tap_action("attack")
+	await _frames(5)
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell while hurt")
+
+
 # --- helpers -----------------------------------------------------------------
 
 func _scenario(title: String, body: Callable) -> void:
@@ -268,6 +313,20 @@ func _tap_action(action: String) -> void:
 
 func _player() -> CharacterBody2D:
 	return current_scene.get_node("Player")
+
+
+## Holds the aim stick toward `target` until one spell is cast.
+func _cast_at(target: Node2D) -> void:
+	var dir := (target.global_position + Vector2(0, -6) - _player().global_position).normalized()
+	# Wait out the cooldown first.
+	await _frames(25)
+	Input.action_press("aim_right", maxf(dir.x, 0.0))
+	Input.action_press("aim_left", maxf(-dir.x, 0.0))
+	Input.action_press("aim_down", maxf(dir.y, 0.0))
+	Input.action_press("aim_up", maxf(-dir.y, 0.0))
+	await _frames(1)
+	for a in ["aim_left", "aim_right", "aim_up", "aim_down"]:
+		Input.action_release(a)
 
 
 func _touch_slime() -> void:
