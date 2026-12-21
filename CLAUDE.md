@@ -36,8 +36,9 @@ O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5
 
 ## Controles de toque (`brackleys-beginner-tutorial`)
 
-- `scenes/touch_controls.tscn` + `scripts/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
+- `scenes/touch_controls.tscn` + `scripts/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, o **analógico de mira** (`Aim`, ponta roxa) logo à esquerda do pulo, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
 - Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
+- **Magia**: `scripts/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `scenes/spell.tscn` (`scripts/spell.gd`). Segurar o analógico de mira (ações `aim_*`) dispara na direção apontada a cada `COOLDOWN`; um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH. O projétil chama `take_hit()` no pai da área que tocar (hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
 - Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
@@ -45,7 +46,7 @@ O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5
 ## Debug e testes automáticos
 
 - `scripts/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
-- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento e pulo, de teclado ou toque), `coin`, `score`, `slime`, `killzone`, `pause`, `menu`, `scene`, `touch`.
+- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web.

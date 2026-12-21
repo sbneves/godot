@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
-## move, plus jump and pause buttons. Each one presses the same input action
+## move, a second stick (next to jump) to aim and cast the magic bolt, plus
+## jump and pause buttons. Aiming shoots while held (spell_caster.gd); a quick
+## tap on the aim stick shoots straight ahead. Each one presses the same input action
 ## the keyboard uses, so player.gd and pause_menu.gd need no changes. The
 ## controls only show when a touchscreen is present.
 
@@ -17,12 +19,15 @@ const JUMP_SIZE := BUTTON_SIZE * 1.5
 const SVG_PADDING := 4.0 / 96.0
 
 @onready var joystick: VirtualJoystick = $Joystick
+@onready var aim_stick: VirtualJoystick = $Aim
 @onready var jump_button: TouchScreenButton = $Jump
 @onready var pause_button: TouchScreenButton = $Pause
 
 
 func _ready() -> void:
 	joystick.visible = DisplayServer.is_touchscreen_available()
+	aim_stick.visible = joystick.visible
+	aim_stick.tapped.connect(_on_aim_tapped)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	Debug.event("touch", "touchscreen %s" % DisplayServer.is_touchscreen_available())
@@ -51,8 +56,21 @@ func _layout() -> void:
 	var jump_inset := STICK_INSET + Vector2.ONE * (stick_padding - JUMP_SIZE * SVG_PADDING)
 	jump_button.position = Vector2(right - JUMP_SIZE - jump_inset.x, bottom - JUMP_SIZE - jump_inset.y)
 	pause_button.position = Vector2(right - BUTTON_SIZE, top)
-	Debug.event("touch", "layout view %s stick %s jump %s pause %s" % [
-		view_size, joystick.position, jump_button.position, pause_button.position])
+	# The aim stick sits just left of the jump button, level with the move stick.
+	aim_stick.position = Vector2(
+		jump_button.position.x + JUMP_SIZE * SVG_PADDING - SPACING - aim_stick.size.x + stick_padding,
+		joystick.position.y)
+	Debug.event("touch", "layout view %s stick %s aim %s jump %s pause %s" % [
+		view_size, joystick.position, aim_stick.position, jump_button.position, pause_button.position])
+
+
+## A tap (touch and release without dragging) casts straight ahead, like the
+## `attack` key.
+func _on_aim_tapped() -> void:
+	Debug.event("touch", "aim tapped")
+	Input.action_press("attack")
+	await get_tree().create_timer(0.05, true, true).timeout
+	Input.action_release("attack")
 
 
 ## Returns the notch / home-indicator insets in viewport units:
