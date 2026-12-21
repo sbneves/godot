@@ -20,12 +20,15 @@ O ambiente de nuvem "Godot" roda um script de setup que instala o Godot 4.7.1 em
 2. Validar: `godot --headless --path brackleys-beginner-tutorial --import` e procurar `ERROR`/`SCRIPT ERROR` na saída. Depois rodar os cenários de teste (ver "Debug e testes automáticos").
 3. Exportar: `tools/export_web.sh godot` (gera `build/web/`).
 4. Testar no Chromium com Playwright: servir `build/web` com `python3 -m http.server` e abrir com `hasTouch: true`; toques simulados via CDP `Input.dispatchTouchEvent`. Tirar screenshots para conferir layout.
-5. Atualizar o artefato do jogo com os arquivos de `build/web/` (ver abaixo) para o dono testar no Safari do iPhone.
+5. Publicar a build num artefato de preview do PR (ver abaixo) para o dono testar no Safari do iPhone.
 6. Commit, push na branch de trabalho e PR quando pedido.
 
 ### Artefato do jogo
 
-O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`). Atualize **esse mesmo** artefato com `publish_files` (slug + versão atual de `get_artifact`) em vez de criar outro, enviando os 9 arquivos de `build/web/`: `index.html`, `index.js`, `index.wasm.txt`, `index.pck.txt`, `index.audio.worklet.js`, `index.audio.position.worklet.js`, `index.png`, `index.icon.png`, `index.apple-touch-icon.png`.
+Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `index.html`, `index.js`, `index.wasm.txt`, `index.pck.txt`, `index.audio.worklet.js`, `index.audio.position.worklet.js`, `index.png`, `index.icon.png`, `index.apple-touch-icon.png`. Os caminhos precisam estar sob `/home/user` (o `publish_files` recusa arquivos em `/tmp`).
+
+- **Principal**: "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`) mostra **só a `main`**. Só é atualizado depois de um merge, com uma build exportada da `main` (slug + versão atual de `get_artifact`). Nunca publique a build de uma branch nele.
+- **Preview por PR**: todo PR que muda a jogabilidade ganha um artefato próprio, "Knight's Quest - PR N" (crie com `publish_files` sem slug e esse título). Novos pushes no PR atualizam esse mesmo artefato. Anote o link do preview na descrição do PR.
 
 ### Por que a exportação Web é diferente do padrão
 
@@ -38,7 +41,7 @@ O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5
 
 - `ui/touch_controls.tscn` + `ui/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, o **analógico de mira** (`Aim`, ponta roxa) logo à esquerda do pulo, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
 - Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
-- **Magia**: `player/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `player/spell.tscn` (`player/spell.gd`). Segurar o analógico de mira (ações `aim_*`) dispara na direção apontada a cada `COOLDOWN`; um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH. O projétil chama `take_hit()` no pai da área que tocar (todo `Enemy`; hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
+- **Magia**: `player/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `player/spell.tscn` (`player/spell.gd`). Arrastar o analógico de mira (ações `aim_*`) só mira: aparece uma linha pontilhada com a trajetória, cortada na primeira parede. Soltar o analógico dispara naquela direção (pedido do dono: nada de disparo contínuo). Um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH (`player.can_act()`). O projétil chama `take_hit()` no pai da área que tocar (todo `Enemy`; hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
 - Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.

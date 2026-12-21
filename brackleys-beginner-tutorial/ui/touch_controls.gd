@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
 ## move, a second stick (next to jump) to aim and cast the magic bolt, plus
-## jump and pause buttons. Aiming shoots while held (spell_caster.gd); a quick
-## tap on the aim stick shoots straight ahead. Each one presses the same input action
+## jump and pause buttons. Dragging the aim stick only shows the aim line;
+## letting go casts (spell_caster.gd). A quick tap on it casts straight ahead. Each one presses the same input action
 ## the keyboard uses, so player.gd and pause_menu.gd need no changes. The
 ## controls only show when a touchscreen is present.
 
@@ -28,6 +28,7 @@ func _ready() -> void:
 	joystick.visible = DisplayServer.is_touchscreen_available()
 	aim_stick.visible = joystick.visible
 	aim_stick.tapped.connect(_on_aim_tapped)
+	aim_stick.flicked.connect(_on_aim_flicked)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	Debug.event("touch", "touchscreen %s" % DisplayServer.is_touchscreen_available())
@@ -71,6 +72,14 @@ func _on_aim_tapped() -> void:
 	Input.action_press("attack")
 	await get_tree().create_timer(0.05, true, true).timeout
 	Input.action_release("attack")
+
+
+## A flick too fast for any physics frame to see the stick pushed still casts.
+func _on_aim_flicked(input_vector: Vector2) -> void:
+	Debug.event("touch", "aim flicked (%.2f, %.2f)" % [input_vector.x, input_vector.y])
+	var caster := get_tree().get_first_node_in_group("spell_caster")
+	if caster:
+		caster.cast_flick(input_vector)
 
 
 ## Returns the notch / home-indicator insets in viewport units:

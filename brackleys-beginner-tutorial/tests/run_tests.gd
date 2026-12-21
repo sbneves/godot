@@ -47,7 +47,7 @@ func _run() -> void:
 	await _scenario("death stops the music, the level restarts it", _test_death_music)
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
-	await _scenario("aim stick casts toward the slime and kills it", _test_spell_kills_slime)
+	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 
 	print("\n%d failure(s)" % failures.size())
@@ -243,12 +243,19 @@ func _test_cast() -> void:
 	await _tap_action("attack")
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "cast facing right")
 	_check(await _wait_event("spell", "fizzled"), "spell fizzles")
-	# The cooldown keeps a held aim from shooting every frame.
+	# Holding the aim stick only aims: the line shows, nothing is cast.
+	var caster: Node2D = player.get_node("SpellCaster")
 	Input.action_press("aim_left")
 	await _frames(50)
+	_check(caster.is_aiming(), "aiming while the stick is held")
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while aiming")
+	# Letting go casts once, in the aimed direction.
 	Input.action_release("aim_left")
+	_check(await _wait_event("spell", "cast dir (-1.00, 0.00)"), "cast left on release")
+	await _frames(30)
+	_check(not caster.is_aiming(), "aim line gone after release")
 	var casts := events.filter(func(e): return e[0] == "spell" and "cast dir (-1.00" in e[1]).size()
-	_check(casts >= 2 and casts <= 3, "2-3 casts in 50 frames of aiming (got %d)" % casts)
+	_check(casts == 1, "exactly one cast per release (got %d)" % casts)
 	_check(player.get_node("AnimatedSprite2D").flip_h, "knight turned left")
 
 
