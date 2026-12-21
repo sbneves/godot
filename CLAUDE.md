@@ -20,12 +20,15 @@ O ambiente de nuvem "Godot" roda um script de setup que instala o Godot 4.7.1 em
 2. Validar: `godot --headless --path brackleys-beginner-tutorial --import` e procurar `ERROR`/`SCRIPT ERROR` na saída. Depois rodar os cenários de teste (ver "Debug e testes automáticos").
 3. Exportar: `tools/export_web.sh godot` (gera `build/web/`).
 4. Testar no Chromium com Playwright: servir `build/web` com `python3 -m http.server` e abrir com `hasTouch: true`; toques simulados via CDP `Input.dispatchTouchEvent`. Tirar screenshots para conferir layout.
-5. Atualizar o artefato do jogo com os arquivos de `build/web/` (ver abaixo) para o dono testar no Safari do iPhone.
+5. Publicar a build num artefato de preview do PR (ver abaixo) para o dono testar no Safari do iPhone.
 6. Commit, push na branch de trabalho e PR quando pedido.
 
 ### Artefato do jogo
 
-O jogo jogável fica num artefato do claude.ai, "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`). Atualize **esse mesmo** artefato com `publish_files` (slug + versão atual de `get_artifact`) em vez de criar outro, enviando os 9 arquivos de `build/web/`: `index.html`, `index.js`, `index.wasm.txt`, `index.pck.txt`, `index.audio.worklet.js`, `index.audio.position.worklet.js`, `index.png`, `index.icon.png`, `index.apple-touch-icon.png`.
+Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `index.html`, `index.js`, `index.wasm.txt`, `index.pck.txt`, `index.audio.worklet.js`, `index.audio.position.worklet.js`, `index.png`, `index.icon.png`, `index.apple-touch-icon.png`. Os caminhos precisam estar sob `/home/user` (o `publish_files` recusa arquivos em `/tmp`).
+
+- **Principal**: "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`) mostra **só a `main`**. Só é atualizado depois de um merge, com uma build exportada da `main` (slug + versão atual de `get_artifact`). Nunca publique a build de uma branch nele.
+- **Preview por PR**: todo PR que muda a jogabilidade ganha um artefato próprio, "Knight's Quest - PR N" (crie com `publish_files` sem slug e esse título). Novos pushes no PR atualizam esse mesmo artefato. Anote o link do preview na descrição do PR.
 
 ### Por que a exportação Web é diferente do padrão
 
