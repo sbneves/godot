@@ -31,6 +31,11 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if player_state != PlayerState.NORMAL:
+		# No control while hurt or dead, but gravity still pulls and the knight
+		# stops sliding sideways (before, he kept his last velocity: a hit in
+		# the middle of a jump made him float up for the whole second).
+		apply_gravity(delta)
+		velocity.x = move_toward(velocity.x, 0, SPEED)
 		move_and_slide()
 		return
 		
@@ -97,9 +102,10 @@ func take_damage(dmg: int, source: Node = null) -> void:
 	# A dead knight stays dead: no damage animation over the death one.
 	if player_state == PlayerState.DEATH:
 		return
+	var new_health: int = max(health - dmg, 0)
 	Debug.event("player", "took %d damage from %s hp %d -> %d" % [
-		dmg, source.name if source else "?", health, health - dmg])
-	health -= dmg
+		dmg, source.name if source else "?", health, new_health])
+	health = new_health
 	if health <= 0:
 		die()
 	else:
