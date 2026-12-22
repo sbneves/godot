@@ -58,6 +58,7 @@ func _run() -> void:
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("options sliders change bus volumes", _test_volume)
 	await _scenario("developer menu changes the movement live", _test_developer)
+	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
@@ -438,6 +439,25 @@ func _test_developer() -> void:
 	_check(not paused, "resumed")
 	await _tap_action("pause")
 	_check(menu.main_box.visible, "after Back, pause opens the main page")
+
+
+func _test_touch_defaults() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var touch := current_scene.get_node("TouchControls")
+	var view: Vector2 = touch.get_viewport().get_visible_rect().size
+	var centers := {}
+	for id in ["Joystick", "Aim", "Jump"]:
+		var c: CanvasItem = touch.get_node(id)
+		centers[id] = c.position + touch.control_size(c) / 2.0
+	_check(centers["Joystick"].is_equal_approx(Vector2(282, view.y - 242)), "move stick spot")
+	_check(centers["Aim"].is_equal_approx(Vector2(view.x - 333, view.y - 242)), "aim stick spot")
+	_check(centers["Jump"].is_equal_approx(Vector2(view.x - 132, view.y - 242)), "jump spot")
+	# Resizing keeps the center, so the three stay level.
+	settings.set_touch("Jump", Vector2.ZERO, 1.3)
+	var jump: CanvasItem = touch.get_node("Jump")
+	_check((jump.position + touch.control_size(jump) / 2.0).is_equal_approx(centers["Jump"]), "resize keeps the center")
+	settings.reset_touch_layout()
 
 
 func _test_touch_edit() -> void:

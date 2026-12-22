@@ -9,6 +9,9 @@ signal touch_layout_changed
 signal tuning_changed
 
 const PATH := "user://settings.cfg"
+## Saved offsets are relative to the default spots in touch_controls.gd. Rename
+## this key when those defaults change, so old offsets are not applied on top.
+const TOUCH_LAYOUT_KEY := "layout_v2"
 const MIN_TOUCH_SCALE := 0.6
 const MAX_TOUCH_SCALE := 1.8
 
@@ -92,7 +95,7 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
-	cfg.set_value("touch", "layout", touch_layout)
+	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
 	cfg.set_value("developer", "tuning", tuning)
 	cfg.save(PATH)
 
@@ -102,7 +105,7 @@ func load_settings() -> void:
 	if persist and cfg.load(PATH) == OK:
 		set_music_volume(cfg.get_value("audio", "music", 1.0))
 		set_sfx_volume(cfg.get_value("audio", "sfx", 1.0))
-		var layout = cfg.get_value("touch", "layout", {})
+		var layout = cfg.get_value("touch", TOUCH_LAYOUT_KEY, {})
 		touch_layout = layout if layout is Dictionary else {}
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
 		tuning = saved_tuning if saved_tuning is Dictionary else {}
