@@ -13,6 +13,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   settings.gd      Settings: volumes e layout dos controles de toque (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
+  flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos)
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
   slime/           o slime (só o movimento e as reações dele)
@@ -50,7 +51,8 @@ tests/       testes headless (fora da exportação)
   `take_damage(dano, origem, is_fall)` em quem encosta. A killzone é uma
   `HitBox` com `is_fall = true`.
 - **Dano em inimigos**: a magia chama `take_hit(dano, origem)` no pai da área
-  que acertou. Todo `Enemy` tem esse método.
+  que acertou. Todo `Enemy` tem esse método, que já dá o
+  knockback e pisca o sprite em vermelho.
 - **Habilidades**: ficam em nós filhos do Player (como o `SpellCaster`) e
   perguntam `player.can_act()` antes de agir.
 
@@ -72,7 +74,8 @@ tests/       testes headless (fora da exportação)
 2. Na cena: raiz `Node2D` com esse script, um `AnimatedSprite2D` e um filho
    **direto** `HitBox` (Area2D com `components/hitbox.gd`, `collision_mask = 2`
    e um `CollisionShape2D`). O HitBox fere o cavaleiro e é o alvo da magia.
-3. `max_health`, `hit_time` e o dano do HitBox se ajustam no Inspector (ou
+3. `max_health`, `hit_time`, `knockback` (zero = não é empurrado) e o dano do
+   HitBox se ajustam no Inspector (ou
    direto no `.tscn`).
 
 ### Customizar o cavaleiro

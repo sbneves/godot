@@ -54,6 +54,8 @@ func _run() -> void:
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
+	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
+	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 
 	print("\n%d failure(s)" % failures.size())
@@ -325,7 +327,7 @@ func _test_spell_kills_slime() -> void:
 	var slime: Node2D = _level().get_node("Enemies/Slime")
 	# Freeze the slime where it walks and put the knight on the same ground,
 	# a little to its left (the start has a step that would block the shots).
-	slime.set_process(false)
+	slime.speed = 0.0
 	player.global_position = slime.global_position + Vector2(-50, -4)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
 	for hp in [[3, 2], [2, 1], [1, 0]]:
@@ -336,6 +338,69 @@ func _test_spell_kills_slime() -> void:
 	var slime_id := slime.get_instance_id()
 	_check(await _wait_until(func(): return not is_instance_id_valid(slime_id)), "slime removed from the level")
 	_check(player.health == player.stats.max_health, "knight unharmed")
+
+
+func _test_slime_knockback() -> void:
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	var mat: ShaderMaterial = slime.get_node("AnimatedSprite2D").material
+	slime.speed = 0.0
+	# Both on the flat stretch, the slime with room behind it and the knight on
+	# its right.
+	var start := Vector2(228, slime.global_position.y)
+	slime.global_position = start
+	player.global_position = start + Vector2(36, -4)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _cast_at(slime)
+	_check(await _wait_event("slime", "Slime knocked back (-120"), "pushed left, away from the knight")
+	var top := start.y
+	var reds := 0
+	var was_red := false
+	for i in 40:
+		await physics_frame
+		top = minf(top, slime.global_position.y)
+		var amount = mat.get_shader_parameter("amount")
+		var is_red: bool = amount != null and amount > 0.0
+		if is_red and not was_red:
+			reds += 1
+		was_red = is_red
+	_check(top < start.y - 5.0, "hops up (%.1f px)" % (start.y - top))
+	_check(reds == 3, "flashes red 3 times (got %d)" % reds)
+	_check(not was_red, "back to the normal color")
+	var dx := slime.global_position.x - start.x
+	_check(dx < -10.0 and dx > -60.0, "a light push (dx=%.1f)" % dx)
+	_check(slime.global_position.y == start.y, "lands on the same ground")
+	_check(not slime.is_stunned(), "recovers")
+	slime.speed = 60.0
+	var x := slime.global_position.x
+	# Any frame counts: it may turn at the wall and pass by x again.
+	_check(await _wait_until(func(): return absf(slime.global_position.x - x) > 3.0, 30), "walks again")
+
+
+func _test_slime_knockback_limits() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	# A platform of its own, far from the level: ledge on the left, wall on the
+	# right.
+	var origin := Vector2(0, -2000)
+	_add_block(origin + Vector2(0, 10), Vector2(100, 20))
+	_add_block(origin + Vector2(45, -20), Vector2(10, 40))
+	await _frames(2)
+	for side in [-1, 1]:
+		slime.global_position = origin + Vector2(25 * side, 0)
+		slime.health = 3
+		var source := Node2D.new()  # no `direction`: pushed away from its position
+		_level().add_child(source)
+		source.global_position = slime.global_position - Vector2(10 * side, 0)
+		slime.take_hit(1, source)
+		_check(await _wait_event("slime", "landed"), "lands (side %d)" % side)
+		var x: float = slime.global_position.x * side
+		var limit := 50.0 if side < 0 else 40.0
+		_check(x > 25.0 and x <= limit - 9.0 + 0.1, "stops before the %s (x=%.1f)" % [
+			"ledge" if side < 0 else "wall", x])
+		await _frames(20)
 
 
 func _test_no_cast_when_hurt() -> void:
@@ -429,6 +494,16 @@ func _cast_at(target: Node2D) -> void:
 	await _frames(1)
 	for a in ["aim_left", "aim_right", "aim_up", "aim_down"]:
 		Input.action_release(a)
+
+
+func _add_block(center: Vector2, size: Vector2) -> void:
+	var body := StaticBody2D.new()
+	var shape := CollisionShape2D.new()
+	shape.shape = RectangleShape2D.new()
+	shape.shape.size = size
+	body.add_child(shape)
+	body.position = center
+	_level().add_child(body)
 
 
 func _touch_slime() -> void:
