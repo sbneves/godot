@@ -41,7 +41,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 
 - `ui/touch_controls.tscn` + `ui/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda, o **analógico de mira** (`Aim`, ponta roxa) logo à esquerda do pulo, botão de **pulo** à direita e **pausa** no canto superior direito. Só aparecem com touchscreen e se escondem durante a pausa.
 - Os controles acionam as mesmas ações do teclado (`move_left`, `move_right`, `jump`, `pause`), então `player.gd` não sabe se a entrada veio do toque ou do teclado. O analógico manda intensidade analógica, e `Input.get_axis` a repassa à velocidade.
-- **Magia**: `player/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `player/spell.tscn` (`player/spell.gd`). Arrastar o analógico de mira (ações `aim_*`) só mira: aparece uma linha pontilhada com a trajetória, cortada na primeira parede. Soltar o analógico dispara naquela direção (pedido do dono: nada de disparo contínuo). Um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH (`player.can_act()`). O projétil chama `take_hit()` no pai da área que tocar (todo `Enemy`; hoje só o slime, que tem 3 de vida e some ao morrer) e some em paredes/chão.
+- **Magia**: `player/spell_caster.gd` (nó `SpellCaster` filho do Player) dispara `player/spell.tscn` (`player/spell.gd`). Arrastar o analógico de mira (ações `aim_*`) só mira: aparece uma linha pontilhada com a trajetória, cortada na primeira parede. Soltar o analógico dispara naquela direção (pedido do dono: nada de disparo contínuo). Um toque rápido nele, ou a tecla F/J (ação `attack`), dispara para a frente. Não dispara com o cavaleiro em DAMAGE/DEATH (`player.can_act()`). O projétil chama `take_hit()` no pai da área que tocar (todo `Enemy`; hoje só o slime, que tem 3 de vida e some ao morrer; o golpe dá knockback e pisca em vermelho, em `enemies/enemy.gd`) e some em paredes/chão.
 - **Desktop** (teclado e mouse, sem touchscreen os controles de toque somem): A/D ou setas movem, Espaço ou W pula, Esc/P pausa. Segurar o botão esquerdo do mouse mira no cursor (mesma linha pontilhada) e soltar dispara; um clique rápido dispara direto no cursor. O `SpellCaster` pega o clique em `_unhandled_input` (cliques em botões de menu não disparam) e ignora cliques emulados de toque (`device == InputEvent.DEVICE_ID_EMULATION`).
 - `move_up`/`move_down` existem sem teclas só para o eixo vertical do analógico (com ação vazia o Godot loga erro a cada frame).
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
@@ -52,10 +52,19 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 ## Debug e testes automáticos
 
 - `autoload/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
-- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `killzone`, `pause`, `menu`, `scene`, `touch`.
+- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `goal`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
+
+## Movimento do cavaleiro
+
+- Tudo em `player/player.gd` (`_handle_jump`, `_handle_run`, `_apply_gravity`, `_correct_corner`), com os números em `player/knight.tres`.
+- **Pulo**: coyote time (`coyote_time`), buffer (`jump_buffer_time`), altura variável (soltar o botão corta a subida, `jump_cut`; segurar dá o pulo inteiro), gravidade menor no ápice enquanto o botão está seguro (`apex_speed`, `apex_gravity`), queda um pouco mais pesada com velocidade máxima, e desvio de quinas do teto (`corner_correction`).
+- **Corrida**: aceleração, freio e virada separados, no chão e no ar.
+- **Alcance**: as fases são desenhadas para o pulo inteiro, com cerca de 49 px de altura (3 tiles) e 100 px de distância. Ao ajustar valores, não reduza esse alcance; o teste "holding jump reaches the full height" mede e imprime os números.
+- O sprite estica ao pular e achata ao pousar (`squash`); a colisão não muda.
+- **Menu Developer** (Pausa > Developer, `ui/developer_menu.gd`): um slider por valor de movimento, aplicado na hora. As mudanças ficam em `Settings.tuning`, salvas no aparelho por cima do `knight.tres`, que não muda; o `Player` usa uma cópia (`stats`) e guarda o original em `base_stats`. Quando o dono aprovar valores, passe-os para o `knight.tres`. Um valor novo no `PlayerStats` só aparece no menu com uma linha em `ROWS`.
 
 ## Dano, morte e música
 
@@ -63,6 +72,13 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - Dano não mortal (`player/player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Quem fere é sempre um `HitBox` (`components/hitbox.gd`); a killzone é um HitBox com `is_fall = true`, que chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
 - Morte: hit stop maior, pulinho (não na queda), o Player emite `died` (o `game/game.gd` chama `Music.play_death()`) e depois `death_finished` (o `game.gd` chama `GameState.restart_level()`, que usa `Transition.reload_scene()`, fade para preto do autoload `autoload/transition.gd`).
 - `Music` (autoload `autoload/music.tscn` + `autoload/music.gd`, `AudioStreamPlayer` não posicional): `play_level(level.music)` é chamado pelo `game.gd` ao carregar a fase (fase sem música própria usa a padrão); `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
+
+## Fase 1 e chegada
+
+- `levels/level_01.tscn` vai do tile 0 ao 175, em cinco trechos: o começo original, colinas verdes, abismo com plataformas móveis, outono e neve. As camadas são `Background`, `Decor` (árvores e arbustos, sem colisão) e `Mid` (chão).
+- A bandeira (`objects/goal.tscn`) completa a fase; o fluxo está no `ARCHITECTURE.md`.
+- Slimes viram em paredes e também em beiradas, então podem ficar em qualquer plataforma.
+- Ao despausar, o Godot loga `p_elem->_root` uma vez por plataforma móvel. É do motor, já acontecia antes e não afeta o jogo.
 
 ## Observações
 
