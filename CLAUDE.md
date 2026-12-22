@@ -46,7 +46,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - `VirtualJoystick` é nome de classe nativa: não use como `class_name` em scripts.
 - O jogador pode mover e redimensionar cada controle em Pausa > Options > Adjust Buttons (`start_editing()`): todo filho direto do `TouchControls` que seja `VirtualJoystick` ou `TouchScreenButton` entra automaticamente. Ao criar um controle novo, calcule a posição padrão em `_layout()` usando `control_size()` (já escalado); o deslocamento e a escala do jogador são aplicados depois.
 - `autoload/settings.gd` é o autoload `Settings`: volume de música/efeitos (buses `Music` e `SFX`, multiplicando o volume do `default_bus_layout.tres`) e layout dos controles, salvos em `user://settings.cfg` (IndexedDB na Web). Os testes usam `Settings.persist = false`.
-- Layout: o analógico tem tamanho 192 numa área de 240, afastado das bordas por `STICK_INSET`. O pulo é 50% maior que os outros botões (SVG importado com `svg/scale=1.5`) e espelha a distância do analógico até as bordas. O dono aprovou esses tamanhos e posições.
+- Layout: o padrão é o que o dono montou no iPhone e aprovou: analógico de movimento, mira e pulo com os **centros na mesma horizontal**, posicionados pelo centro a partir das bordas (constantes `*_FROM_*` em `touch_controls.gd`). O analógico tem tamanho 192 numa área de 240 e o pulo é 50% maior que o botão de pausa (SVG importado com `svg/scale=1.5`). O layout salvo é um deslocamento em relação ao padrão: ao mudar o padrão, troque `TOUCH_LAYOUT_KEY` em `settings.gd`, senão o ajuste antigo é somado ao novo.
 
 ## Debug e testes automáticos
 

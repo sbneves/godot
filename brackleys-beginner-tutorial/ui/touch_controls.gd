@@ -14,16 +14,13 @@ extends CanvasLayer
 signal editing_finished
 
 const BUTTON_SIZE := 96.0
-const SPACING := 24.0
 const MIN_MARGIN := 24.0
-## Extra room between the stick and the screen edges, so the thumb is not
-## pushed against the corner.
-const STICK_INSET := Vector2(40.0, 24.0)
-## The jump button is 50% bigger than the others (its SVG is imported at 1.5x)
-## and mirrors the stick on the right side.
-const JUMP_SIZE := BUTTON_SIZE * 1.5
-## Transparent margin around the circle inside the button SVGs (4 of 96 px).
-const SVG_PADDING := 4.0 / 96.0
+## Default centers, measured from the screen edges (Sergio's own layout). The
+## move stick, aim stick and jump button share the same height.
+const CENTER_FROM_BOTTOM := 242.0
+const MOVE_FROM_LEFT := 282.0
+const AIM_FROM_RIGHT := 333.0
+const JUMP_FROM_RIGHT := 132.0
 const SCALE_STEP := 0.1
 
 @onready var joystick: VirtualJoystick = $Joystick
@@ -82,31 +79,21 @@ func adjustable_controls() -> Array[CanvasItem]:
 func _layout() -> void:
 	var view_size := get_viewport().get_visible_rect().size
 	var insets := _safe_area_insets(view_size)
-	var left := insets.position.x + MIN_MARGIN
-	var top := insets.position.y + MIN_MARGIN
-	var right := view_size.x - insets.size.x - MIN_MARGIN
-	var bottom := view_size.y - insets.size.y - MIN_MARGIN
+	var left := insets.position.x
+	var top := insets.position.y
+	var right := view_size.x - insets.size.x
+	var center_y := view_size.y - insets.size.y - CENTER_FROM_BOTTOM
 
 	for c in adjustable_controls():
 		_apply_scale(c, Settings.touch_scale(c.name))
 
-	# Default spots. Each control grows away from its own corner when scaled.
-	# The stick fills a square in the bottom-left corner.
-	joystick.position = Vector2(left + STICK_INSET.x, bottom - joystick.size.y - STICK_INSET.y)
-	# Same distance from the screen edges to the drawn circle as the stick
-	# (at the default size).
-	var base: Array = _stick_base[joystick.name]
-	var stick_padding: float = (base[0].x - base[1]) / 2.0
-	var jump_size := control_size(jump_button).x
-	var jump_inset := STICK_INSET + Vector2.ONE * (stick_padding - JUMP_SIZE * SVG_PADDING)
-	jump_button.position = Vector2(right - jump_size - jump_inset.x, bottom - jump_size - jump_inset.y)
-	pause_button.position = Vector2(right - control_size(pause_button).x, top)
-	# The aim stick sits just left of the jump button, its bottom level with
-	# the move stick's.
-	var aim_padding := (aim_stick.size.x - aim_stick.joystick_size) / 2.0
-	aim_stick.position = Vector2(
-		jump_button.position.x + jump_size * SVG_PADDING - SPACING - aim_stick.size.x + aim_padding,
-		bottom - aim_stick.size.y - STICK_INSET.y)
+	# Default spots. The three main controls are placed by their center, so
+	# they stay level with each other at any size.
+	_center_at(joystick, Vector2(left + MOVE_FROM_LEFT, center_y))
+	_center_at(aim_stick, Vector2(right - AIM_FROM_RIGHT, center_y))
+	_center_at(jump_button, Vector2(right - JUMP_FROM_RIGHT, center_y))
+	pause_button.position = Vector2(
+		right - MIN_MARGIN - control_size(pause_button).x, top + MIN_MARGIN)
 
 	# Then the player's own offsets, kept on screen.
 	for c in adjustable_controls():
@@ -141,6 +128,10 @@ func control_size(c: CanvasItem) -> Vector2:
 	if button.texture_normal:
 		return button.texture_normal.get_size() * button.scale
 	return Vector2.ONE * BUTTON_SIZE * button.scale
+
+
+func _center_at(c: CanvasItem, center: Vector2) -> void:
+	c.position = center - control_size(c) / 2.0
 
 
 func _apply_scale(c: CanvasItem, s: float) -> void:
