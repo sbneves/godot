@@ -4,6 +4,8 @@ extends TouchScreenButton
 ## - Hold and drag out of the button: aims from the button's center to the
 ##   finger (actions aim_*); spell_caster.gd shows the line and casts when the
 ##   finger lifts. Dragging back onto the button drops the aim.
+##   Meanwhile a see-through disc shows around the button, with a small
+##   crosshair where the finger points (kept inside the disc).
 ## The touch is tracked here because TouchScreenButton doesn't report drags.
 
 ## While aiming, the finger must come this far back in (share of the radius) to
@@ -11,6 +13,17 @@ extends TouchScreenButton
 const RETURN_RATIO := 0.7
 ## Slack for a press that starts on a corner, outside the drawn circle.
 const CORNER_SLACK := 12.0
+## Aim disc and crosshair, in unscaled pixels (the button's radius is 72).
+const RING_RADIUS := 156.0
+const RING_WIDTH := 4.0
+const CROSSHAIR_RADIUS := 17.0
+## Same purple as the aim line in spell_caster.gd.
+const AIM_COLOR := Color(0.8, 0.65, 1.0)
+## The button fades a little while aiming, so the disc stands out.
+const AIMING_ALPHA := 0.6
+
+@onready var ring: Node2D = $Ring  # Drawn behind the button.
+@onready var crosshair: Node2D = $Crosshair
 
 var _finger := -1
 var _aiming := false
@@ -21,6 +34,11 @@ var _exit_radius := 0.0
 
 func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
+	for part in [ring, crosshair]:
+		part.position = texture_normal.get_size() / 2.0
+		part.hide()
+	ring.draw.connect(_draw_ring)
+	crosshair.draw.connect(_draw_crosshair)
 
 
 func _exit_tree() -> void:
@@ -47,6 +65,9 @@ func _drag(offset: Vector2) -> void:
 		_aiming = true
 		_direction = offset.normalized()
 		_press_aim(_direction)
+		_show_aim(true)
+		# The parts are children, so they already scale with the button.
+		crosshair.position = ring.position + (offset / scale).limit_length(RING_RADIUS)
 	elif _aiming:
 		_drop_aim()
 		_exit_radius = _radius()
@@ -59,6 +80,7 @@ func _release() -> void:
 		_tap_attack()
 		return
 	_aiming = false
+	_show_aim(false)
 	# A flick too fast for any physics frame to see it still casts.
 	var caster := _caster()
 	if caster and not caster.is_aiming():
@@ -81,6 +103,7 @@ func _reset() -> void:
 
 func _drop_aim() -> void:
 	_aiming = false
+	_show_aim(false)
 	var caster := _caster()
 	if caster:
 		caster.cancel_aim()
@@ -94,6 +117,25 @@ func _press_aim(direction: Vector2) -> void:
 			Input.action_press(a[0], a[1])
 		else:
 			Input.action_release(a[0])
+
+
+func _show_aim(on: bool) -> void:
+	ring.visible = on
+	crosshair.visible = on
+	self_modulate.a = AIMING_ALPHA if on else 1.0
+
+
+func _draw_ring() -> void:
+	ring.draw_circle(Vector2.ZERO, RING_RADIUS, Color(AIM_COLOR, 0.22), true, -1.0, true)
+	ring.draw_arc(Vector2.ZERO, RING_RADIUS, 0.0, TAU, 96, Color(AIM_COLOR, 0.9), RING_WIDTH, true)
+
+
+func _draw_crosshair() -> void:
+	crosshair.draw_circle(Vector2.ZERO, CROSSHAIR_RADIUS, Color(0, 0, 0, 0.35), true, -1.0, true)
+	crosshair.draw_arc(Vector2.ZERO, CROSSHAIR_RADIUS, 0.0, TAU, 32, Color.WHITE, 3.0, true)
+	crosshair.draw_circle(Vector2.ZERO, 3.5, Color.WHITE, true, -1.0, true)
+	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		crosshair.draw_line(d * (CROSSHAIR_RADIUS - 6.0), d * (CROSSHAIR_RADIUS + 8.0), Color.WHITE, 3.0, true)
 
 
 func _on_visibility_changed() -> void:

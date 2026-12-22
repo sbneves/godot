@@ -530,6 +530,7 @@ func _test_magic_button() -> void:
 	_screen_drag(center + Vector2(-50, 0))
 	await _frames(5)
 	_check(not caster.is_aiming(), "no aim inside the button")
+	_check(not button.get_node("Ring").visible, "no aim disc on a tap")
 	_check(_cast_count() - before == 0, "nothing cast while held")
 	_screen_touch(center + Vector2(-50, 0), false)
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "tap casts ahead")
@@ -539,9 +540,16 @@ func _test_magic_button() -> void:
 	_screen_drag(center + Vector2(0, -150))
 	await _frames(5)
 	_check(caster.is_aiming(), "aiming outside the button")
+	_check(button.get_node("Ring").visible and button.get_node("Crosshair").visible, "aim disc and crosshair shown")
+	var crosshair: Vector2 = button.get_node("Crosshair").global_position
+	_check(crosshair.distance_to(center + Vector2(0, -150)) < 1.0, "crosshair under the finger")
+	_screen_drag(center + Vector2(0, -400))
+	crosshair = button.get_node("Crosshair").global_position
+	_check(crosshair.distance_to(center + Vector2(0, -156)) < 1.0, "crosshair stays on the disc's edge")
 	_check(_cast_count() - before == 1, "nothing cast while aiming")
 	_screen_touch(center + Vector2(0, -150), false)
 	_check(await _wait_event("spell", "cast dir (0.00, -1.00)"), "casts where it was aimed")
+	_check(not button.get_node("Ring").visible and button.self_modulate.a == 1.0, "disc gone after the cast")
 	await _frames(25)
 	# Back onto the button: the line goes away and it is a plain tap again.
 	_screen_touch(center, true)
@@ -570,6 +578,7 @@ func _test_magic_button() -> void:
 	await _tap_action("pause")
 	await _frames(10)
 	_check(not caster.is_aiming() and _cast_count() - before == 4, "pause drops the aim")
+	_check(not button.get_node("Ring").visible, "pause hides the disc")
 
 
 func _cast_count() -> int:

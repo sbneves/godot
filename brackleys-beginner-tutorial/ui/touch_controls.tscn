@@ -86,6 +86,14 @@ texture_normal = ExtResource("7_magic")
 visibility_mode = 1
 script = ExtResource("8_magic")
 
+[node name="Ring" type="Node2D" parent="Aim"]
+visible = false
+show_behind_parent = true
+
+[node name="Crosshair" type="Node2D" parent="Aim"]
+visible = false
+z_index = 1
+
 [node name="Jump" type="TouchScreenButton" parent="."]
 texture_filter = 2
 texture_normal = ExtResource("4_jump")
