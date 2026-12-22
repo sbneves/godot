@@ -61,9 +61,11 @@ func _run() -> void:
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
-	await _scenario("magic button: tap casts ahead, dragging out aims", _test_magic_button)
+	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
 	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
+	await _scenario("wind button: tap jumps, dragging out aims the wind", _test_wind_button)
+	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
@@ -501,7 +503,7 @@ func _test_cast() -> void:
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "cast facing right")
 	_check(await _wait_event("spell", "fizzled"), "spell fizzles")
 	# Holding the aim only aims: the line shows, nothing is cast.
-	var caster: Node2D = player.get_node("SpellCaster")
+	var caster: Node2D = player.get_node("FireCaster")
 	Input.action_press("aim_left")
 	await _frames(50)
 	_check(caster.is_aiming(), "aiming while held")
@@ -516,11 +518,11 @@ func _test_cast() -> void:
 	_check(player.get_node("AnimatedSprite2D").flip_h, "knight turned left")
 
 
-func _test_magic_button() -> void:
+func _test_fire_button() -> void:
 	await _load(GAME)
 	var before := _cast_count()  # events pile up across scenarios
 	var player := _player()
-	var caster: Node2D = player.get_node("SpellCaster")
+	var caster: Node2D = player.get_node("FireCaster")
 	var touch := current_scene.get_node("TouchControls")
 	var button: TouchScreenButton = touch.get_node("Aim")
 	var center: Vector2 = button.position + touch.control_size(button) / 2.0
@@ -581,6 +583,82 @@ func _test_magic_button() -> void:
 	_check(not button.get_node("Ring").visible, "pause hides the disc")
 
 
+func _test_wind_button() -> void:
+	await _load(GAME)
+	var before := _cast_count()
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	var ground := player.global_position.y
+	var caster: Node2D = player.get_node("WindCaster")
+	var touch := current_scene.get_node("TouchControls")
+	var button: TouchScreenButton = touch.get_node("Jump")
+	var center: Vector2 = button.position + touch.control_size(button) / 2.0
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	# The finger down jumps at once; holding it gives the full height.
+	_screen_touch(center, true)
+	await _frames(3)
+	_check(not player.is_on_floor(), "jumps on the press")
+	_check(current_scene.get_children().any(func(n): return n.name.begins_with("WindGust")), "gust under the knight")
+	var top := await _jump_top(ground, 40)
+	_check(top >= 48.0, "holding is still the full jump (%.1f)" % top)
+	_screen_touch(center, false)
+	await _wait_until(func(): return player.is_on_floor())
+	_check(not current_scene.get_children().any(func(n): return n.name.begins_with("WindGust")), "gust gone")
+	_check(_cast_count() == before, "a tap casts nothing")
+	# Dragging straight out: a hop, and the aim.
+	_screen_touch(center, true)
+	await _frames(4)
+	_screen_drag(center + Vector2(-150, 0))
+	top = await _jump_top(ground, 40)
+	_check(top < 30.0, "only a hop when aiming (%.1f)" % top)
+	_check(caster.is_aiming() and not player.get_node("FireCaster").is_aiming(), "aims the wind only")
+	_check(button.get_node("Ring").visible, "aim disc shown")
+	_screen_touch(center + Vector2(-150, 0), false)
+	_check(await _wait_event("spell", "cast dir (-1.00, 0.00) WindSpell"), "casts wind on release")
+	_check(player.is_on_floor(), "no second jump")
+	await _frames(25)
+	# Aiming later in the jump doesn't cut it.
+	_screen_touch(center, true)
+	await _frames(14)
+	_screen_drag(center + Vector2(0, -150))
+	top = await _jump_top(ground, 40)
+	_check(top >= 48.0, "aiming in the air keeps the full jump (%.1f)" % top)
+	# Back onto the button drops the aim.
+	_screen_drag(center)
+	await _frames(3)
+	_screen_touch(center, false)
+	await _frames(5)
+	_check(not caster.is_aiming() and _cast_count() - before == 1, "aim dropped without casting")
+
+
+## The highest point above `ground` over the next frames.
+func _jump_top(ground: float, frames: int) -> float:
+	var top := 0.0
+	for i in frames:
+		await physics_frame
+		top = maxf(top, ground - _player().global_position.y)
+	return top
+
+
+func _test_wind_push() -> void:
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	# A long flat strip of its own.
+	var start := _add_block(Vector2(0, -2000), Vector2(800, 16))
+	slime.global_position = start
+	player.global_position = start + Vector2(-40, 0)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _tap_action("attack_wind")
+	_check(await _wait_event("spell", "WindSpell"), "wind cast")
+	_check(await _wait_event("slime", "Slime knocked back (420"), "strong push")
+	_check(await _wait_event("slime", "Slime landed"), "lands")
+	var dx := slime.global_position.x - start.x
+	_check(dx > 120.0, "thrown far away (dx=%.1f)" % dx)
+	_check(slime.health == slime.max_health and not slime.health_bar.visible, "not hurt")
+
+
 func _cast_count() -> int:
 	return events.filter(func(e): return e[0] == "spell" and "cast dir" in e[1]).size()
 
@@ -596,7 +674,7 @@ func _test_spell_kills_slime() -> void:
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
 	for hp in [[3, 2], [2, 1], [1, 0]]:
 		await _cast_at(slime)
-		_check(await _wait_event("slime", "took 1 damage from Spell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
+		_check(await _wait_event("slime", "took 1 damage from FireSpell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
 	_check(await _wait_event("slime", "Slime died"), "slime died")
 	# Capture the id, not the node: a lambda holding a freed node logs an error.
 	var slime_id := slime.get_instance_id()
@@ -937,7 +1015,7 @@ func _level() -> Node2D:
 
 ## Holds the aim toward `target` until one spell is cast.
 func _cast_at(target: Node2D) -> void:
-	var caster: Node2D = _player().get_node("SpellCaster")
+	var caster: Node2D = _player().get_node("FireCaster")
 	var dir := (target.global_position + Vector2(0, -9) - caster.global_position).normalized()
 	# Wait out the cooldown first.
 	await _frames(25)

@@ -47,6 +47,7 @@ const STRETCH_JUMP := Vector2(0.85, 1.15)
 const SQUASH_LAND := Vector2(1.15, 0.85)
 const SQUASH_MIN_SPEED := 150.0
 const SQUASH_RECOVERY := 1.5  # scale units per second
+const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
 
@@ -261,7 +262,15 @@ func _jump() -> void:
 	_jumping = true
 	velocity.y = stats.jump_velocity
 	_squash(STRETCH_JUMP)
+	_spawn_wind_gust()
 	Debug.event("player", "jump at %s%s" % [position.round(), kind])
+
+
+## The jump is wind magic: a puff under his feet, left behind in the level.
+func _spawn_wind_gust() -> void:
+	var gust := WIND_GUST.instantiate()
+	gust.position = position
+	get_parent().add_child(gust)
 
 
 func _reset_jump() -> void:

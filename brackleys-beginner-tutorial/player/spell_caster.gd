@@ -1,15 +1,20 @@
 extends Node2D
-## Lets the knight cast magic bolts (player/spell.tscn). Lives as a child of
-## the Player; it only asks the player `can_act()`.
-## - Touch (ui/magic_button.gd): a tap on the magic button casts straight ahead.
-##   Dragging out of the button (actions aim_*) aims: only a dotted line shows
-##   the bolt's path. Lift the finger to cast in that direction.
-## - Keyboard: the `attack` action casts straight ahead.
+## Lets the knight cast one kind of spell. Lives as a child of the Player; it
+## only asks the player `can_act()`. The Player has one per element: FireCaster
+## and WindCaster, each with its own spell, actions and cooldown.
+## - Touch (ui/magic_button.gd): dragging out of the element's button (actions
+##   <aim_prefix>_left/right/up/down) aims: only a dotted line shows the
+##   bolt's path. Lift the finger to cast in that direction.
+## - `cast_action` (keyboard, or a tap on the fire button) casts straight ahead.
 ## No aiming or casting while hurt or dead.
 
-## The projectile to cast. A different spell = another scene with spell.gd.
-@export var spell_scene: PackedScene = preload("res://player/spell.tscn")
+## The projectile to cast: a scene whose script extends Spell.
+@export var spell_scene: PackedScene
 @export var cooldown := 0.25
+@export var aim_prefix := "aim"
+@export var cast_action := "attack"
+## Trajectory line.
+@export var line_color := Color(1.0, 0.7, 0.35, 0.9)
 
 ## How strong the aim_* input must be (0..1) to count as aiming.
 const AIM_THRESHOLD := 0.5
@@ -18,7 +23,6 @@ const MUZZLE := 8.0
 ## Trajectory line: dots every DOT_GAP px up to the bolt's range or a wall.
 const DOT_GAP := 6.0
 const DOT_RADIUS := 1.0
-const LINE_COLOR := Color(0.8, 0.65, 1.0, 0.85)
 
 var _cooldown := 0.0
 var _aiming := false
@@ -35,7 +39,7 @@ var _spell_range := 0.0
 func _ready() -> void:
 	add_to_group("spell_caster")
 	z_index = 10
-	var probe := spell_scene.instantiate()
+	var probe: Spell = spell_scene.instantiate()
 	_spell_range = probe.speed * probe.lifetime
 	probe.free()
 
@@ -48,7 +52,8 @@ func _physics_process(delta: float) -> void:
 			Debug.event("spell", "aim canceled")
 		return
 
-	var aim := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
+	var aim := Input.get_vector(
+		aim_prefix + "_left", aim_prefix + "_right", aim_prefix + "_up", aim_prefix + "_down")
 	if aim.length() >= AIM_THRESHOLD:
 		_aim_dir = aim.normalized()
 		if not _aiming:
@@ -59,7 +64,7 @@ func _physics_process(delta: float) -> void:
 		# The finger was lifted: cast where it was pointing.
 		_set_aiming(false)
 		cast(_aim_dir)
-	elif Input.is_action_just_pressed("attack"):
+	elif Input.is_action_just_pressed(cast_action):
 		cast(_facing())
 
 
@@ -74,12 +79,13 @@ func cast(direction: Vector2) -> bool:
 		return false
 	_cooldown = cooldown
 	_face(direction)
-	var spell := spell_scene.instantiate()
+	var spell: Spell = spell_scene.instantiate()
 	spell.direction = direction
 	spell.global_position = global_position + direction * MUZZLE
 	# In the level, not under the knight, so it doesn't follow him.
 	player.get_parent().add_child(spell)
-	Debug.event("spell", "cast dir (%.2f, %.2f) from %s" % [direction.x, direction.y, spell.global_position.round()])
+	Debug.event("spell", "cast dir (%.2f, %.2f) %s from %s" % [
+		direction.x, direction.y, spell.name, spell.global_position.round()])
 	return true
 
 
@@ -95,7 +101,7 @@ func is_aiming() -> bool:
 
 func _set_aiming(on: bool) -> void:
 	_aiming = on
-	Debug.event("input", "aim %s" % ("started" if on else "released"))
+	Debug.event("input", "%s %s" % [aim_prefix, "started" if on else "released"])
 	queue_redraw()
 
 
@@ -119,9 +125,9 @@ func _draw() -> void:
 	var d := 0.0
 	while d <= length:
 		var t := d / maxf(length, 1.0)
-		draw_circle(start + _aim_dir * d, DOT_RADIUS, Color(LINE_COLOR, LINE_COLOR.a * (1.0 - 0.6 * t)))
+		draw_circle(start + _aim_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
 		d += DOT_GAP
-	draw_arc(_line_end, 2.5, 0.0, TAU, 12, LINE_COLOR, 1.0)
+	draw_arc(_line_end, 2.5, 0.0, TAU, 12, line_color, 1.0)
 
 
 func _face(direction: Vector2) -> void:

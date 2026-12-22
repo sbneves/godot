@@ -1,17 +1,17 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://player/spell.gd" id="1_spell"]
+[ext_resource type="Script" path="res://player/fire_spell.gd" id="1_spell"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_spell"]
 radius = 3.5
 
 [sub_resource type="Gradient" id="Gradient_trail"]
-colors = PackedColorArray(0.85, 0.7, 1, 0.9, 0.5, 0.3, 1, 0)
+colors = PackedColorArray(1, 0.75, 0.2, 0.9, 1, 0.15, 0.05, 0)
 
 [sub_resource type="Gradient" id="Gradient_burst"]
-colors = PackedColorArray(1, 0.95, 1, 1, 0.6, 0.35, 1, 0)
+colors = PackedColorArray(1, 0.9, 0.5, 1, 1, 0.2, 0.05, 0)
 
-[node name="Spell" type="Area2D"]
+[node name="FireSpell" type="Area2D"]
 z_index = 6
 collision_layer = 0
 collision_mask = 1
@@ -27,7 +27,7 @@ lifetime = 0.3
 local_coords = false
 emission_shape = 1
 emission_sphere_radius = 2.0
-gravity = Vector2(0, 0)
+gravity = Vector2(0, -60)
 initial_velocity_min = 2.0
 initial_velocity_max = 8.0
 scale_amount_min = 1.0

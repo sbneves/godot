@@ -1,16 +1,20 @@
+class_name Spell
 extends Area2D
-## A magic bolt cast by the knight (see spell_caster.gd). It flies straight,
-## hurts the first enemy it touches (an Enemy whose HitBox it enters; any
-## node whose parent has take_hit() works) and
-## fizzles on walls, on the ground or when it runs out of range.
+## Base for every projectile the knight casts (see spell_caster.gd). It flies
+## straight, hits the first enemy it touches (an Enemy whose HitBox it enters;
+## any node whose parent has take_hit() works) and fizzles on walls, on the
+## ground or when it runs out of range.
+## A new spell extends this script and draws itself in `_draw_bolt()`, with a
+## scene that has a CollisionShape2D and the Trail and Burst particles (see
+## fire_spell.gd/.tscn and wind_spell.gd/.tscn).
 
-## Exported so a new kind of spell can be a copy of spell.tscn with other
-## values (and set as SpellCaster.spell_scene).
 @export var speed := 220.0
 @export var lifetime := 0.9
+## 0 = only pushes, without hurting.
 @export var damage := 1
-@export var core_color := Color(1.0, 0.95, 1.0)
-@export var glow_color := Color(0.65, 0.4, 1.0)
+## Push on the enemy: the way the spell flies (x) and up (y, negative).
+## Zero = the enemy's own knockback.
+@export var push := Vector2.ZERO
 
 var direction := Vector2.RIGHT
 var _age := 0.0
@@ -41,11 +45,9 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if _done:
 		return
-	# A soft glowing orb that pulses a little.
-	var pulse := 1.0 + 0.15 * sin(_age * 40.0)
-	draw_circle(Vector2.ZERO, 5.0 * pulse, Color(glow_color, 0.25))
-	draw_circle(Vector2.ZERO, 3.5 * pulse, Color(glow_color, 0.6))
-	draw_circle(Vector2.ZERO, 2.0, core_color)
+	# Drawn as if flying to the right.
+	draw_set_transform(Vector2.ZERO, direction.angle())
+	_draw_bolt()
 
 
 func _on_area_entered(area: Area2D) -> void:
@@ -53,7 +55,7 @@ func _on_area_entered(area: Area2D) -> void:
 	if _done or not target.has_method("take_hit"):
 		return  # coins, killzone and other areas let the bolt through
 	Debug.event("spell", "hit %s at %s" % [target.name, global_position.round()])
-	target.take_hit(damage, self)
+	target.take_hit(damage, self, push)
 	_fizzle("")
 
 
@@ -75,3 +77,10 @@ func _fizzle(reason: String) -> void:
 	burst.emitting = true
 	# Let the sparks finish before freeing the node.
 	get_tree().create_timer(burst.lifetime, false).timeout.connect(queue_free)
+
+
+# --- for subclasses ----------------------------------------------------------
+
+## Draws the projectile around the origin, pointing right. Called every frame.
+func _draw_bolt() -> void:
+	pass
