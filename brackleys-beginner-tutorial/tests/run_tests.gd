@@ -36,7 +36,7 @@ func _run() -> void:
 	settings.persist = false
 	settings.load_settings()
 
-	await _scenario("menu start button opens the level", _test_menu_start)
+	await _scenario("menu level buttons open each level", _test_menu_levels)
 	await _scenario("game scene loads the level and spawns the knight", _test_level_loaded)
 	await _scenario("jump leaves the floor and lands", _test_jump)
 	await _scenario("holding jump reaches the full height, a tap hops", _test_jump_height)
@@ -72,6 +72,8 @@ func _run() -> void:
 	await _scenario("goal opens the level complete screen", _test_goal)
 	await _scenario("play again restarts the level with no coins", _test_play_again)
 	await _scenario("goal doesn't count for a dead knight", _test_goal_dead)
+	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
+	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("the level can be played from start to goal", _test_playthrough)
 
 	print("\n%d failure(s)" % failures.size())
@@ -82,11 +84,119 @@ func _run() -> void:
 
 # --- scenarios ---------------------------------------------------------------
 
-func _test_menu_start() -> void:
-	await _load(MAIN_MENU)
-	current_scene.get_node("%StartButton").pressed.emit()
-	_check(await _wait_event("menu", "start pressed"), "start event")
+func _test_menu_levels() -> void:
+	var paths: Array = game_state.SANDBOXES.keys() + game_state.LEVELS
+	for path: String in paths:
+		await _load(MAIN_MENU)
+		var buttons := current_scene.get_node("%LevelButtons").get_children() \
+				+ current_scene.get_node("%SandboxButtons").get_children()
+		_check(buttons.size() == paths.size(), "one button per level")
+		_check(buttons[0].has_focus(), "first level focused")
+		var button: Button = buttons.filter(func(b): return b.name == path.get_file().get_basename())[0]
+		button.pressed.emit()
+		_check(await _wait_event("menu", "picked " + path.get_file().get_basename()), "menu event")
+		_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
+		await _frames(2)
+		_check(_level().scene_file_path == path, "loaded %s" % path)
+		if path in game_state.SANDBOXES:
+			_check(not game_state.has_next_level(), "a sandbox has no next level")
+
+
+func _test_sandbox_combat() -> void:
+	game_state.start_level("res://levels/sandbox_combat.tscn")
 	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
+	await _frames(2)
+	var player := _player()
+	var spawner := _level().get_node("Enemies/EnemySpawner")
+	# Out of reach: this is about the slimes.
+	player.global_position = _add_block(Vector2(256, -165), Vector2(40, 8))
+	var frames: Array[int] = []
+	var enemies := get_nodes_in_group("enemies").size()
+	_check(enemies == 0, "starts empty")
+	for i in 60 * 13:
+		await physics_frame
+		var now := get_nodes_in_group("enemies")
+		if now.size() > enemies:
+			enemies = now.size()
+			frames.append(i)
+			_check(absf(now[-1].global_position.x - player.global_position.x) >= 80.0, "not on top of the knight")
+	_check(frames.size() == 4, "4 slimes in 13 s (%d)" % frames.size())
+	for i in range(1, frames.size()):
+		_check(absi(frames[i] - frames[i - 1] - 180) <= 2, "3 s apart (%d frames)" % (frames[i] - frames[i - 1]))
+	for slime: Node2D in get_nodes_in_group("enemies"):
+		_check(slime.global_position.y == 0.0 and slime.global_position.x > 0.0 \
+				and slime.global_position.x < 512.0, "slime on the floor, inside the box")
+	# The limit, and a freed enemy making room again.
+	spawner.max_alive = 4
+	spawner.spawn()
+	_check(get_nodes_in_group("enemies").size() == 4, "limit respected")
+	get_nodes_in_group("enemies")[0].queue_free()
+	await _frames(2)
+	spawner.spawn()
+	_check(get_nodes_in_group("enemies").size() == 4, "room for another one")
+	# The platforms let him jump through from below: up to the highest one.
+	for step: Array in [[256, 0, -40], [208, -40, -72], [216, -72, -104]]:
+		player.global_position = Vector2(step[0], step[1] - 1)
+		player.velocity = Vector2.ZERO
+		await _frames(10)
+		Input.action_press("jump")
+		await _frames(50)
+		Input.action_release("jump")
+		_check(player.is_on_floor() and absf(player.global_position.y - step[2]) < 1.0,
+			"jumps from %d to %d (y=%.1f)" % [step[1], step[2], player.global_position.y])
+	# Closed on every side.
+	var center := Vector2(256, -20)
+	for dir: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
+		_check(not _ray(center, center + dir * 400.0).is_empty(), "wall towards %s" % dir)
+	_check(not _ray(Vector2(180, -20), Vector2(180, -400)).is_empty(), "closed at the top")
+	await _back_to_level_1()
+
+
+func _test_sandbox_movement() -> void:
+	game_state.start_level("res://levels/sandbox_movement.tscn")
+	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
+	await _frames(2)
+	var player := _player()
+	_check(get_nodes_in_group("enemies").is_empty(), "no enemies")
+	_check(_level().find_children("*", "Area2D", true, false).is_empty(), "nothing that hurts")
+	# Safe ground under the whole level, and walls at both ends.
+	var missing := 0
+	for x in range(8, 236 * 16, 16):
+		if _ray(Vector2(x, 24), Vector2(x, 8)).is_empty() and _ray(Vector2(x, -4), Vector2(x, 8)).is_empty():
+			missing += 1
+	_check(missing == 0, "ground everywhere (%d holes)" % missing)
+	for end: Array in [[20.0, "move_left"], [236.0 * 16 - 20.0, "move_right"]]:
+		player.global_position = Vector2(end[0], -2)
+		Input.action_press(end[1])
+		await _frames(40)
+		Input.action_release(end[1])
+		_check(player.global_position.x > 0.0 and player.global_position.x < 236 * 16, "wall at %s" % end[1])
+	# A fall from the highest platform.
+	player.global_position = Vector2(122.5 * 16, -200)
+	await _frames(5)
+	_check(await _wait_until(func(): return player.is_on_floor()), "lands")
+	_check(player.health == player.stats.max_health and absf(player.global_position.y) < 1.0, "unhurt on the floor")
+	# Gaps of 5 tiles are possible, 7 are not (numbered in the level).
+	for gap: Array in [[39, 44, true], [56, 63, false]]:
+		player.global_position = Vector2(gap[0] * 16 - 40, -33)
+		await _frames(4)
+		Input.action_press("move_right")
+		await _wait_until(func(): return player.global_position.x > gap[0] * 16 - 3)
+		Input.action_press("jump")
+		await _wait_until(func(): return not player.is_on_floor())
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_release("jump")
+		Input.action_release("move_right")
+		_check((player.global_position.y < -30.0) == gap[2], "gap of %d tiles %s" % [
+			gap[1] - gap[0], "crossed" if gap[2] else "too far"])
+		await _frames(10)
+	await _back_to_level_1()
+
+
+## The scenarios that load GAME directly expect the first level.
+func _back_to_level_1() -> void:
+	game_state.start_level(game_state.LEVELS[0])
+	await _wait_event("scene", "game.tscn")
 
 
 func _test_level_loaded() -> void:
@@ -337,7 +447,7 @@ func _test_death_music() -> void:
 
 
 func _test_score_reset() -> void:
-	game_state.start_game()
+	game_state.start_level(game_state.LEVELS[0])
 	await _wait_event("scene", "game.tscn")
 	await _frames(2)
 	var coin: Node2D = _level().get_node("Coins/Coin")
