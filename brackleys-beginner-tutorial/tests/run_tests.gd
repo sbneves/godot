@@ -443,16 +443,20 @@ func _test_playthrough() -> void:
 				_bot_move(0.0)  # Don't drop on its head.
 				await physics_frame
 				continue
-			if _ray(pos + Vector2(0, -8), pos + Vector2(14, -8)):
+			var wall := _ray(pos + Vector2(0, -8), pos + Vector2(14, -8))
+			if wall:
+				# Land on top of it instead of flying past.
+				jump_target = wall.collider
+				jump_offset = wall.position + Vector2(14, 0) - jump_target.global_position
 				Input.action_press("jump")
 			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 60)):
 				var landing := _find_landing(pos)
-				if landing:
+				if landing and not _slime_near(landing.position):
 					jump_target = landing.collider
 					jump_offset = landing.position - jump_target.global_position
 					Input.action_press("jump")
 				else:
-					move = 0.0  # Nothing in reach: a platform is on its way.
+					move = 0.0  # Wait for a platform, or for a slime to walk away.
 		_bot_move(move)
 		await physics_frame
 	_bot_move(0.0)
@@ -533,7 +537,8 @@ func _level() -> Node2D:
 
 ## Holds the aim stick toward `target` until one spell is cast.
 func _cast_at(target: Node2D) -> void:
-	var dir := (target.global_position + Vector2(0, -6) - _player().global_position).normalized()
+	var caster: Node2D = _player().get_node("SpellCaster")
+	var dir := (target.global_position + Vector2(0, -9) - caster.global_position).normalized()
 	# Wait out the cooldown first.
 	await _frames(25)
 	Input.action_press("aim_right", maxf(dir.x, 0.0))
@@ -575,18 +580,26 @@ func _find_landing(pos: Vector2) -> Dictionary:
 	return {}
 
 
+## A slime close ahead that a spell can reach.
 func _slime_ahead(pos: Vector2) -> Node2D:
 	for slime: Node2D in get_nodes_in_group("enemies"):
 		var d := slime.global_position - pos
-		if not slime.is_dead and d.x > -10 and d.x < 90 and absf(d.y) < 12:
+		var eye := Vector2(0, -6)
+		if not slime.is_dead and d.x > -10 and d.x < 150 and absf(d.y) < 60 \
+				and not _ray(pos + eye, slime.global_position + eye):
 			return slime
 	return null
+
+
+func _slime_near(point: Vector2) -> bool:
+	return get_nodes_in_group("enemies").any(func(slime: Node2D):
+		return not slime.is_dead and slime.global_position.distance_to(point) < 60)
 
 
 func _slime_below(pos: Vector2) -> bool:
 	for slime: Node2D in get_nodes_in_group("enemies"):
 		var d := slime.global_position - pos
-		if not slime.is_dead and d.x > -10 and d.x < 65 and d.y >= 12 and d.y < 70:
+		if not slime.is_dead and d.x > -10 and d.x < 90 and d.y >= 12 and d.y < 70:
 			return true
 	return false
 
