@@ -43,6 +43,7 @@ const ROWS := [
 ## Property -> its row controls.
 var _sliders := {}
 var _values := {}
+var _resets := {}
 
 @onready var play_button: Button = %PlayButton
 @onready var _rows: Control = %Rows
@@ -79,6 +80,9 @@ func _add_row(property: String, label: String, hint: String, low: float, high: f
 	slider.value_changed.connect(_on_slider_changed.bind(property))
 	row.get_node("Less").pressed.connect(func(): slider.value -= step)
 	row.get_node("More").pressed.connect(func(): slider.value += step)
+	var reset: Button = row.get_node("Reset")
+	reset.pressed.connect(Settings.clear_tuning.bind(property))
+	_resets[property] = reset
 	_sliders[property] = slider
 	_values[property] = row.get_node("Value")
 	row.show()
@@ -102,6 +106,7 @@ func refresh() -> void:
 		_values[property].text = "%s %s" % [text, row[6]]
 		var is_changed: bool = Settings.tuning.has(property)
 		_values[property].modulate = CHANGED_COLOR if is_changed else Color.WHITE
+		_resets[property].disabled = not is_changed
 		if is_changed:
 			changed.append("%s %s" % [row[1], text])
 	var jump: Dictionary = player.stats.full_jump()

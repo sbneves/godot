@@ -404,6 +404,14 @@ func _test_developer() -> void:
 	_check(player.stats.speed == 135.0, "+ button applied (%s)" % player.stats.speed)
 	_check(player.base_stats.jump_velocity == -297.0, "knight.tres untouched")
 
+	# Each row resets alone.
+	_check(not dev._resets["speed"].disabled and dev._resets["coyote_time"].disabled,
+		"only changed rows can be reset")
+	dev._resets["speed"].pressed.emit()
+	_check(player.stats.speed == 130.0 and dev._sliders["speed"].value == 130.0, "speed back to the default")
+	_check(player.stats.jump_velocity == -350.0, "the other changes stay")
+	_check(dev._resets["speed"].disabled, "nothing left to reset in that row")
+
 	dev.play_button.pressed.emit()
 	_check(await _wait_event("settings", "saved"), "saved on play")
 	_check(not paused, "play resumes the game")

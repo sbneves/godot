@@ -23,7 +23,7 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
 [node name="DeveloperMenu" type="VBoxContainer"]
-custom_minimum_size = Vector2(1000, 0)
+custom_minimum_size = Vector2(1080, 0)
 theme_override_constants/separation = 10
 script = ExtResource("1_script")
 
@@ -40,12 +40,12 @@ text = "Developer"
 
 [node name="ResetButton" type="Button" parent="Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(130, 48)
+custom_minimum_size = Vector2(180, 48)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 20
-text = "Reset"
+text = "Reset All"
 
 [node name="BackButton" type="Button" parent="Header"]
 unique_name_in_owner = true
@@ -149,6 +149,15 @@ horizontal_alignment = 2
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 16
 text = "0"
+
+[node name="Reset" type="Button" parent="Scroll/Rows/RowTemplate"]
+custom_minimum_size = Vector2(84, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_fonts/font = ExtResource("3_regular")
+theme_override_font_sizes/font_size = 14
+disabled = true
+text = "Reset"
 
 [node name="ScrollBarGap" type="Control" parent="Scroll/Rows/RowTemplate"]
 custom_minimum_size = Vector2(12, 0)
