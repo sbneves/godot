@@ -1,7 +1,7 @@
 extends Node2D
 ## The scene that is running while playing (game/game.tscn). It holds what is
 ## the same in every level (the knight with his camera, pause menu, touch
-## controls) and loads the current level from GameState under it.
+## controls, HUD) and loads the current level from GameState under it.
 ## It also wires the level flow: when the knight dies the music stops, and
 ## when his death animation is over the level restarts. When he reaches the
 ## goal he celebrates and the "Level complete" screen opens.
@@ -16,6 +16,7 @@ var _coins_total := 0
 
 @onready var player: Player = $Player
 @onready var camera: Camera2D = $Player/Camera2D
+@onready var hud: CanvasLayer = $HUD
 @onready var level_complete: CanvasLayer = $LevelComplete
 
 
@@ -32,6 +33,8 @@ func _ready() -> void:
 		if level.is_ancestor_of(coin):
 			_coins_total += coin.value
 
+	hud.set_health(player.health, player.stats.max_health, false)
+	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
 	player.death_finished.connect(GameState.restart_level)
 	GameState.level_completed.connect(_on_level_completed)

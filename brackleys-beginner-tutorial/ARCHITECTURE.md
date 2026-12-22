@@ -13,6 +13,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   settings.gd      Settings: volumes e layout dos controles de toque (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
+  health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano
   flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos)
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
@@ -31,7 +32,7 @@ player/      o cavaleiro
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
   spell_caster.gd, spell.gd/.tscn   a magia
-ui/          menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
+ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
 tests/       testes headless (fora da exportação)
 ```
 
@@ -56,6 +57,9 @@ tests/       testes headless (fora da exportação)
 - **Dano no cavaleiro**: qualquer `HitBox` chama
   `take_damage(dano, origem, is_fall)` em quem encosta. A killzone é uma
   `HitBox` com `is_fall = true`.
+- **Vida na tela**: o `game.gd` liga `Player.health_changed` à `ui/hud.tscn`,
+  que desenha um coração por ponto de `max_health`. Todo `Enemy` cria sozinho a
+  sua `HealthBar`, escondida até o primeiro dano.
 - **Dano em inimigos**: a magia chama `take_hit(dano, origem)` no pai da área
   que acertou. Todo `Enemy` tem esse método, que já dá o
   knockback e pisca o sprite em vermelho.

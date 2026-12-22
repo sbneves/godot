@@ -63,6 +63,8 @@ func _run() -> void:
 	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
+	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
+	await _scenario("hearts show the knight's health and drain", _test_hearts)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 	await _scenario("slime turns back at a ledge", _test_slime_ledge)
 	await _scenario("goal opens the level complete screen", _test_goal)
@@ -572,6 +574,44 @@ func _test_slime_knockback_limits() -> void:
 		_check(x > 25.0 and x <= limit - 9.0 + 0.1, "stops before the %s (x=%.1f)" % [
 			"ledge" if side < 0 else "wall", x])
 		await _frames(20)
+
+
+func _test_enemy_health_bar() -> void:
+	await _load(GAME)
+	for enemy in get_nodes_in_group("enemies"):
+		_check(not enemy.health_bar.visible, "%s bar hidden before any damage" % enemy.name)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	var bar: Node2D = slime.health_bar
+	slime.take_hit(1)
+	_check(bar.visible, "bar shown after the first hit")
+	_check(is_equal_approx(bar.ratio, 2.0 / 3.0), "bar at 2/3 (%.2f)" % bar.ratio)
+	_check(not _level().get_node("Enemies/Slime2").health_bar.visible, "other enemies keep theirs hidden")
+	slime.take_hit(1)
+	slime.take_hit(1)
+	_check(bar.ratio == 0.0, "empty when it dies")
+	var bar_id := bar.get_instance_id()
+	_check(await _wait_until(func(): return not is_instance_id_valid(bar_id)), "bar leaves with the slime")
+
+
+func _test_hearts() -> void:
+	await _load(GAME)
+	var player := _player()
+	var hearts: Control = current_scene.get_node("HUD/Hearts")
+	# Wide ground, so the knockback doesn't throw him into a pit.
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	_check(hearts.fills.size() == player.stats.max_health, "one heart per hp")
+	_check(hearts.fills == [1.0, 1.0], "starts full (%s)" % [hearts.fills])
+	player.take_damage(1)
+	await _frames(12)
+	_check(hearts.fills[1] > 0.0 and hearts.fills[1] < 1.0, "last heart draining (%s)" % [hearts.fills])
+	_check(await _wait_until(func(): return hearts.fills == [1.0, 0.0]), "one heart empty")
+	player.heal(1)
+	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0]), "healing fills it back")
+	player.take_damage(99, null, true)
+	_check(await _wait_until(func(): return hearts.fills == [0.0, 0.0]), "all empty when dead")
+	_check(await _wait_event("player", "reloading level", 240), "level restarts")
+	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	_check(current_scene.get_node("HUD/Hearts").fills == [1.0, 1.0], "full again after the restart")
 
 
 func _test_no_cast_when_hurt() -> void:
