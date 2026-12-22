@@ -108,6 +108,14 @@ target_position = Vector2(9, 0)
 position = Vector2(0, -6)
 target_position = Vector2(-9, 0)
 
+[node name="RayCastGroundRight" type="RayCast2D" parent="."]
+position = Vector2(8, -4)
+target_position = Vector2(0, 8)
+
+[node name="RayCastGroundLeft" type="RayCast2D" parent="."]
+position = Vector2(-8, -4)
+target_position = Vector2(0, 8)
+
 [node name="HitSound" type="AudioStreamPlayer2D" parent="." unique_id=1740502301]
 stream = ExtResource("3_hurt")
 volume_db = -4.0

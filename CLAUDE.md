@@ -51,7 +51,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 ## Debug e testes automáticos
 
 - `autoload/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
-- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `killzone`, `pause`, `menu`, `scene`, `touch`.
+- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `goal`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
@@ -62,6 +62,13 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - Dano não mortal (`player/player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Quem fere é sempre um `HitBox` (`components/hitbox.gd`); a killzone é um HitBox com `is_fall = true`, que chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
 - Morte: hit stop maior, pulinho (não na queda), o Player emite `died` (o `game/game.gd` chama `Music.play_death()`) e depois `death_finished` (o `game.gd` chama `GameState.restart_level()`, que usa `Transition.reload_scene()`, fade para preto do autoload `autoload/transition.gd`).
 - `Music` (autoload `autoload/music.tscn` + `autoload/music.gd`, `AudioStreamPlayer` não posicional): `play_level(level.music)` é chamado pelo `game.gd` ao carregar a fase (fase sem música própria usa a padrão); `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
+
+## Fase 1 e chegada
+
+- `levels/level_01.tscn` vai do tile 0 ao 175, em cinco trechos: o começo original, colinas verdes, abismo com plataformas móveis, outono e neve. As camadas são `Background`, `Decor` (árvores e arbustos, sem colisão) e `Mid` (chão).
+- A bandeira (`objects/goal.tscn`) completa a fase; o fluxo está no `ARCHITECTURE.md`.
+- Slimes viram em paredes e também em beiradas, então podem ficar em qualquer plataforma.
+- Ao despausar, o Godot loga `p_elem->_root` uma vez por plataforma móvel. É do motor, já acontecia antes e não afeta o jogo.
 
 ## Observações
 
