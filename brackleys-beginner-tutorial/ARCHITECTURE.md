@@ -31,7 +31,7 @@ player/      o cavaleiro
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
   spell_caster.gd, spell.gd/.tscn   a magia
-ui/          menus, tela "Level Complete" e controles de toque
+ui/          menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
 tests/       testes headless (fora da exportação)
 ```
 
@@ -89,7 +89,8 @@ tests/       testes headless (fora da exportação)
 
 ### Customizar o cavaleiro
 - Valores de movimento e vida: copie `player/knight.tres` (ex.:
-  `knight_fast.tres`), mude `speed`, `jump_velocity`, `max_health`... e ponha
+  `knight_fast.tres`), mude `speed`, `jump_velocity`, `coyote_time`,
+  `apex_gravity`, `max_health`... e ponha
   em `stats` do Player.
 - Visual: `tint` muda a cor. Para uma skin nova, crie um SpriteFrames com as
   animações `idle`, `run`, `jump`, `damage` e `death` (copie

@@ -39,6 +39,12 @@ func _run() -> void:
 	await _scenario("menu start button opens the level", _test_menu_start)
 	await _scenario("game scene loads the level and spawns the knight", _test_level_loaded)
 	await _scenario("jump leaves the floor and lands", _test_jump)
+	await _scenario("holding jump reaches the full height, a tap hops", _test_jump_height)
+	await _scenario("the full jump hangs at the top", _test_jump_apex)
+	await _scenario("jumping just after leaving a ledge works (coyote time)", _test_coyote)
+	await _scenario("jump pressed just before landing jumps on landing", _test_jump_buffer)
+	await _scenario("running speeds up, stops and turns smoothly", _test_run)
+	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
 	await _scenario("hit knocks the knight up and away from the slime", _test_knockback)
@@ -51,6 +57,7 @@ func _run() -> void:
 	await _scenario("death stops the music, the level restarts it", _test_death_music)
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("options sliders change bus volumes", _test_volume)
+	await _scenario("developer menu changes the movement live", _test_developer)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
@@ -97,6 +104,106 @@ func _test_jump() -> void:
 	_check(await _wait_event("player", "left floor"), "left the floor")
 	_check(await _wait_event("player", "anim idle -> jump"), "jump animation")
 	_check(await _wait_event("player", "landed"), "landed again")
+
+
+func _test_jump_height() -> void:
+	await _load(GAME)
+	_player().global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	var full := await _measure_jump(60)
+	# 48.4 px (3 tiles) and 82 px far is what the levels were built for.
+	_check(full.height >= 48.4 and full.height < 51.0, "full jump height (%.1f)" % full.height)
+	_check(full.distance >= 82.0 and full.distance < 105.0, "full jump distance (%.1f)" % full.distance)
+	var hop := await _measure_jump(1)
+	_check(hop.height > 12.0 and hop.height < full.height * 0.6, "tap is a short hop (%.1f)" % hop.height)
+
+
+func _test_jump_apex() -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var ground := player.global_position.y
+	Input.action_press("jump")
+	var frames_at_top := 0
+	for i in 60:
+		await physics_frame
+		if ground - player.global_position.y > 44.0:
+			frames_at_top += 1
+	Input.action_release("jump")
+	# With plain gravity he spends about 11 frames up there.
+	_check(frames_at_top >= 15, "hangs at the top (%d frames)" % frames_at_top)
+
+
+func _test_coyote() -> void:
+	# In time: jumps in the air. Too late: just falls.
+	for late in [false, true]:
+		await _load(GAME)
+		var player := _player()
+		var top := _add_block(Vector2(0, -400), Vector2(100, 16))
+		player.global_position = top + Vector2(30, 0)
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_press("move_right")
+		_check(await _wait_event("player", "left floor"), "walked off the ledge")
+		await _frames(12 if late else 3)
+		await _tap_action("jump")
+		Input.action_release("move_right")
+		var jumped := events.slice(cursor).any(func(e): return "(coyote)" in e[1])
+		_check(jumped != late, "coyote jump %s" % ("refused when late" if late else "accepted"))
+
+
+func _test_jump_buffer() -> void:
+	for early in [false, true]:
+		await _load(GAME)
+		var player := _player()
+		var top := _add_block(Vector2(0, -400), Vector2(600, 16))
+		player.global_position = top + Vector2(0, -60)
+		player.velocity = Vector2.ZERO
+		# Pressed a few px above the ground, or way too early.
+		await _wait_until(func(): return player.global_position.y > top.y - (50.0 if early else 15.0))
+		_check(not player.is_on_floor(), "still in the air")
+		await _tap_action("jump")
+		_check(await _wait_event("player", "landed"), "landed")
+		await _frames(5)
+		var jumped := events.slice(cursor).any(func(e): return "(buffered)" in e[1])
+		_check(jumped != early, "buffered jump %s" % ("expired" if early else "happens on landing"))
+
+
+func _test_run() -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var speed: float = player.stats.speed
+	Input.action_press("move_right")
+	await _frames(3)
+	_check(player.velocity.x > 0.0 and player.velocity.x < speed, "speeds up (%.0f)" % player.velocity.x)
+	await _frames(8)
+	_check(player.velocity.x == speed, "top speed (%.0f)" % player.velocity.x)
+	Input.action_release("move_right")
+	Input.action_press("move_left")
+	await _frames(14)
+	_check(player.velocity.x == -speed, "turned around (%.0f)" % player.velocity.x)
+	Input.action_release("move_left")
+	await _frames(9)
+	_check(player.velocity.x == 0.0, "stopped (%.0f)" % player.velocity.x)
+
+
+func _test_corner() -> void:
+	await _load(GAME)
+	var player := _player()
+	var top := _add_block(Vector2(0, -400), Vector2(600, 16))
+	# A ceiling 30 px up whose right edge covers only 3 px of the knight.
+	_add_block(top + Vector2(-53, -38), Vector2(100, 16))
+	player.global_position = top
+	await _wait_until(func(): return player.is_on_floor())
+	Input.action_press("jump")
+	_check(await _wait_event("player", "corner corrected"), "corrected")
+	var peak := top.y
+	for i in 40:
+		await physics_frame
+		peak = minf(peak, player.global_position.y)
+	Input.action_release("jump")
+	_check(top.y - peak > 45.0, "keeps the full jump (%.1f)" % (top.y - peak))
 
 
 func _test_coin() -> void:
@@ -270,6 +377,65 @@ func _test_volume() -> void:
 	settings.load_settings()
 	_check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "defaults restored")
 	_check(is_equal_approx(AudioServer.get_bus_volume_db(music), base_db), "music back to default")
+
+
+func _test_developer() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var player := _player()
+	var menu := current_scene.get_node("PauseMenu")
+	var dev: Control = menu.get_node("%DeveloperMenu")
+	await _tap_action("pause")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	_check(await _wait_event("pause", "developer opened"), "developer opened")
+	# Every row must match a real value, inside its slider's range.
+	for row in dev.ROWS:
+		if row is Array:
+			var value: float = absf(player.base_stats.get(row[0]))
+			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
+	_check(settings.tuning.is_empty(), "opening the menu changes nothing")
+	var jump: Dictionary = player.stats.full_jump()
+	_check(absf(jump.height - 49.2) < 0.5 and absf(jump.distance - 99.7) < 5.0,
+		"jump preview matches the real jump (%.1f, %.1f)" % [jump.height, jump.distance])
+
+	dev._sliders["jump_velocity"].value = 350.0
+	dev._sliders["corner_correction"].value = 2.0
+	dev.get_node("Scroll/Rows/speed/More").pressed.emit()
+	_check(player.stats.jump_velocity == -350.0, "jump strength applied (%s)" % player.stats.jump_velocity)
+	_check(player.stats.corner_correction == 2, "integer value applied")
+	_check(player.stats.speed == 135.0, "+ button applied (%s)" % player.stats.speed)
+	_check(player.base_stats.jump_velocity == -297.0, "knight.tres untouched")
+
+	# Each row resets alone.
+	_check(not dev._resets["speed"].disabled and dev._resets["coyote_time"].disabled,
+		"only changed rows can be reset")
+	dev._resets["speed"].pressed.emit()
+	_check(player.stats.speed == 130.0 and dev._sliders["speed"].value == 130.0, "speed back to the default")
+	_check(player.stats.jump_velocity == -350.0, "the other changes stay")
+	_check(dev._resets["speed"].disabled, "nothing left to reset in that row")
+
+	dev.play_button.pressed.emit()
+	_check(await _wait_event("settings", "saved"), "saved on play")
+	_check(not paused, "play resumes the game")
+	await _tap_action("jump")
+	_check(player.velocity.y < -297.0, "jumps stronger right away (%.0f)" % player.velocity.y)
+
+	# After a reload the changes are still there, and pause returns to them.
+	await _load(GAME)
+	player = _player()
+	menu = current_scene.get_node("PauseMenu")
+	dev = menu.get_node("%DeveloperMenu")
+	_check(player.stats.jump_velocity == -350.0, "kept after a reload")
+	await _tap_action("pause")
+	_check(dev.visible, "pause goes back to the developer menu")
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(settings.tuning.is_empty() and player.stats.jump_velocity == -297.0, "reset restores the defaults")
+	dev.get_node("Header/BackButton").pressed.emit()
+	_check(menu.main_box.visible and not dev.visible, "back to the pause menu")
+	await _tap_action("pause")
+	_check(not paused, "resumed")
+	await _tap_action("pause")
+	_check(menu.main_box.visible, "after Back, pause opens the main page")
 
 
 func _test_touch_edit() -> void:
@@ -592,6 +758,44 @@ func _tap_action(action: String) -> void:
 		await _frames(2)
 
 
+## Adds a solid block far from the level's own tiles; returns the middle of its
+## top side, where the knight's feet go.
+func _add_block(center: Vector2, size: Vector2) -> Vector2:
+	var shape := RectangleShape2D.new()
+	shape.size = size
+	var collision := CollisionShape2D.new()
+	collision.shape = shape
+	var body := StaticBody2D.new()
+	body.add_child(collision)
+	body.position = center
+	current_scene.add_child(body)
+	return center - Vector2(0, size.y / 2.0)
+
+
+## Runs right at top speed and jumps holding the button for `hold` frames.
+func _measure_jump(hold: int) -> Dictionary:
+	var player := _player()
+	player.global_position.x = -200.0
+	player.velocity = Vector2.ZERO
+	Input.action_press("move_right")
+	await _frames(15)
+	await _wait_until(func(): return player.is_on_floor())
+	var start := player.global_position
+	var peak := start.y
+	Input.action_press("jump")
+	for i in 90:
+		await physics_frame
+		if i + 1 == hold:
+			Input.action_release("jump")
+		peak = minf(peak, player.global_position.y)
+		if i > 5 and player.is_on_floor():
+			break
+	Input.action_release("jump")
+	Input.action_release("move_right")
+	print("  jump hold %d: %.1f high, %.1f far" % [hold, start.y - peak, player.global_position.x - start.x])
+	return {height = start.y - peak, distance = player.global_position.x - start.x}
+
+
 func _player() -> CharacterBody2D:
 	return current_scene.get_node("Player")
 
@@ -613,16 +817,6 @@ func _cast_at(target: Node2D) -> void:
 	await _frames(1)
 	for a in ["aim_left", "aim_right", "aim_up", "aim_down"]:
 		Input.action_release(a)
-
-
-func _add_block(center: Vector2, size: Vector2) -> void:
-	var body := StaticBody2D.new()
-	var shape := CollisionShape2D.new()
-	shape.shape = RectangleShape2D.new()
-	shape.shape.size = size
-	body.add_child(shape)
-	body.position = center
-	_level().add_child(body)
 
 
 func _bot_move(x: float) -> void:

@@ -41,21 +41,43 @@ const DEATH_TIME := 1.6
 const SHAKE_HIT := 2.0  # camera shake strength in world pixels
 const SHAKE_DEATH := 3.5
 const SHAKE_DECAY := 12.0
+## Squash and stretch of the sprite on jumping and landing (the collision shape
+## never changes). A landing slower than SQUASH_MIN_SPEED doesn't squash.
+const STRETCH_JUMP := Vector2(0.85, 1.15)
+const SQUASH_LAND := Vector2(1.15, 0.85)
+const SQUASH_MIN_SPEED := 150.0
+const SQUASH_RECOVERY := 1.5  # scale units per second
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
 
+## The untouched `stats`; `stats` becomes a copy with the Developer menu's
+## changes (Settings.tuning) on top.
+var base_stats: PlayerStats
 var health: int
 var player_state := PlayerState.NORMAL
 var _was_on_floor := true
 var _stun_left := 0.0
 var _invulnerable_left := 0.0
 var _shake := 0.0
+var _coyote_left := 0.0
+var _jump_buffer_left := 0.0
+## Rising or falling from a jump (not a ledge or a knockback).
+var _jumping := false
+var _jump_time := 0.0
+var _jump_released := false
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var hurt_sound: AudioStreamPlayer = $HurtSound
+## Distance from the sprite's center to the knight's feet, which stay put
+## while the sprite is squashed.
+@onready var _sprite_y := animated_sprite.position.y
 
 
 func _ready() -> void:
+	add_to_group("player")
+	base_stats = stats
+	Settings.tuning_changed.connect(_apply_tuning)
+	_apply_tuning()
 	if stats.sprite_frames:
 		animated_sprite.sprite_frames = stats.sprite_frames
 	health = stats.max_health
@@ -67,13 +89,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_update_blink()
 	_update_shake(delta)
+	_update_squash(delta)
 
 
 func _physics_process(delta: float) -> void:
 	_update_timers(delta)
 	_apply_gravity(delta)
 	if player_state == PlayerState.NORMAL:
-		_handle_input()
+		_handle_jump(delta)
+		_handle_run(delta)
 		_play_movement_animation()
 	else:
 		# No control while hurt, dead or celebrating. Gravity still pulls and the knockback
@@ -81,10 +105,15 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0, stats.knockback_drag * delta)
 		if player_state == PlayerState.WIN:
 			_play_movement_animation()
+	if player_state == PlayerState.NORMAL and velocity.y < 0.0:
+		_correct_corner(delta)
+	var fall_speed := velocity.y
 	move_and_slide()
 	if player_state == PlayerState.NORMAL and is_on_floor() != _was_on_floor:
 		_was_on_floor = is_on_floor()
 		Debug.event("player", "%s at %s" % ["landed" if _was_on_floor else "left floor", position.round()])
+		if _was_on_floor and fall_speed > SQUASH_MIN_SPEED:
+			_squash(SQUASH_LAND)
 
 
 ## True when the knight can move and use abilities (not hurt or dead).
@@ -131,6 +160,7 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	set_state(PlayerState.DAMAGE)
 	play(ANIM_DAMAGE)
 	hurt_sound.play()
+	_reset_jump()
 	_stun_left = stats.stun_time
 	_invulnerable_left = stats.invulnerable_time
 	Debug.event("player", "invulnerable for %.1f s" % stats.invulnerable_time)
@@ -174,21 +204,75 @@ func win() -> void:
 
 # --- internals ---------------------------------------------------------------
 
+func _apply_tuning() -> void:
+	stats = base_stats.duplicate()
+	for property: String in Settings.tuning:
+		if property in stats:
+			stats.set(property, Settings.tuning[property])
+
+
 func _set_health(value: int) -> void:
 	health = value
 	health_changed.emit(health, stats.max_health)
 
 
 func _apply_gravity(delta: float) -> void:
-	if not is_on_floor():
+	if is_on_floor():
+		return
+	if player_state != PlayerState.NORMAL:
 		velocity += get_gravity() * delta
+		return
+	var floating := _jumping and not _jump_released
+	velocity += get_gravity() * stats.gravity_multiplier(velocity.y, floating) * delta
+	velocity.y = minf(velocity.y, stats.max_fall_speed)
 
 
-func _handle_input() -> void:
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = stats.jump_velocity
-		Debug.event("player", "jump at %s" % position.round())
+func _handle_jump(delta: float) -> void:
+	if is_on_floor():
+		_coyote_left = stats.coyote_time
+		_jumping = false
+	else:
+		_coyote_left = maxf(_coyote_left - delta, 0.0)
 
+	if Input.is_action_just_pressed("jump"):
+		_jump_buffer_left = stats.jump_buffer_time
+	else:
+		_jump_buffer_left = maxf(_jump_buffer_left - delta, 0.0)
+
+	if _jump_buffer_left > 0.0 and _coyote_left > 0.0:
+		_jump()
+	elif _jumping:
+		_jump_time += delta
+		if not Input.is_action_pressed("jump") and not _jump_released \
+				and _jump_time >= stats.min_jump_time:
+			_jump_released = true
+			if velocity.y < 0.0:
+				velocity.y *= stats.jump_cut
+				Debug.event("player", "jump cut")
+
+
+func _jump() -> void:
+	var kind := ""
+	if not is_on_floor():
+		kind = " (coyote)"
+	elif not Input.is_action_just_pressed("jump"):
+		kind = " (buffered)"
+	_reset_jump()
+	_jumping = true
+	velocity.y = stats.jump_velocity
+	_squash(STRETCH_JUMP)
+	Debug.event("player", "jump at %s%s" % [position.round(), kind])
+
+
+func _reset_jump() -> void:
+	_coyote_left = 0.0
+	_jump_buffer_left = 0.0
+	_jumping = false
+	_jump_time = 0.0
+	_jump_released = false
+
+
+func _handle_run(delta: float) -> void:
 	# -1..1; the touch stick gives values in between.
 	var direction := Input.get_axis("move_left", "move_right")
 	if direction > 0:
@@ -196,10 +280,32 @@ func _handle_input() -> void:
 	elif direction < 0:
 		animated_sprite.flip_h = true
 
-	if direction:
-		velocity.x = direction * stats.speed
+	var rate: float
+	if direction == 0.0:
+		rate = stats.ground_friction if is_on_floor() else stats.air_friction
+	elif direction * velocity.x < 0.0:
+		rate = stats.turn_acceleration
 	else:
-		velocity.x = move_toward(velocity.x, 0, stats.speed)
+		rate = stats.ground_acceleration if is_on_floor() else stats.air_acceleration
+	velocity.x = move_toward(velocity.x, direction * stats.speed, rate * delta)
+
+
+## Rising into the corner of a ceiling: shift sideways just enough to pass
+## instead of losing the jump.
+func _correct_corner(delta: float) -> void:
+	var up := Vector2(0.0, velocity.y * delta)
+	if not test_move(global_transform, up):
+		return
+	for distance in range(1, stats.corner_correction + 1):
+		for side: float in [1.0, -1.0]:
+			var shift := Vector2(distance * side, 0.0)
+			# Never against the way he is moving.
+			if shift.x * velocity.x < 0.0 or test_move(global_transform, shift):
+				continue
+			if not test_move(global_transform.translated(shift), up):
+				global_position += shift
+				Debug.event("player", "corner corrected by %d" % shift.x)
+				return
 
 
 func _play_movement_animation() -> void:
@@ -239,6 +345,15 @@ func _update_shake(delta: float) -> void:
 		camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
 	else:
 		camera.offset = Vector2.ZERO
+
+
+func _squash(shape: Vector2) -> void:
+	animated_sprite.scale = Vector2.ONE.lerp(shape, stats.squash)
+
+
+func _update_squash(delta: float) -> void:
+	animated_sprite.scale = animated_sprite.scale.move_toward(Vector2.ONE, SQUASH_RECOVERY * delta)
+	animated_sprite.position.y = _sprite_y * animated_sprite.scale.y
 
 
 ## Pushes the knight up and away from `source`, and turns him to face it.

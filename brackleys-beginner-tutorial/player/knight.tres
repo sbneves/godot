@@ -5,7 +5,22 @@
 [resource]
 script = ExtResource("1_stats")
 speed = 130.0
-jump_velocity = -300.0
+ground_acceleration = 1100.0
+ground_friction = 1300.0
+air_acceleration = 900.0
+air_friction = 700.0
+turn_acceleration = 2200.0
+jump_velocity = -297.0
+jump_cut = 0.5
+min_jump_time = 0.06
+apex_speed = 60.0
+apex_gravity = 0.45
+fall_gravity = 1.2
+max_fall_speed = 350.0
+coyote_time = 0.1
+jump_buffer_time = 0.12
+corner_correction = 4
+squash = 1.0
 max_health = 2
 knockback = Vector2(120, -160)
 knockback_drag = 300.0

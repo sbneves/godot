@@ -2,10 +2,19 @@ extends CanvasLayer
 ## Overlay that pauses the game. Runs with process_mode = ALWAYS so it keeps
 ## receiving input while the rest of the tree is paused.
 
+## Set by the Developer menu's Play button: the next pause goes straight back
+## there. Static, so it survives the scene reload after a death.
+static var _reopen_developer := false
+
+const DIM := 0.6
+const DIM_DEVELOPER := 0.88
+
+@onready var dim: ColorRect = $Dim
 @onready var resume_button: Button = %ResumeButton
 @onready var quit_button: Button = %QuitButton
 @onready var main_box: Control = $CenterContainer/VBoxContainer
 @onready var options_box: Control = %OptionsBox
+@onready var developer_menu: Control = %DeveloperMenu
 @onready var music_slider: Range = %MusicSlider
 @onready var sfx_slider: Range = %SfxSlider
 @onready var adjust_button: Button = %AdjustButton
@@ -29,8 +38,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var touch := _touch_controls()
 		if touch and touch.editing:
 			touch.finish_editing()
-		elif options_box.visible:
-			_show_options(false)
+		elif visible and not main_box.visible:
+			_reopen_developer = false
+			_show_page(main_box)
 		else:
 			set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
@@ -42,9 +52,9 @@ func set_paused(value: bool) -> void:
 	get_tree().paused = value
 	visible = value
 	if value:
-		_show_options(false)
-	elif options_box.visible:
-		Settings.save()
+		_show_page(developer_menu if _reopen_developer else main_box)
+	else:
+		_save_if_edited()
 
 
 func _on_resume_button_pressed() -> void:
@@ -67,26 +77,53 @@ func _on_quit_button_pressed() -> void:
 	get_tree().quit()
 
 
-func _show_options(value: bool) -> void:
-	if not value and options_box.visible:
-		Settings.save()
-	options_box.visible = value
-	main_box.visible = not value
-	if value:
+## Shows one of the boxes (main, options or developer) and hides the others.
+func _show_page(page: Control) -> void:
+	_save_if_edited()
+	for box: Control in [main_box, options_box, developer_menu]:
+		box.visible = box == page
+	# The long list of numbers needs a darker background to be readable.
+	dim.color.a = DIM_DEVELOPER if page == developer_menu else DIM
+	if page == options_box:
 		Debug.event("pause", "options opened")
 		music_slider.set_value_no_signal(Settings.music_volume)
 		sfx_slider.set_value_no_signal(Settings.sfx_volume)
 		back_button.grab_focus()
+	elif page == developer_menu:
+		Debug.event("pause", "developer opened")
+		developer_menu.refresh()
+		developer_menu.play_button.grab_focus()
 	else:
 		resume_button.grab_focus()
 
 
+## Leaving a page that changes settings keeps them.
+func _save_if_edited() -> void:
+	if options_box.visible or developer_menu.visible:
+		Settings.save()
+
+
 func _on_options_button_pressed() -> void:
-	_show_options(true)
+	_show_page(options_box)
 
 
 func _on_back_button_pressed() -> void:
-	_show_options(false)
+	_show_page(main_box)
+
+
+func _on_developer_button_pressed() -> void:
+	_show_page(developer_menu)
+
+
+func _on_developer_back_pressed() -> void:
+	_reopen_developer = false
+	_show_page(main_box)
+
+
+## Straight back to the game to feel the change.
+func _on_developer_play_pressed() -> void:
+	_reopen_developer = true
+	set_paused(false)
 
 
 func _on_music_slider_value_changed(value: float) -> void:

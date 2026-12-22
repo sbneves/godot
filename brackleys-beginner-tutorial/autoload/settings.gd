@@ -1,10 +1,12 @@
 extends Node
-## Player preferences (autoload `Settings`): music and effects volume, and the
-## position and size of each on-screen touch control. Saved to
+## Player preferences (autoload `Settings`): music and effects volume, the
+## position and size of each on-screen touch control, and the Developer menu's
+## movement changes. Saved to
 ## user://settings.cfg (on the Web the browser keeps it in IndexedDB), so they
 ## survive reloads.
 
 signal touch_layout_changed
+signal tuning_changed
 
 const PATH := "user://settings.cfg"
 const MIN_TOUCH_SCALE := 0.6
@@ -16,6 +18,9 @@ var sfx_volume := 1.0
 ## Touch control name -> {"offset": Vector2, "scale": float}. The offset is
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
+## PlayerStats property -> number, set in Pause > Developer. The player applies
+## these over player/knight.tres. Only changed values are here.
+var tuning := {}
 ## Tests turn this off so they neither read nor overwrite the real file.
 var persist := true
 
@@ -61,6 +66,24 @@ func reset_touch_layout() -> void:
 	touch_layout_changed.emit()
 
 
+func set_tuning(property: String, value: float) -> void:
+	tuning[property] = value
+	Debug.event("settings", "tuning %s %s" % [property, value])
+	tuning_changed.emit()
+
+
+func clear_tuning(property: String) -> void:
+	if tuning.erase(property):
+		Debug.event("settings", "tuning %s default" % property)
+	tuning_changed.emit()
+
+
+func reset_tuning() -> void:
+	tuning.clear()
+	Debug.event("settings", "tuning reset")
+	tuning_changed.emit()
+
+
 func save() -> void:
 	Debug.event("settings", "saved music %.2f sfx %.2f touch %s" % [
 		music_volume, sfx_volume, touch_layout])
@@ -70,6 +93,7 @@ func save() -> void:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("touch", "layout", touch_layout)
+	cfg.set_value("developer", "tuning", tuning)
 	cfg.save(PATH)
 
 
@@ -80,11 +104,15 @@ func load_settings() -> void:
 		set_sfx_volume(cfg.get_value("audio", "sfx", 1.0))
 		var layout = cfg.get_value("touch", "layout", {})
 		touch_layout = layout if layout is Dictionary else {}
+		var saved_tuning = cfg.get_value("developer", "tuning", {})
+		tuning = saved_tuning if saved_tuning is Dictionary else {}
 	else:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
 		touch_layout = {}
+		tuning = {}
 	touch_layout_changed.emit()
+	tuning_changed.emit()
 
 
 func _apply_volume(bus: String, value: float) -> void:
