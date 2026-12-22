@@ -22,14 +22,15 @@ levels/      as fases
   level.gd         Level: raiz de toda fase (spawn, limites da câmera, música)
   level_01.tscn    a primeira fase
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
-objects/     objetos de fase: moeda, plataforma móvel, killzone
+objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
+  goal.gd/.tscn    a chegada: encostar nela completa a fase
 player/      o cavaleiro
   player.gd/.tscn  movimento, pulo, dano, morte
   player_stats.gd  PlayerStats: números e aparência do personagem
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
   spell_caster.gd, spell.gd/.tscn   a magia
-ui/          menus e controles de toque
+ui/          menus, tela "Level Complete" e controles de toque
 tests/       testes headless (fora da exportação)
 ```
 
@@ -43,6 +44,11 @@ tests/       testes headless (fora da exportação)
   põe o cavaleiro no `PlayerSpawn` e aplica os limites de câmera da fase.
 - **Morte**: o `Player` só emite sinais (`died`, `death_finished`). O
   `game.gd` para a música e pede ao `GameState` para reiniciar a fase.
+- **Chegada**: a bandeira (`objects/goal.tscn`) chama
+  `GameState.complete_level()`, que emite `level_completed`. O `game.gd` põe o
+  cavaleiro no estado `WIN` (sem controle e sem levar dano) e abre a
+  `ui/level_complete.tscn` com as moedas da fase. O botão "Next Level" só
+  aparece quando existe outra fase em `GameState.LEVELS`.
 - **Moedas**: a moeda chama `GameState.add_coins()`. Quem mostra o placar
   escuta o sinal `GameState.score_changed`. Ao reiniciar a fase, o placar volta
   ao valor do começo dela.
@@ -62,8 +68,11 @@ tests/       testes headless (fora da exportação)
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão).
 3. Acrescente o caminho em `GameState.LEVELS`.
-4. Para terminar a fase, um objeto de saída (ainda não existe) chama
-   `GameState.next_level()`.
+4. Ponha uma `objects/goal.tscn` no fim (origem no chão). A tela de fase
+   completa e a passagem para a próxima fase já funcionam sozinhas.
+5. Medidas do pulo do cavaleiro: sobe até 2 tiles com folga e atravessa vãos de
+   até 3 tiles (4 se cair pelo menos 2). O teste "the level can be played from
+   start to goal" joga a fase 1 inteira com um robô e avisa onde ele travou.
 
 ### Novo inimigo
 1. Crie `enemies/<nome>/<nome>.gd` com `extends Enemy`. Escreva só `_move()`

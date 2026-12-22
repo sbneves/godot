@@ -8,6 +8,8 @@ extends Node
 ## its path to LEVELS.
 
 signal score_changed(score: int)
+## The knight reached the goal of the current level (game.gd reacts to it).
+signal level_completed
 
 const MAIN_MENU := "res://ui/main_menu.tscn"
 const GAME := "res://game/game.tscn"
@@ -51,7 +53,18 @@ func restart_level() -> void:
 	Transition.reload_scene()
 
 
-## Not used yet: call it from a level exit/goal when there are more levels.
+## Called by the goal (objects/goal.tscn) when the knight touches it.
+func complete_level() -> void:
+	Debug.event("scene", "level %d complete, coins %d" % [level_index + 1, level_score()])
+	level_completed.emit()
+
+
+## Coins collected since the current level started.
+func level_score() -> int:
+	return score - _score_at_level_start
+
+
+## Called by the "Level complete" screen when there are more levels.
 func next_level() -> void:
 	if not has_next_level():
 		Debug.event("scene", "last level done")

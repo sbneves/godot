@@ -19,6 +19,7 @@ enum PlayerState {
 	NORMAL,
 	DEATH,
 	DAMAGE,
+	WIN,
 }
 
 ## Animation names in the SpriteFrames.
@@ -92,9 +93,11 @@ func _physics_process(delta: float) -> void:
 		_handle_run(delta)
 		_play_movement_animation()
 	else:
-		# No control while hurt or dead. Gravity still pulls and the knockback
+		# No control while hurt, dead or celebrating. Gravity still pulls and the knockback
 		# (or the death hop) slows down sideways until he stops.
 		velocity.x = move_toward(velocity.x, 0, stats.knockback_drag * delta)
+		if player_state == PlayerState.WIN:
+			_play_movement_animation()
 	if player_state == PlayerState.NORMAL and velocity.y < 0.0:
 		_correct_corner(delta)
 	var fall_speed := velocity.y
@@ -133,8 +136,9 @@ func play(anim: StringName) -> void:
 ## of the level (the killzone). It ignores the invulnerability after a hit,
 ## and the death that follows has no hop.
 func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
-	# A dead knight stays dead: no damage animation over the death one.
-	if player_state == PlayerState.DEATH:
+	# A dead knight stays dead: no damage animation over the death one. And
+	# nothing can hurt him once the level is complete.
+	if player_state == PlayerState.DEATH or player_state == PlayerState.WIN:
 		return
 	if is_invulnerable() and not is_fall:
 		return
@@ -180,6 +184,15 @@ func die(is_fall := false) -> void:
 	_hit_stop(DEATH_HIT_STOP)
 	died.emit()
 	get_tree().create_timer(DEATH_TIME, false).timeout.connect(_on_death_timer_timeout)
+
+
+## The level is complete: no more control or damage; he slides to a stop.
+func win() -> void:
+	if player_state == PlayerState.DEATH:
+		return
+	set_state(PlayerState.WIN)
+	_stun_left = 0.0
+	_invulnerable_left = 0.0
 
 
 # --- internals ---------------------------------------------------------------

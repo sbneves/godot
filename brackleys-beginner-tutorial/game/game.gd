@@ -3,13 +3,20 @@ extends Node2D
 ## the same in every level (the knight with his camera, pause menu, touch
 ## controls) and loads the current level from GameState under it.
 ## It also wires the level flow: when the knight dies the music stops, and
-## when his death animation is over the level restarts.
+## when his death animation is over the level restarts. When he reaches the
+## goal he celebrates and the "Level complete" screen opens.
+
+## Time to enjoy the confetti before the "Level complete" screen.
+const WIN_DELAY := 1.4
 
 ## Loaded level (a Level). Named "Level" in the tree.
 var level: Level
+## Value of all the coins in the level.
+var _coins_total := 0
 
 @onready var player: Player = $Player
 @onready var camera: Camera2D = $Player/Camera2D
+@onready var level_complete: CanvasLayer = $LevelComplete
 
 
 func _ready() -> void:
@@ -21,9 +28,13 @@ func _ready() -> void:
 	player.global_position = level.spawn_position()
 	level.apply_camera_limits(camera)
 	camera.reset_smoothing()
+	for coin in get_tree().get_nodes_in_group("coins"):
+		if level.is_ancestor_of(coin):
+			_coins_total += coin.value
 
 	player.died.connect(_on_player_died)
 	player.death_finished.connect(GameState.restart_level)
+	GameState.level_completed.connect(_on_level_completed)
 	GameState.begin_level()
 	# After a death the music stopped: start it again with the level.
 	Music.play_level(level.music)
@@ -31,3 +42,12 @@ func _ready() -> void:
 
 func _on_player_died() -> void:
 	Music.play_death()
+
+
+func _on_level_completed() -> void:
+	player.win()
+	get_tree().create_timer(WIN_DELAY, false).timeout.connect(_open_level_complete)
+
+
+func _open_level_complete() -> void:
+	level_complete.open(GameState.level_score(), _coins_total)

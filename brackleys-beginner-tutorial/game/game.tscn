@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://6sxo714qusq" path="res://player/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="3_pause"]
 [ext_resource type="PackedScene" path="res://ui/touch_controls.tscn" id="4_touch"]
+[ext_resource type="PackedScene" path="res://ui/level_complete.tscn" id="5_complete"]
 
 [node name="Game" type="Node2D" unique_id=1985138608]
 script = ExtResource("1_game")
@@ -18,3 +19,5 @@ position_smoothing_enabled = true
 [node name="PauseMenu" parent="." instance=ExtResource("3_pause")]
 
 [node name="TouchControls" parent="." instance=ExtResource("4_touch")]
+
+[node name="LevelComplete" parent="." instance=ExtResource("5_complete")]
