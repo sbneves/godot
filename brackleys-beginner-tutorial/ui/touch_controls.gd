@@ -78,7 +78,7 @@ func adjustable_controls() -> Array[CanvasItem]:
 
 func _layout() -> void:
 	var view_size := get_viewport().get_visible_rect().size
-	var insets := _safe_area_insets(view_size)
+	var insets := safe_area_insets(view_size)
 	var left := insets.position.x
 	var top := insets.position.y
 	var right := view_size.x - insets.size.x
@@ -271,7 +271,7 @@ func _on_done_pressed() -> void:
 
 ## Returns the notch / home-indicator insets in viewport units:
 ## position = left/top, size = right/bottom.
-func _safe_area_insets(view_size: Vector2) -> Rect2:
+static func safe_area_insets(view_size: Vector2) -> Rect2:
 	var screen_size := Vector2(DisplayServer.window_get_size())
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	if screen_size.x <= 0 or screen_size.y <= 0 or safe.size == Vector2.ZERO:

@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="3_pause"]
 [ext_resource type="PackedScene" path="res://ui/touch_controls.tscn" id="4_touch"]
 [ext_resource type="PackedScene" path="res://ui/level_complete.tscn" id="5_complete"]
+[ext_resource type="PackedScene" path="res://ui/hud.tscn" id="6_hud"]
 
 [node name="Game" type="Node2D" unique_id=1985138608]
 script = ExtResource("1_game")
@@ -15,6 +16,8 @@ script = ExtResource("1_game")
 position = Vector2(0, -5)
 zoom = Vector2(4, 4)
 position_smoothing_enabled = true
+
+[node name="HUD" parent="." instance=ExtResource("6_hud")]
 
 [node name="PauseMenu" parent="." instance=ExtResource("3_pause")]
 

@@ -1,0 +1,23 @@
+extends CanvasLayer
+## What is always on screen while playing: the knight's health as hearts, in
+## the top-left corner. game.gd connects it to the player's `health_changed`.
+
+const TouchControls := preload("res://ui/touch_controls.gd")
+
+@onready var hearts: Control = $Hearts
+
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+## `animate` = false shows the values right away (when the level starts).
+func set_health(health: int, max_health: int, animate := true) -> void:
+	hearts.set_health(health, max_health, animate)
+
+
+## Same margins as the pause button in the opposite corner.
+func _layout() -> void:
+	var insets := TouchControls.safe_area_insets(get_viewport().get_visible_rect().size)
+	hearts.position = insets.position + Vector2.ONE * TouchControls.MIN_MARGIN

@@ -1,6 +1,6 @@
 class_name Enemy
 extends Node2D
-## Base for every enemy: health, getting hit by the knight's magic, dying.
+## Base for every enemy: health (with a bar above it), getting hit by the knight's magic, dying.
 ## A new enemy extends this script (see enemies/slime/slime.gd) and only writes
 ## what is different: how it moves and how it reacts (override `_on_hit()` and
 ## `_on_death()`). Hurting the knight is done by a HitBox child.
@@ -29,11 +29,14 @@ const WORLD_MASK := 1  # physics layer of the ground, walls and platforms
 @export var knockback_drag := 300.0
 ## Distance from the center at which walls and ledges stop the push.
 @export var knockback_margin := 9.0
+## Where the health bar floats, above the enemy's origin (its feet).
+@export var health_bar_height := 17.0
 ## Debug event category; the scene name in lowercase by default ("slime").
 @export var debug_category := ""
 
 var health: int
 var is_dead := false
+var health_bar: HealthBar
 var _hit_left := 0.0
 var _flash_left := 0.0
 var _flash_material: ShaderMaterial
@@ -46,6 +49,11 @@ var _has_ground := false  # false for an enemy that was not standing on anything
 func _ready() -> void:
 	health = max_health
 	add_to_group("enemies")
+	health_bar = HealthBar.new()
+	health_bar.name = "HealthBar"
+	health_bar.position.y = -health_bar_height
+	health_bar.z_index = 1  # in front of the knight and of other enemies
+	add_child(health_bar)
 	if debug_category.is_empty():
 		debug_category = scene_file_path.get_file().get_basename()
 		if debug_category.is_empty():
@@ -85,6 +93,7 @@ func take_hit(dmg: int, source: Node = null) -> void:
 	Debug.event(debug_category, "%s took %d damage from %s hp %d -> %d" % [
 		name, dmg, source.name if source else "?", health, new_health])
 	health = new_health
+	health_bar.set_health(health, max_health)
 	_flash_left = FLASH_TIME
 	if health <= 0:
 		die()

@@ -72,6 +72,11 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - Morte: hit stop maior, pulinho (não na queda), o Player emite `died` (o `game/game.gd` chama `Music.play_death()`) e depois `death_finished` (o `game.gd` chama `GameState.restart_level()`, que usa `Transition.reload_scene()`, fade para preto do autoload `autoload/transition.gd`).
 - `Music` (autoload `autoload/music.tscn` + `autoload/music.gd`, `AudioStreamPlayer` não posicional): `play_level(level.music)` é chamado pelo `game.gd` ao carregar a fase (fase sem música própria usa a padrão); `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
 
+## Vida na tela
+
+- **Cavaleiro**: `ui/hud.tscn` (`ui/hud.gd` + `ui/hearts.gd`), no canto superior esquerdo: um coração por ponto de `max_health`, que esvazia de cima para baixo ao perder vida. O `game.gd` o liga ao sinal `health_changed` do Player. A arte é `assets/ui/heart.png` (dois quadros: cheio e vazio).
+- **Inimigos**: a classe base `Enemy` cria uma `HealthBar` (`components/health_bar.gd`) para cada um, escondida até o primeiro dano. A altura é `health_bar_height`; ajuste-a em inimigos mais altos que o slime.
+
 ## Fase 1 e chegada
 
 - `levels/level_01.tscn` vai do tile 0 ao 175, em cinco trechos: o começo original, colinas verdes, abismo com plataformas móveis, outono e neve. As camadas são `Background`, `Decor` (árvores e arbustos, sem colisão) e `Mid` (chão).
