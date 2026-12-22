@@ -56,6 +56,14 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
 
+## Movimento do cavaleiro
+
+- Tudo em `player/player.gd` (`_handle_jump`, `_handle_run`, `_apply_gravity`, `_correct_corner`), com os números em `player/knight.tres`.
+- **Pulo**: coyote time (`coyote_time`), buffer (`jump_buffer_time`), altura variável (soltar o botão corta a subida, `jump_cut`; segurar dá o pulo inteiro), gravidade menor no ápice enquanto o botão está seguro (`apex_speed`, `apex_gravity`), queda um pouco mais pesada com velocidade máxima, e desvio de quinas do teto (`corner_correction`).
+- **Corrida**: aceleração, freio e virada separados, no chão e no ar.
+- **Alcance**: as fases são desenhadas para o pulo inteiro, com cerca de 49 px de altura (3 tiles) e 100 px de distância. Ao ajustar valores, não reduza esse alcance; o teste "holding jump reaches the full height" mede e imprime os números.
+- O sprite estica ao pular e achata ao pousar; a colisão não muda.
+
 ## Dano, morte e música
 
 - Valores do cavaleiro (velocidade, pulo, vida, knockback, stun, invulnerabilidade, aparência) ficam em `player/knight.tres` (`PlayerStats`), não em constantes.
