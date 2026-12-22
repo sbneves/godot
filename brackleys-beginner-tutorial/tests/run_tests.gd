@@ -57,6 +57,11 @@ func _run() -> void:
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
+	await _scenario("slime turns back at a ledge", _test_slime_ledge)
+	await _scenario("goal opens the level complete screen", _test_goal)
+	await _scenario("play again restarts the level with no coins", _test_play_again)
+	await _scenario("goal doesn't count for a dead knight", _test_goal_dead)
+	await _scenario("the level can be played from start to goal", _test_playthrough)
 
 	print("\n%d failure(s)" % failures.size())
 	for f in failures:
@@ -412,6 +417,119 @@ func _test_no_cast_when_hurt() -> void:
 	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell while hurt")
 
 
+func _test_slime_ledge() -> void:
+	await _load(GAME)
+	# Slime2 walks on a hill with no walls, only ledges.
+	var slime: Node2D = _level().get_node("Enemies/Slime2")
+	var y := slime.global_position.y
+	_check(await _wait_event("slime", "Slime2 turned left"), "turns at the right ledge")
+	_check(await _wait_event("slime", "Slime2 turned right", 400), "turns at the left ledge")
+	_check(slime.global_position.y == y, "still on the hill")
+
+
+func _reach_goal() -> void:
+	_player().global_position = _level().get_node("Goal").global_position + Vector2(0, -4)
+
+
+func _test_goal() -> void:
+	await _load(GAME)
+	var player := _player()
+	var screen := current_scene.get_node("LevelComplete")
+	_check(not screen.visible, "screen hidden while playing")
+	game_state.add_coins(2)
+	_reach_goal()
+	_check(await _wait_event("goal", "Goal reached by Player"), "goal event")
+	_check(await _wait_event("player", "state NORMAL -> WIN"), "enters WIN")
+	player.take_damage(1)
+	_check(player.health == player.stats.max_health, "can't be hurt after winning")
+	var total := get_nodes_in_group("coins").size()
+	_check(await _wait_event("menu", "level complete 2/%d" % total), "screen opened with the coins")
+	_check(screen.visible and paused, "screen visible, game paused")
+	await _tap_action("pause")
+	_check(paused and not current_scene.get_node("PauseMenu").visible, "pause menu stays closed")
+	_check(not screen.get_node("%NextButton").visible, "no next level yet")
+	_check(await _wait_until(func(): return screen.get_node("%AgainButton").has_focus()), "play again focused")
+	screen.get_node("%MainMenuButton").pressed.emit()
+	_check(await _wait_event("scene", "main_menu.tscn"), "back to the main menu")
+
+
+func _test_play_again() -> void:
+	await _load(GAME)
+	game_state.add_coins(3)
+	_reach_goal()
+	_check(await _wait_event("menu", "level complete"), "screen opened")
+	current_scene.get_node("LevelComplete/%AgainButton").pressed.emit()
+	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	await _frames(2)
+	_check(not paused, "game running")
+	_check(game_state.score == 0, "coins back to 0 (got %d)" % game_state.score)
+	_check(_player().can_act(), "knight can move")
+
+
+func _test_goal_dead() -> void:
+	await _load(GAME)
+	_player().take_damage(99)
+	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
+	_reach_goal()
+	await _frames(20)
+	_check(not events.slice(cursor).any(func(e): return e[0] == "goal"), "goal ignored")
+
+
+## A simple bot plays the real level with the real controls: it runs right,
+## jumps walls and gaps, waits for moving platforms and shoots the slimes in
+## its way. If this fails after a level change, some jump is probably
+## impossible: the failure message says where the bot stopped.
+func _test_playthrough() -> void:
+	await _load(GAME)
+	var player := _player()
+	var jump_target: Node2D = null  # what the knight is jumping to...
+	var jump_offset := Vector2.ZERO  # ...and the landing point relative to it
+	var done := false
+	for frame in 60 * 180:
+		done = player.player_state == player.PlayerState.WIN
+		if done or player.player_state == player.PlayerState.DEATH:
+			break
+		var move := 1.0
+		if not player.is_on_floor():
+			if player.velocity.y >= 0.0:  # Held on the way up: a full jump.
+				Input.action_release("jump")
+			if jump_target:
+				var dx := jump_target.global_position.x + jump_offset.x - player.global_position.x
+				move = clampf(dx / 4.0, -1.0, 1.0)
+		else:
+			jump_target = null
+			var pos := player.global_position
+			var slime := _slime_ahead(pos)
+			if slime:
+				_bot_move(0.0)
+				await _cast_at(slime)
+				continue
+			if not _ray(pos + Vector2(9, -4), pos + Vector2(9, 12)) and _slime_below(pos):
+				_bot_move(0.0)  # Don't drop on its head.
+				await physics_frame
+				continue
+			var wall := _ray(pos + Vector2(0, -8), pos + Vector2(14, -8))
+			if wall:
+				# Land on top of it instead of flying past.
+				jump_target = wall.collider
+				jump_offset = wall.position + Vector2(14, 0) - jump_target.global_position
+				Input.action_press("jump")
+			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 60)):
+				var landing := _find_landing(pos)
+				if landing and not _slime_near(landing.position):
+					jump_target = landing.collider
+					jump_offset = landing.position - jump_target.global_position
+					Input.action_press("jump")
+				else:
+					move = 0.0  # Wait for a platform, or for a slime to walk away.
+		_bot_move(move)
+		await physics_frame
+	_bot_move(0.0)
+	Input.action_release("jump")
+	_check(done, "goal reached (stopped at %s, tile %d, hp %d)" % [
+		player.global_position.round(), int(player.global_position.x / 16), player.health])
+
+
 # --- helpers -----------------------------------------------------------------
 
 func _scenario(title: String, body: Callable) -> void:
@@ -484,7 +602,8 @@ func _level() -> Node2D:
 
 ## Holds the aim stick toward `target` until one spell is cast.
 func _cast_at(target: Node2D) -> void:
-	var dir := (target.global_position + Vector2(0, -6) - _player().global_position).normalized()
+	var caster: Node2D = _player().get_node("SpellCaster")
+	var dir := (target.global_position + Vector2(0, -9) - caster.global_position).normalized()
 	# Wait out the cooldown first.
 	await _frames(25)
 	Input.action_press("aim_right", maxf(dir.x, 0.0))
@@ -504,6 +623,60 @@ func _add_block(center: Vector2, size: Vector2) -> void:
 	body.add_child(shape)
 	body.position = center
 	_level().add_child(body)
+
+
+func _bot_move(x: float) -> void:
+	for a in [["move_right", x], ["move_left", -x]]:
+		if a[1] > 0.0:
+			Input.action_press(a[0], a[1])
+		else:
+			Input.action_release(a[0])
+
+
+## Hit of a ray against the level (tiles and platforms), empty if none.
+func _ray(from: Vector2, to: Vector2) -> Dictionary:
+	var query := PhysicsRayQueryParameters2D.create(from, to, 1)
+	return _player().get_world_2d().direct_space_state.intersect_ray(query)
+
+
+## First surface past the gap that a jump from `pos` reaches, with some slack
+## so the bot never needs a pixel-perfect jump.
+func _find_landing(pos: Vector2) -> Dictionary:
+	for dx in range(18, 90, 4):
+		var hit := _ray(pos + Vector2(dx, -36), pos + Vector2(dx, 60))
+		if hit and hit.normal.y < -0.5:
+			var above := Vector2(0, -6)
+			if _ray(Vector2(pos.x, hit.position.y) + above, hit.position + above):
+				continue  # That is inside a wall.
+			var fall: float = 40.0 + hit.position.y - pos.y  # from the top of the jump
+			if fall > 4.0 and dx + 4 < 130.0 * (0.306 + sqrt(2.0 * fall / 980.0)) * 0.95:
+				hit.position.x += 5.0  # not right on the edge
+				return hit
+	return {}
+
+
+## A slime close ahead that a spell can reach.
+func _slime_ahead(pos: Vector2) -> Node2D:
+	for slime: Node2D in get_nodes_in_group("enemies"):
+		var d := slime.global_position - pos
+		var eye := Vector2(0, -6)
+		if not slime.is_dead and d.x > -10 and d.x < 150 and absf(d.y) < 60 \
+				and not _ray(pos + eye, slime.global_position + eye):
+			return slime
+	return null
+
+
+func _slime_near(point: Vector2) -> bool:
+	return get_nodes_in_group("enemies").any(func(slime: Node2D):
+		return not slime.is_dead and slime.global_position.distance_to(point) < 60)
+
+
+func _slime_below(pos: Vector2) -> bool:
+	for slime: Node2D in get_nodes_in_group("enemies"):
+		var d := slime.global_position - pos
+		if not slime.is_dead and d.x > -10 and d.x < 90 and d.y >= 12 and d.y < 70:
+			return true
+	return false
 
 
 func _touch_slime() -> void:
