@@ -9,7 +9,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   debug_log.gd     Debug: log de eventos para testes (desligado por padrão)
   music.gd/.tscn   Music: música de fundo, de fase e de morte
   transition.gd    Transition: fade para preto ao trocar de cena
-  game_state.gd    GameState: lista de fases, fase atual, moedas, navegação
+  game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
   settings.gd      Settings: volumes e layout dos controles de toque (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
@@ -17,12 +17,15 @@ components/  peças reutilizáveis por qualquer cena
   flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos)
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
+  enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
   slime/           o slime (só o movimento e as reações dele)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
   level.gd         Level: raiz de toda fase (spawn, limites da câmera, música)
   level_01.tscn    a primeira fase
+  sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
+  world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
 objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
   goal.gd/.tscn    a chegada: encostar nela completa a fase
@@ -42,8 +45,10 @@ tests/       testes headless (fora da exportação)
 ## Como as peças conversam
 
 - **Fluxo de cenas**: menus e fases não usam caminhos de cena direto; chamam o
-  `GameState` (`start_game()`, `restart_level()`, `next_level()`,
+  `GameState` (`start_level(caminho)`, `restart_level()`, `next_level()`,
   `go_to_main_menu()`).
+- **Seleção de fases**: o menu inicial (`ui/main_menu.gd`) cria um botão por
+  fase de `GameState.LEVELS` e um por sandbox de `GameState.SANDBOXES`.
 - **Jogo e fase**: `game/game.tscn` tem o que é igual em toda fase. No
   `_ready` ele instancia `GameState.current_level_path()` como filho `Level`,
   põe o cavaleiro no `PlayerSpawn` e aplica os limites de câmera da fase.
@@ -76,7 +81,9 @@ tests/       testes headless (fora da exportação)
    do nó raiz (ex.: `Level02`).
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão).
-3. Acrescente o caminho em `GameState.LEVELS`.
+3. Acrescente o caminho em `GameState.LEVELS` (o botão no menu aparece
+   sozinho). Fase só de teste vai em `GameState.SANDBOXES`, com o título do
+   botão, e não precisa de chegada.
 4. Ponha uma `objects/goal.tscn` no fim (origem no chão). A tela de fase
    completa e a passagem para a próxima fase já funcionam sozinhas.
 5. Medidas do pulo do cavaleiro: sobe até 2 tiles com folga e atravessa vãos de

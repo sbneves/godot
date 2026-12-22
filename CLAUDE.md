@@ -54,7 +54,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 ## Debug e testes automáticos
 
 - `autoload/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
-- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `goal`, `killzone`, `pause`, `menu`, `scene`, `touch`.
+- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `spawner`, `goal`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
@@ -86,6 +86,14 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - A bandeira (`objects/goal.tscn`) completa a fase; o fluxo está no `ARCHITECTURE.md`.
 - Slimes viram em paredes e também em beiradas, então podem ficar em qualquer plataforma.
 - Ao despausar, o Godot loga `p_elem->_root` uma vez por plataforma móvel. É do motor, já acontecia antes e não afeta o jogo.
+
+## Seleção de fases e sandboxes
+
+- O menu inicial mostra direto a seleção de fases (não há botão Start): os botões vêm de `LEVELS` e `SANDBOXES` em `autoload/game_state.gd`.
+- Sandboxes são fases de teste, fora da sequência do jogo (nunca aparecem como "Next Level"):
+  - `levels/sandbox_combat.tscn`: caixa fechada com plataformas que se atravessam por baixo; `enemies/enemy_spawner.gd` cria um slime no piso a cada 3 s, longe do cavaleiro, até 30 vivos.
+  - `levels/sandbox_movement.tscn`: plataformas em distâncias e alturas variadas (numeradas em tiles), sem inimigos e sem morte: há chão em toda a fase. Os vãos de 6 e 7 tiles ficam no limite ou além do pulo atual de propósito, para testar valores do menu Developer.
+- Nas sandboxes, os tiles de ponte com alternativa 1 são plataformas de mão única.
 
 ## Observações
 
