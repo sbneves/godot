@@ -50,6 +50,9 @@ const SQUASH_RECOVERY := 1.5  # scale units per second
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
 
+## The untouched `stats`; `stats` becomes a copy with the Developer menu's
+## changes (Settings.tuning) on top.
+var base_stats: PlayerStats
 var health: int
 var player_state := PlayerState.NORMAL
 var _was_on_floor := true
@@ -71,6 +74,10 @@ var _jump_released := false
 
 
 func _ready() -> void:
+	add_to_group("player")
+	base_stats = stats
+	Settings.tuning_changed.connect(_apply_tuning)
+	_apply_tuning()
 	if stats.sprite_frames:
 		animated_sprite.sprite_frames = stats.sprite_frames
 	health = stats.max_health
@@ -106,7 +113,7 @@ func _physics_process(delta: float) -> void:
 		_was_on_floor = is_on_floor()
 		Debug.event("player", "%s at %s" % ["landed" if _was_on_floor else "left floor", position.round()])
 		if _was_on_floor and fall_speed > SQUASH_MIN_SPEED:
-			animated_sprite.scale = SQUASH_LAND
+			_squash(SQUASH_LAND)
 
 
 ## True when the knight can move and use abilities (not hurt or dead).
@@ -197,6 +204,13 @@ func win() -> void:
 
 # --- internals ---------------------------------------------------------------
 
+func _apply_tuning() -> void:
+	stats = base_stats.duplicate()
+	for property: String in Settings.tuning:
+		if property in stats:
+			stats.set(property, Settings.tuning[property])
+
+
 func _set_health(value: int) -> void:
 	health = value
 	health_changed.emit(health, stats.max_health)
@@ -208,12 +222,8 @@ func _apply_gravity(delta: float) -> void:
 	if player_state != PlayerState.NORMAL:
 		velocity += get_gravity() * delta
 		return
-	var multiplier := 1.0
-	if _jumping and not _jump_released and absf(velocity.y) < stats.apex_speed:
-		multiplier = stats.apex_gravity
-	elif velocity.y > 0.0:
-		multiplier = stats.fall_gravity
-	velocity += get_gravity() * multiplier * delta
+	var floating := _jumping and not _jump_released
+	velocity += get_gravity() * stats.gravity_multiplier(velocity.y, floating) * delta
 	velocity.y = minf(velocity.y, stats.max_fall_speed)
 
 
@@ -250,7 +260,7 @@ func _jump() -> void:
 	_reset_jump()
 	_jumping = true
 	velocity.y = stats.jump_velocity
-	animated_sprite.scale = STRETCH_JUMP
+	_squash(STRETCH_JUMP)
 	Debug.event("player", "jump at %s%s" % [position.round(), kind])
 
 
@@ -335,6 +345,10 @@ func _update_shake(delta: float) -> void:
 		camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
 	else:
 		camera.offset = Vector2.ZERO
+
+
+func _squash(shape: Vector2) -> void:
+	animated_sprite.scale = Vector2.ONE.lerp(shape, stats.squash)
 
 
 func _update_squash(delta: float) -> void:

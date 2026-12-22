@@ -57,6 +57,7 @@ func _run() -> void:
 	await _scenario("death stops the music, the level restarts it", _test_death_music)
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("options sliders change bus volumes", _test_volume)
+	await _scenario("developer menu changes the movement live", _test_developer)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
@@ -374,6 +375,57 @@ func _test_volume() -> void:
 	settings.load_settings()
 	_check(not AudioServer.is_bus_mute(AudioServer.get_bus_index("SFX")), "defaults restored")
 	_check(is_equal_approx(AudioServer.get_bus_volume_db(music), base_db), "music back to default")
+
+
+func _test_developer() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var player := _player()
+	var menu := current_scene.get_node("PauseMenu")
+	var dev: Control = menu.get_node("%DeveloperMenu")
+	await _tap_action("pause")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	_check(await _wait_event("pause", "developer opened"), "developer opened")
+	# Every row must match a real value, inside its slider's range.
+	for row in dev.ROWS:
+		if row is Array:
+			var value: float = absf(player.base_stats.get(row[0]))
+			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
+	_check(settings.tuning.is_empty(), "opening the menu changes nothing")
+	var jump: Dictionary = player.stats.full_jump()
+	_check(absf(jump.height - 49.2) < 0.5 and absf(jump.distance - 99.7) < 5.0,
+		"jump preview matches the real jump (%.1f, %.1f)" % [jump.height, jump.distance])
+
+	dev._sliders["jump_velocity"].value = 350.0
+	dev._sliders["corner_correction"].value = 2.0
+	dev.get_node("Scroll/Rows/speed/More").pressed.emit()
+	_check(player.stats.jump_velocity == -350.0, "jump strength applied (%s)" % player.stats.jump_velocity)
+	_check(player.stats.corner_correction == 2, "integer value applied")
+	_check(player.stats.speed == 135.0, "+ button applied (%s)" % player.stats.speed)
+	_check(player.base_stats.jump_velocity == -297.0, "knight.tres untouched")
+
+	dev.play_button.pressed.emit()
+	_check(await _wait_event("settings", "saved"), "saved on play")
+	_check(not paused, "play resumes the game")
+	await _tap_action("jump")
+	_check(player.velocity.y < -297.0, "jumps stronger right away (%.0f)" % player.velocity.y)
+
+	# After a reload the changes are still there, and pause returns to them.
+	await _load(GAME)
+	player = _player()
+	menu = current_scene.get_node("PauseMenu")
+	dev = menu.get_node("%DeveloperMenu")
+	_check(player.stats.jump_velocity == -350.0, "kept after a reload")
+	await _tap_action("pause")
+	_check(dev.visible, "pause goes back to the developer menu")
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(settings.tuning.is_empty() and player.stats.jump_velocity == -297.0, "reset restores the defaults")
+	dev.get_node("Header/BackButton").pressed.emit()
+	_check(menu.main_box.visible and not dev.visible, "back to the pause menu")
+	await _tap_action("pause")
+	_check(not paused, "resumed")
+	await _tap_action("pause")
+	_check(menu.main_box.visible, "after Back, pause opens the main page")
 
 
 func _test_touch_edit() -> void:

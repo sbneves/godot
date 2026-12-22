@@ -4,6 +4,7 @@
 [ext_resource type="FontFile" path="res://assets/fonts/PixelOperator8-Bold.ttf" id="2_bold"]
 [ext_resource type="FontFile" path="res://assets/fonts/PixelOperator8.ttf" id="3_regular"]
 [ext_resource type="AudioStream" uid="uid://dufskrermyivy" path="res://assets/sounds/coin.wav" id="4_coin"]
+[ext_resource type="PackedScene" path="res://ui/developer_menu.tscn" id="5_dev"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_slider"]
 content_margin_top = 6.0
@@ -83,6 +84,14 @@ size_flags_horizontal = 4
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 22
 text = "Options"
+
+[node name="DeveloperButton" type="Button" parent="CenterContainer/VBoxContainer"]
+custom_minimum_size = Vector2(280, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_fonts/font = ExtResource("3_regular")
+theme_override_font_sizes/font_size = 22
+text = "Developer"
 
 [node name="MainMenuButton" type="Button" parent="CenterContainer/VBoxContainer"]
 custom_minimum_size = Vector2(280, 52)
@@ -169,6 +178,11 @@ theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 22
 text = "Back"
 
+[node name="DeveloperMenu" parent="CenterContainer" instance=ExtResource("5_dev")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
 [node name="SfxPreview" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true
 stream = ExtResource("4_coin")
@@ -179,6 +193,9 @@ bus = &"SFX"
 [connection signal="pressed" from="CenterContainer/VBoxContainer/MainMenuButton" to="." method="_on_main_menu_button_pressed"]
 [connection signal="pressed" from="CenterContainer/VBoxContainer/QuitButton" to="." method="_on_quit_button_pressed"]
 [connection signal="pressed" from="CenterContainer/VBoxContainer/OptionsButton" to="." method="_on_options_button_pressed"]
+[connection signal="pressed" from="CenterContainer/VBoxContainer/DeveloperButton" to="." method="_on_developer_button_pressed"]
+[connection signal="play_pressed" from="CenterContainer/DeveloperMenu" to="." method="_on_developer_play_pressed"]
+[connection signal="back_pressed" from="CenterContainer/DeveloperMenu" to="." method="_on_developer_back_pressed"]
 [connection signal="value_changed" from="CenterContainer/OptionsBox/MusicSlider" to="." method="_on_music_slider_value_changed"]
 [connection signal="value_changed" from="CenterContainer/OptionsBox/SfxSlider" to="." method="_on_sfx_slider_value_changed"]
 [connection signal="drag_ended" from="CenterContainer/OptionsBox/SfxSlider" to="." method="_on_sfx_slider_drag_ended"]

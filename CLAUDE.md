@@ -62,7 +62,8 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - **Pulo**: coyote time (`coyote_time`), buffer (`jump_buffer_time`), altura variável (soltar o botão corta a subida, `jump_cut`; segurar dá o pulo inteiro), gravidade menor no ápice enquanto o botão está seguro (`apex_speed`, `apex_gravity`), queda um pouco mais pesada com velocidade máxima, e desvio de quinas do teto (`corner_correction`).
 - **Corrida**: aceleração, freio e virada separados, no chão e no ar.
 - **Alcance**: as fases são desenhadas para o pulo inteiro, com cerca de 49 px de altura (3 tiles) e 100 px de distância. Ao ajustar valores, não reduza esse alcance; o teste "holding jump reaches the full height" mede e imprime os números.
-- O sprite estica ao pular e achata ao pousar; a colisão não muda.
+- O sprite estica ao pular e achata ao pousar (`squash`); a colisão não muda.
+- **Menu Developer** (Pausa > Developer, `ui/developer_menu.gd`): um slider por valor de movimento, aplicado na hora. As mudanças ficam em `Settings.tuning`, salvas no aparelho por cima do `knight.tres`, que não muda; o `Player` usa uma cópia (`stats`) e guarda o original em `base_stats`. Quando o dono aprovar valores, passe-os para o `knight.tres`. Um valor novo no `PlayerStats` só aparece no menu com uma linha em `ROWS`.
 
 ## Dano, morte e música
 

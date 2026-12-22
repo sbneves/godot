@@ -30,7 +30,7 @@ player/      o cavaleiro
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
   spell_caster.gd, spell.gd/.tscn   a magia
-ui/          menus, tela "Level Complete" e controles de toque
+ui/          menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
 tests/       testes headless (fora da exportação)
 ```
 

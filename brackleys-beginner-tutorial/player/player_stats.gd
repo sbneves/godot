@@ -58,3 +58,30 @@ extends Resource
 @export var sprite_frames: SpriteFrames
 ## Tint over the sprite (white = no change). A cheap way to make variants.
 @export var tint := Color.WHITE
+## How much the sprite stretches on jumping and squashes on landing (0 = none).
+@export var squash := 1.0
+
+
+## Height (px), distance (px) and time (s) of a full jump at top speed on flat
+## ground: the same steps player.gd takes, without a level around.
+func full_jump() -> Dictionary:
+	var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	var velocity := jump_velocity
+	var y := 0.0
+	var top := 0.0
+	var time := 0.0
+	while y < 0.0 or time == 0.0:
+		y += velocity * delta
+		time += delta
+		top = minf(top, y)
+		velocity = minf(velocity + gravity * gravity_multiplier(velocity, true) * delta, max_fall_speed)
+	return {height = -top, distance = speed * time, time = time}
+
+
+## Gravity at this vertical speed. `floating`: in a jump with the button held.
+func gravity_multiplier(vertical_speed: float, floating: bool) -> float:
+	if floating and absf(vertical_speed) < apex_speed:
+		return apex_gravity
+	return fall_gravity if vertical_speed > 0.0 else 1.0
+
