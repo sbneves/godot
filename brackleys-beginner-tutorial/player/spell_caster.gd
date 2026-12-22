@@ -1,9 +1,9 @@
 extends Node2D
 ## Lets the knight cast magic bolts (player/spell.tscn). Lives as a child of
 ## the Player; it only asks the player `can_act()`.
-## - Touch: drag the aim stick on the right (actions aim_*) to aim: only a
-##   dotted line shows the bolt's path. Let go of the stick to cast in that
-##   direction. A quick tap on the stick casts straight ahead.
+## - Touch (ui/magic_button.gd): a tap on the magic button casts straight ahead.
+##   Dragging out of the button (actions aim_*) aims: only a dotted line shows
+##   the bolt's path. Lift the finger to cast in that direction.
 ## - Keyboard: the `attack` action casts straight ahead.
 ## No aiming or casting while hurt or dead.
 
@@ -11,7 +11,7 @@ extends Node2D
 @export var spell_scene: PackedScene = preload("res://player/spell.tscn")
 @export var cooldown := 0.25
 
-## How far the aim stick must be pushed (0..1) to count as aiming.
+## How strong the aim_* input must be (0..1) to count as aiming.
 const AIM_THRESHOLD := 0.5
 ## The bolt starts this far ahead of the knight.
 const MUZZLE := 8.0
@@ -56,15 +56,14 @@ func _physics_process(delta: float) -> void:
 		_update_line()
 		_face(_aim_dir)
 	elif _aiming and aim == Vector2.ZERO:
-		# The stick was let go: cast where it was pointing.
+		# The finger was lifted: cast where it was pointing.
 		_set_aiming(false)
 		cast(_aim_dir)
 	elif Input.is_action_just_pressed("attack"):
 		cast(_facing())
 
 
-## Casts on release from the touch stick's own `flicked` signal, for a flick so
-## fast that no physics frame saw it pushed.
+## Casts for a drag and release so fast that no physics frame saw the aim.
 func cast_flick(direction: Vector2) -> void:
 	if player.can_act() and not _aiming:
 		cast(direction.normalized())
@@ -82,6 +81,12 @@ func cast(direction: Vector2) -> bool:
 	player.get_parent().add_child(spell)
 	Debug.event("spell", "cast dir (%.2f, %.2f) from %s" % [direction.x, direction.y, spell.global_position.round()])
 	return true
+
+
+## Stops aiming without casting.
+func cancel_aim() -> void:
+	if _aiming:
+		_set_aiming(false)
 
 
 func is_aiming() -> bool:

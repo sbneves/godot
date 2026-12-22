@@ -1,10 +1,10 @@
 extends CanvasLayer
 ## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
-## move, a second stick (next to jump) to aim and cast the magic bolt, plus
-## jump and pause buttons. Dragging the aim stick only shows the aim line;
-## letting go casts (spell_caster.gd). A quick tap on it casts straight ahead. Each one presses the same input action
-## the keyboard uses, so player.gd and pause_menu.gd need no changes. The
-## controls only show when a touchscreen is present.
+## move, plus magic, jump and pause buttons. The magic button casts straight
+## ahead on a tap and aims when dragged out of its area (magic_button.gd). Each
+## one presses the same input action the keyboard uses, so player.gd and
+## pause_menu.gd need no changes. The controls only show when a touchscreen is
+## present.
 ##
 ## The player can move and resize every control from the pause menu
 ## (Options > Adjust Buttons), which calls start_editing(). Every direct child
@@ -16,7 +16,7 @@ signal editing_finished
 const BUTTON_SIZE := 96.0
 const MIN_MARGIN := 24.0
 ## Default centers, measured from the screen edges (Sergio's own layout). The
-## move stick, aim stick and jump button share the same height.
+## move stick, magic button and jump button share the same height.
 const CENTER_FROM_BOTTOM := 242.0
 const MOVE_FROM_LEFT := 282.0
 const AIM_FROM_RIGHT := 333.0
@@ -24,7 +24,8 @@ const JUMP_FROM_RIGHT := 132.0
 const SCALE_STEP := 0.1
 
 @onready var joystick: VirtualJoystick = $Joystick
-@onready var aim_stick: VirtualJoystick = $Aim
+## Named Aim because saved layouts use the node name.
+@onready var magic_button: TouchScreenButton = $Aim
 @onready var jump_button: TouchScreenButton = $Jump
 @onready var pause_button: TouchScreenButton = $Pause
 @onready var edit_overlay: Control = $EditOverlay
@@ -50,9 +51,6 @@ func _ready() -> void:
 	edit_bar.hide()
 	edit_overlay.hide()
 	edit_overlay.draw.connect(_draw_edit_overlay)
-	aim_stick.visible = joystick.visible
-	aim_stick.tapped.connect(_on_aim_tapped)
-	aim_stick.flicked.connect(_on_aim_flicked)
 	get_viewport().size_changed.connect(_layout)
 	Settings.touch_layout_changed.connect(_layout)
 	_layout()
@@ -90,7 +88,7 @@ func _layout() -> void:
 	# Default spots. The three main controls are placed by their center, so
 	# they stay level with each other at any size.
 	_center_at(joystick, Vector2(left + MOVE_FROM_LEFT, center_y))
-	_center_at(aim_stick, Vector2(right - AIM_FROM_RIGHT, center_y))
+	_center_at(magic_button, Vector2(right - AIM_FROM_RIGHT, center_y))
 	_center_at(jump_button, Vector2(right - JUMP_FROM_RIGHT, center_y))
 	pause_button.position = Vector2(
 		right - MIN_MARGIN - control_size(pause_button).x, top + MIN_MARGIN)
@@ -100,25 +98,8 @@ func _layout() -> void:
 		_defaults[c.name] = c.position
 		c.position = _clamp_to_view(c, c.position + Settings.touch_offset(c.name))
 	edit_overlay.queue_redraw()
-	Debug.event("touch", "layout view %s stick %s aim %s jump %s pause %s" % [
-		view_size, joystick.position, aim_stick.position, jump_button.position, pause_button.position])
-
-
-## A tap (touch and release without dragging) casts straight ahead, like the
-## `attack` key.
-func _on_aim_tapped() -> void:
-	Debug.event("touch", "aim tapped")
-	Input.action_press("attack")
-	await get_tree().create_timer(0.05, true, true).timeout
-	Input.action_release("attack")
-
-
-## A flick too fast for any physics frame to see the stick pushed still casts.
-func _on_aim_flicked(input_vector: Vector2) -> void:
-	Debug.event("touch", "aim flicked (%.2f, %.2f)" % [input_vector.x, input_vector.y])
-	var caster := get_tree().get_first_node_in_group("spell_caster")
-	if caster:
-		caster.cast_flick(input_vector)
+	Debug.event("touch", "layout view %s stick %s magic %s jump %s pause %s" % [
+		view_size, joystick.position, magic_button.position, jump_button.position, pause_button.position])
 
 
 func control_size(c: CanvasItem) -> Vector2:
@@ -237,6 +218,8 @@ func _update_edit_label() -> void:
 func _display_name(c: CanvasItem) -> String:
 	if c == joystick:
 		return "Move"
+	if c == magic_button:
+		return "Magic"
 	return c.name
 
 
