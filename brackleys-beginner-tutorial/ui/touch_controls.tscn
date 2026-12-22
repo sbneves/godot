@@ -4,6 +4,8 @@
 [ext_resource type="Texture2D" path="res://assets/ui/touch_jump.svg" id="4_jump"]
 [ext_resource type="Texture2D" path="res://assets/ui/touch_pause.svg" id="5_pause"]
 [ext_resource type="FontFile" path="res://assets/fonts/PixelOperator8.ttf" id="6_regular"]
+[ext_resource type="Texture2D" path="res://assets/ui/touch_magic.svg" id="7_magic"]
+[ext_resource type="Script" path="res://ui/magic_button.gd" id="8_magic"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_base"]
 bg_color = Color(0, 0, 0, 0.35)
@@ -58,22 +60,6 @@ corner_radius_top_right = 12
 corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_aim_tip"]
-bg_color = Color(0.72, 0.55, 1, 0.65)
-corner_radius_top_left = 999
-corner_radius_top_right = 999
-corner_radius_bottom_right = 999
-corner_radius_bottom_left = 999
-anti_aliasing_size = 1.5
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_aim_tip_pressed"]
-bg_color = Color(0.8, 0.65, 1, 0.95)
-corner_radius_top_left = 999
-corner_radius_top_right = 999
-corner_radius_bottom_right = 999
-corner_radius_bottom_left = 999
-anti_aliasing_size = 1.5
-
 [node name="TouchControls" type="CanvasLayer"]
 process_mode = 3
 layer = 5
@@ -94,20 +80,19 @@ theme_override_styles/pressed_joystick = SubResource("StyleBox_base_pressed")
 theme_override_styles/normal_tip = SubResource("StyleBox_tip")
 theme_override_styles/pressed_tip = SubResource("StyleBox_tip_pressed")
 
-[node name="Aim" type="VirtualJoystick" parent="."]
-offset_right = 240.0
-offset_bottom = 240.0
-action_left = &"aim_left"
-action_right = &"aim_right"
-action_up = &"aim_up"
-action_down = &"aim_down"
-deadzone_ratio = 0.2
-joystick_size = 192.0
-tip_size = 84.0
-theme_override_styles/normal_joystick = SubResource("StyleBox_base")
-theme_override_styles/pressed_joystick = SubResource("StyleBox_base_pressed")
-theme_override_styles/normal_tip = SubResource("StyleBox_aim_tip")
-theme_override_styles/pressed_tip = SubResource("StyleBox_aim_tip_pressed")
+[node name="Aim" type="TouchScreenButton" parent="."]
+texture_filter = 2
+texture_normal = ExtResource("7_magic")
+visibility_mode = 1
+script = ExtResource("8_magic")
+
+[node name="Ring" type="Node2D" parent="Aim"]
+visible = false
+show_behind_parent = true
+
+[node name="Crosshair" type="Node2D" parent="Aim"]
+visible = false
+z_index = 1
 
 [node name="Jump" type="TouchScreenButton" parent="."]
 texture_filter = 2

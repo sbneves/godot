@@ -61,7 +61,8 @@ func _run() -> void:
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
-	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
+	await _scenario("magic button: tap casts ahead, dragging out aims", _test_magic_button)
+	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
@@ -451,7 +452,8 @@ func _test_touch_defaults() -> void:
 		var c: CanvasItem = touch.get_node(id)
 		centers[id] = c.position + touch.control_size(c) / 2.0
 	_check(centers["Joystick"].is_equal_approx(Vector2(282, view.y - 242)), "move stick spot")
-	_check(centers["Aim"].is_equal_approx(Vector2(view.x - 333, view.y - 242)), "aim stick spot")
+	_check(centers["Aim"].is_equal_approx(Vector2(view.x - 333, view.y - 242)), "magic button spot")
+	_check(touch.control_size(touch.get_node("Aim")) == touch.control_size(touch.get_node("Jump")), "magic is as big as jump")
 	_check(centers["Jump"].is_equal_approx(Vector2(view.x - 132, view.y - 242)), "jump spot")
 	# Resizing keeps the center, so the three stay level.
 	settings.set_touch("Jump", Vector2.ZERO, 1.3)
@@ -498,11 +500,11 @@ func _test_cast() -> void:
 	await _tap_action("attack")
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "cast facing right")
 	_check(await _wait_event("spell", "fizzled"), "spell fizzles")
-	# Holding the aim stick only aims: the line shows, nothing is cast.
+	# Holding the aim only aims: the line shows, nothing is cast.
 	var caster: Node2D = player.get_node("SpellCaster")
 	Input.action_press("aim_left")
 	await _frames(50)
-	_check(caster.is_aiming(), "aiming while the stick is held")
+	_check(caster.is_aiming(), "aiming while held")
 	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while aiming")
 	# Letting go casts once, in the aimed direction.
 	Input.action_release("aim_left")
@@ -512,6 +514,75 @@ func _test_cast() -> void:
 	var casts := events.filter(func(e): return e[0] == "spell" and "cast dir (-1.00" in e[1]).size()
 	_check(casts == 1, "exactly one cast per release (got %d)" % casts)
 	_check(player.get_node("AnimatedSprite2D").flip_h, "knight turned left")
+
+
+func _test_magic_button() -> void:
+	await _load(GAME)
+	var before := _cast_count()  # events pile up across scenarios
+	var player := _player()
+	var caster: Node2D = player.get_node("SpellCaster")
+	var touch := current_scene.get_node("TouchControls")
+	var button: TouchScreenButton = touch.get_node("Aim")
+	var center: Vector2 = button.position + touch.control_size(button) / 2.0
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	# A tap, even with the finger sliding inside the button, casts ahead.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(-50, 0))
+	await _frames(5)
+	_check(not caster.is_aiming(), "no aim inside the button")
+	_check(not button.get_node("Ring").visible, "no aim disc on a tap")
+	_check(_cast_count() - before == 0, "nothing cast while held")
+	_screen_touch(center + Vector2(-50, 0), false)
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "tap casts ahead")
+	await _frames(25)
+	# Dragging out aims from the center; lifting the finger casts there.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(0, -150))
+	await _frames(5)
+	_check(caster.is_aiming(), "aiming outside the button")
+	_check(button.get_node("Ring").visible and button.get_node("Crosshair").visible, "aim disc and crosshair shown")
+	var crosshair: Vector2 = button.get_node("Crosshair").global_position
+	_check(crosshair.distance_to(center + Vector2(0, -150)) < 1.0, "crosshair under the finger")
+	_screen_drag(center + Vector2(0, -400))
+	crosshair = button.get_node("Crosshair").global_position
+	_check(crosshair.distance_to(center + Vector2(0, -156)) < 1.0, "crosshair stays on the disc's edge")
+	_check(_cast_count() - before == 1, "nothing cast while aiming")
+	_screen_touch(center + Vector2(0, -150), false)
+	_check(await _wait_event("spell", "cast dir (0.00, -1.00)"), "casts where it was aimed")
+	_check(not button.get_node("Ring").visible and button.self_modulate.a == 1.0, "disc gone after the cast")
+	await _frames(25)
+	# Back onto the button: the line goes away and it is a plain tap again.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(-150, 0))
+	await _frames(5)
+	_screen_drag(center)
+	await _frames(5)
+	_check(not caster.is_aiming() and _cast_count() - before == 2, "aim dropped without casting")
+	_screen_touch(center, false)
+	_check(await _wait_event("spell", "cast dir (-1.00, 0.00)"), "casts ahead (now facing left)")
+	await _frames(25)
+	# Drag and release within one frame.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(150, 0))
+	_screen_touch(center + Vector2(150, 0), false)
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "fast flick casts")
+	await _frames(25)
+	_check(_cast_count() - before == 4, "one cast per touch (got %d)" % (_cast_count() - before))
+	# Pausing while aiming drops the aim and casts nothing.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(0, -150))
+	await _frames(5)
+	await _tap_action("pause")
+	_check(paused, "paused while aiming")
+	_screen_touch(center + Vector2(0, -150), false)
+	await _tap_action("pause")
+	await _frames(10)
+	_check(not caster.is_aiming() and _cast_count() - before == 4, "pause drops the aim")
+	_check(not button.get_node("Ring").visible, "pause hides the disc")
+
+
+func _cast_count() -> int:
+	return events.filter(func(e): return e[0] == "spell" and "cast dir" in e[1]).size()
 
 
 func _test_spell_kills_slime() -> void:
@@ -864,7 +935,7 @@ func _level() -> Node2D:
 	return current_scene.get_node("Level")
 
 
-## Holds the aim stick toward `target` until one spell is cast.
+## Holds the aim toward `target` until one spell is cast.
 func _cast_at(target: Node2D) -> void:
 	var caster: Node2D = _player().get_node("SpellCaster")
 	var dir := (target.global_position + Vector2(0, -9) - caster.global_position).normalized()
