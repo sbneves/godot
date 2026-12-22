@@ -1,0 +1,84 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://objects/goal.gd" id="1_goal"]
+[ext_resource type="Texture2D" path="res://assets/sprites/goal_flag.png" id="2_flag"]
+[ext_resource type="AudioStream" path="res://assets/sounds/power_up.wav" id="3_win"]
+
+[sub_resource type="AtlasTexture" id="Flag0"]
+atlas = ExtResource("2_flag")
+region = Rect2(0, 0, 32, 48)
+
+[sub_resource type="AtlasTexture" id="Flag1"]
+atlas = ExtResource("2_flag")
+region = Rect2(32, 0, 32, 48)
+
+[sub_resource type="AtlasTexture" id="Flag2"]
+atlas = ExtResource("2_flag")
+region = Rect2(64, 0, 32, 48)
+
+[sub_resource type="AtlasTexture" id="Flag3"]
+atlas = ExtResource("2_flag")
+region = Rect2(96, 0, 32, 48)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_flag"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("Flag0")
+}, {
+"duration": 1.0,
+"texture": SubResource("Flag1")
+}, {
+"duration": 1.0,
+"texture": SubResource("Flag2")
+}, {
+"duration": 1.0,
+"texture": SubResource("Flag3")
+}],
+"loop": 1,
+"name": &"default",
+"speed": 7.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_goal"]
+size = Vector2(12, 96)
+
+[sub_resource type="Gradient" id="Gradient_confetti"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.25, 0.5, 0.75)
+colors = PackedColorArray(1, 0.83, 0.2, 1, 0.91, 0.22, 0.24, 1, 0.3, 0.8, 0.35, 1, 1, 1, 1, 1)
+
+[node name="Goal" type="Area2D"]
+collision_mask = 2
+script = ExtResource("1_goal")
+
+[node name="Flag" type="AnimatedSprite2D" parent="."]
+position = Vector2(9, -24)
+sprite_frames = SubResource("SpriteFrames_flag")
+autoplay = "default"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -48)
+shape = SubResource("RectangleShape2D_goal")
+
+[node name="Confetti" type="CPUParticles2D" parent="."]
+position = Vector2(0, -40)
+emitting = false
+amount = 40
+lifetime = 1.6
+one_shot = true
+explosiveness = 0.95
+direction = Vector2(0, -1)
+spread = 60.0
+gravity = Vector2(0, 160)
+initial_velocity_min = 50.0
+initial_velocity_max = 120.0
+scale_amount_min = 1.5
+scale_amount_max = 2.5
+color_initial_ramp = SubResource("Gradient_confetti")
+
+[node name="WinSound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_win")
+bus = &"SFX"
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]
