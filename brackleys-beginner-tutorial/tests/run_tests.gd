@@ -1762,8 +1762,8 @@ func _test_tutorial_end() -> void:
 	# From the bottom of the pit, back up the column of blocks on the left, passing
 	# through each one from below, only with quick wind.
 	await _stand(123.0, -1)
-	_bot_move(-1.0)
-	await _wait_until(func(): return player.global_position.x < 99.3 * 16.0, 400)
+	_bot_move(-1.0)  # All the way to the wall, which the blocks touch.
+	await _wait_until(func(): return player.global_position.x < 97.5 * 16.0, 400)
 	_bot_move(0.0)
 	await _frames(20)
 	for level: int in [1, 3, 5, 7, 9]:

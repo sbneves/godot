@@ -102,7 +102,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - Portões (`objects/gate.tscn`) só abrem quando os inimigos do trecho morrem. Não há morte por queda: toda vala tem saída.
 - Nos trechos com portão, texto, inimigos e portão cabem na mesma tela vista da plataforma do texto (pedido do dono): portão a uns 8 tiles da beirada (ou do meio, no trecho da mira). O teste "fit in one screen" confere.
 - Os 8 tiles dos vãos finais e o teto 5 tiles acima deles são calculados: o vento carregado reto para baixo, o rápido e o pulo do teclado não atravessam. Ao mudar os valores do vento, rode os testes "tutorial: ...".
-- O fundo do abismo final fica 10 tiles abaixo das plataformas, para o chão e os textos "Tente de novo!" só aparecerem quando o cavaleiro cai (pedido do dono). A volta é uma coluna vertical de blocos que se atravessam por baixo (`objects/one_way_platform.tscn`, pedido do dono), a cada 2 tiles.
+- O fundo do abismo final fica 10 tiles abaixo das plataformas, para o chão e os textos "Tente de novo!" só aparecerem quando o cavaleiro cai (pedido do dono). A volta é uma coluna vertical de blocos, colada à parede da esquerda, que se atravessam por baixo (`objects/one_way_platform.tscn`, pedido do dono), a cada 2 tiles.
 - O teclado não mira: sem tela de toque, o terceiro portão começa aberto e há plataformas móveis nos vãos (`KeyboardHelp`).
 - Os textos usam fonte 32 com escala 0,25, para ficarem nítidos com o zoom 4 da câmera, e no máximo 3 linhas, para não passarem por baixo dos corações.
 

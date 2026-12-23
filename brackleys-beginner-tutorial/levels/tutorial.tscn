@@ -160,19 +160,19 @@ position = Vector2(2176, -144)
 [node name="WayBack" type="Node" parent="."]
 
 [node name="Block" parent="WayBack" instance=ExtResource("11_block")]
-position = Vector2(1584, -12)
+position = Vector2(1567, -12)
 
 [node name="Block2" parent="WayBack" instance=ExtResource("11_block")]
-position = Vector2(1584, -44)
+position = Vector2(1567, -44)
 
 [node name="Block3" parent="WayBack" instance=ExtResource("11_block")]
-position = Vector2(1584, -76)
+position = Vector2(1567, -76)
 
 [node name="Block4" parent="WayBack" instance=ExtResource("11_block")]
-position = Vector2(1584, -108)
+position = Vector2(1567, -108)
 
 [node name="Block5" parent="WayBack" instance=ExtResource("11_block")]
-position = Vector2(1584, -140)
+position = Vector2(1567, -140)
 
 [node name="KeyboardHelp" type="Node" parent="."]
 script = ExtResource("10_keyboard")
