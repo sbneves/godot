@@ -4,11 +4,13 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd
 ## Prints PASS/FAIL per scenario and exits with code 1 if any failed.
 ## Add `-- --verbose-events` to also print every Debug event.
+## Add `-- --only=<text>` to run just the scenarios with that text in the title.
 ## Events are matched by frame order; with --fixed-fps the run is fast and
 ## deterministic (the "t=" wall-clock time in the lines is then meaningless).
 ## (tests/ is left out of the Web export by export_presets.cfg.)
 
 const GAME := "res://game/game.tscn"
+const LEVEL_1 := "res://levels/level_01.tscn"
 const MAIN_MENU := "res://ui/main_menu.tscn"
 ## Most waits are short; the death timer needs ~2 s (120 frames).
 const DEFAULT_TIMEOUT := 180
@@ -36,7 +38,9 @@ func _run() -> void:
 	settings.persist = false
 	settings.load_settings()
 
-	await _scenario("menu start button opens the level", _test_menu_start)
+	game_state.start_level(LEVEL_1)
+	await _wait_event("scene", "game.tscn")
+	await _scenario("menu level buttons open each level", _test_menu_levels)
 	await _scenario("game scene loads the level and spawns the knight", _test_level_loaded)
 	await _scenario("jump leaves the floor and lands", _test_jump)
 	await _scenario("holding jump reaches the full height, a tap hops", _test_jump_height)
@@ -44,6 +48,7 @@ func _run() -> void:
 	await _scenario("jumping just after leaving a ledge works (coyote time)", _test_coyote)
 	await _scenario("jump pressed just before landing jumps on landing", _test_jump_buffer)
 	await _scenario("running speeds up, stops and turns smoothly", _test_run)
+	await _scenario("the touch stick has a single running speed", _test_stick_speed)
 	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
@@ -58,20 +63,48 @@ func _run() -> void:
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("options sliders change bus volumes", _test_volume)
 	await _scenario("developer menu changes the movement live", _test_developer)
+	await _scenario("developer menu changes the spells live", _test_developer_combat)
+	await _scenario("developer menu shows the fps counter", _test_developer_fps)
+	await _scenario("warmup covers every sound effect in use", _test_warmup)
+	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
-	await _scenario("releasing the aim stick casts toward the slime and kills it", _test_spell_kills_slime)
+	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
+	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
-	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
+	await _scenario("wind button: tap casts down, dragging out aims, no jump", _test_wind_button)
+	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
+	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
+	await _scenario("fire has sounds: charging, cast and burst",
+		_test_spell_sounds.bind("fire", "FireCaster", "aim", "attack"))
+	await _scenario("wind has sounds: charging, cast and burst",
+		_test_spell_sounds.bind("wind", "WindCaster", "wind_aim", "attack_wind"))
+	await _scenario("wind burst throws the knight too", _test_wind_player)
+	await _scenario("holding charges the spell, aiming or not", _test_charge)
+	await _scenario("spells burst where the aim line ends, with any charge", _test_aim_matches)
+	await _scenario("the fire burst doesn't hurt the knight", _test_fire_self)
+	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
+	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
+	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
+	await _scenario("a slime thrown onto a moving platform rides it", _test_slime_ride)
+	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
+	await _scenario("hearts show the knight's health and drain", _test_hearts)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
-	await _scenario("W jumps too", _test_w_jumps)
-	await _scenario("holding the mouse aims at the cursor, releasing casts", _test_mouse_cast)
-	await _scenario("emulated mouse clicks from touches don't cast", _test_touch_mouse_ignored)
 	await _scenario("slime turns back at a ledge", _test_slime_ledge)
 	await _scenario("goal opens the level complete screen", _test_goal)
 	await _scenario("play again restarts the level with no coins", _test_play_again)
 	await _scenario("goal doesn't count for a dead knight", _test_goal_dead)
-	await _scenario("the level can be played from start to goal", _test_playthrough)
+	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
+	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
+	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
+	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
+	await _scenario("tutorial: text, enemies and gate fit in one screen", _test_tutorial_view)
+	await _scenario("tutorial: only aimed fire opens the third gate", _test_tutorial_aim)
+	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
+	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
+	await _scenario("tutorial: without a touchscreen nothing needs aiming", _test_tutorial_keyboard)
+	await _scenario("the level can be played from start to goal", _test_playthrough.bind(false))
+	await _scenario("the level can be played with quick wind instead of jumps", _test_playthrough.bind(true))
 
 	print("\n%d failure(s)" % failures.size())
 	for f in failures:
@@ -81,11 +114,123 @@ func _run() -> void:
 
 # --- scenarios ---------------------------------------------------------------
 
-func _test_menu_start() -> void:
-	await _load(MAIN_MENU)
-	current_scene.get_node("%StartButton").pressed.emit()
-	_check(await _wait_event("menu", "start pressed"), "start event")
+func _test_menu_levels() -> void:
+	var paths: Array = game_state.SANDBOXES.keys() + game_state.LEVELS.keys()
+	for path: String in paths:
+		await _load(MAIN_MENU)
+		var buttons := current_scene.get_node("%LevelButtons").get_children() \
+				+ current_scene.get_node("%SandboxButtons").get_children()
+		_check(buttons.size() == paths.size(), "one button per level")
+		_check(buttons[0].has_focus(), "first level focused")
+		var button: Button = buttons.filter(func(b): return b.name == path.get_file().get_basename())[0]
+		button.pressed.emit()
+		_check(await _wait_event("menu", "picked " + path.get_file().get_basename()), "menu event")
+		_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
+		await _frames(2)
+		_check(_level().scene_file_path == path, "loaded %s" % path)
+		if path in game_state.SANDBOXES:
+			_check(not game_state.has_next_level(), "a sandbox has no next level")
+
+
+func _test_sandbox_combat() -> void:
+	game_state.start_level("res://levels/sandbox_combat.tscn")
 	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
+	await _frames(2)
+	var player := _player()
+	var spawner := _level().get_node("Enemies/EnemySpawner")
+	# Out of reach: this is about the slimes.
+	player.global_position = _add_block(Vector2(256, -165), Vector2(40, 8))
+	var frames: Array[int] = []
+	var enemies := get_nodes_in_group("enemies").size()
+	_check(enemies == 0, "starts empty")
+	for i in 60 * 13:
+		await physics_frame
+		var now := get_nodes_in_group("enemies")
+		if now.size() > enemies:
+			enemies = now.size()
+			frames.append(i)
+			_check(absf(now[-1].global_position.x - player.global_position.x) >= 80.0, "not on top of the knight")
+	_check(frames.size() == 4, "4 slimes in 13 s (%d)" % frames.size())
+	for i in range(1, frames.size()):
+		_check(absi(frames[i] - frames[i - 1] - 180) <= 2, "3 s apart (%d frames)" % (frames[i] - frames[i - 1]))
+	for slime: Node2D in get_nodes_in_group("enemies"):
+		_check(slime.global_position.y == 0.0 and slime.global_position.x > 0.0 \
+				and slime.global_position.x < 512.0, "slime on the floor, inside the box")
+	# The limit, and a freed enemy making room again.
+	spawner.max_alive = 4
+	spawner.spawn()
+	_check(get_nodes_in_group("enemies").size() == 4, "limit respected")
+	get_nodes_in_group("enemies")[0].queue_free()
+	await _frames(2)
+	spawner.spawn()
+	_check(get_nodes_in_group("enemies").size() == 4, "room for another one")
+	# The spots are random, so a slime could walk into him from here on.
+	spawner.get_node("Timer").stop()
+	for slime in get_nodes_in_group("enemies"):
+		slime.queue_free()
+	# The platforms let him jump through from below: up to the highest one.
+	for step: Array in [[256, 0, -40], [208, -40, -72], [216, -72, -104]]:
+		player.global_position = Vector2(step[0], step[1] - 1)
+		player.velocity = Vector2.ZERO
+		await _frames(10)
+		Input.action_press("jump")
+		await _frames(50)
+		Input.action_release("jump")
+		_check(player.is_on_floor() and absf(player.global_position.y - step[2]) < 1.0,
+			"jumps from %d to %d (y=%.1f)" % [step[1], step[2], player.global_position.y])
+	# Closed on every side.
+	var center := Vector2(256, -20)
+	for dir: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
+		_check(not _ray(center, center + dir * 400.0).is_empty(), "wall towards %s" % dir)
+	_check(not _ray(Vector2(180, -20), Vector2(180, -400)).is_empty(), "closed at the top")
+	await _back_to_level_1()
+
+
+func _test_sandbox_movement() -> void:
+	game_state.start_level("res://levels/sandbox_movement.tscn")
+	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
+	await _frames(2)
+	var player := _player()
+	_check(get_nodes_in_group("enemies").is_empty(), "no enemies")
+	_check(_level().find_children("*", "Area2D", true, false).is_empty(), "nothing that hurts")
+	# Safe ground under the whole level, and walls at both ends.
+	var missing := 0
+	for x in range(8, 236 * 16, 16):
+		if _ray(Vector2(x, 24), Vector2(x, 8)).is_empty() and _ray(Vector2(x, -4), Vector2(x, 8)).is_empty():
+			missing += 1
+	_check(missing == 0, "ground everywhere (%d holes)" % missing)
+	for end: Array in [[20.0, "move_left"], [236.0 * 16 - 20.0, "move_right"]]:
+		player.global_position = Vector2(end[0], -2)
+		Input.action_press(end[1])
+		await _frames(40)
+		Input.action_release(end[1])
+		_check(player.global_position.x > 0.0 and player.global_position.x < 236 * 16, "wall at %s" % end[1])
+	# A fall from the highest platform.
+	player.global_position = Vector2(122.5 * 16, -200)
+	await _frames(5)
+	_check(await _wait_until(func(): return player.is_on_floor()), "lands")
+	_check(player.health == player.stats.max_health and absf(player.global_position.y) < 1.0, "unhurt on the floor")
+	# Gaps of 5 tiles are possible, 7 are not (numbered in the level).
+	for gap: Array in [[39, 44, true], [56, 63, false]]:
+		player.global_position = Vector2(gap[0] * 16 - 40, -33)
+		await _frames(4)
+		Input.action_press("move_right")
+		await _wait_until(func(): return player.global_position.x > gap[0] * 16 - 3)
+		Input.action_press("jump")
+		await _wait_until(func(): return not player.is_on_floor())
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_release("jump")
+		Input.action_release("move_right")
+		_check((player.global_position.y < -30.0) == gap[2], "gap of %d tiles %s" % [
+			gap[1] - gap[0], "crossed" if gap[2] else "too far"])
+		await _frames(10)
+	await _back_to_level_1()
+
+
+## The scenarios that load GAME directly expect level 1.
+func _back_to_level_1() -> void:
+	game_state.start_level(LEVEL_1)
+	await _wait_event("scene", "game.tscn")
 
 
 func _test_level_loaded() -> void:
@@ -191,6 +336,36 @@ func _test_run() -> void:
 	_check(player.velocity.x == 0.0, "stopped (%.0f)" % player.velocity.x)
 
 
+func _test_stick_speed() -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var speed: float = player.stats.speed
+	var touch := current_scene.get_node("TouchControls")
+	var stick: Control = touch.get_node("Joystick")
+	stick.visible = true  # Hidden without a touchscreen.
+	await _frames(2)
+	var center: Vector2 = stick.position + touch.control_size(stick) / 2.0
+	# The dead zone ends at about 19 px and the stick's edge is at 96.
+	for pull: Array in [
+		[Vector2(26, 0), speed, "light pull right"],
+		[Vector2(90, 0), speed, "full pull right"],
+		[Vector2(-26, 0), -speed, "light pull left"],
+		[Vector2(-90, 0), -speed, "full pull left"],
+		[Vector2(50, -70), speed, "diagonal pull"],
+		[Vector2(10, -90), 0.0, "pull almost straight up"],
+		[Vector2(8, 0), 0.0, "inside the dead zone"],
+	]:
+		_screen_touch(center, true)
+		_screen_drag(center + pull[0])
+		await _frames(20)
+		_check(player.velocity.x == pull[1], "%s: %.0f" % [pull[2], player.velocity.x])
+		_screen_touch(center + pull[0], false)
+		await _frames(12)
+		_check(player.velocity.x == 0.0, "stops when released")
+
+
 func _test_corner() -> void:
 	await _load(GAME)
 	var player := _player()
@@ -222,12 +397,12 @@ func _test_coin() -> void:
 func _test_slime() -> void:
 	await _load(GAME)
 	_touch_slime()
-	_check(await _wait_event("player", "took 1 damage from Slime hp 2 -> 1"), "damage event")
+	_check(await _wait_event("player", "took 1 damage from Slime hp 5 -> 4"), "damage event")
 	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
 	_check(await _wait_event("player", "invulnerable for"), "invulnerable event")
 	_check(await _wait_event("player", "knocked back"), "knockback event")
 	_check(await _wait_event("player", "state DAMAGE -> NORMAL"), "back to NORMAL")
-	_check(_player().health == 1, "health == 1")
+	_check(_player().health == 4, "health == 4")
 
 
 func _test_knockback() -> void:
@@ -249,6 +424,7 @@ func _test_knockback() -> void:
 func _test_invulnerable() -> void:
 	await _load(GAME)
 	var player := _player()
+	player.health = 2
 	_touch_slime()
 	_check(await _wait_event("player", "state DAMAGE -> NORMAL"), "first hit wears off")
 	_check(player.is_invulnerable(), "still invulnerable after the stun")
@@ -276,6 +452,7 @@ func _test_invulnerable() -> void:
 func _test_rehit_inside() -> void:
 	await _load(GAME)
 	var player := _player()
+	player.health = 2
 	_touch_slime()
 	_check(await _wait_event("player", "hp 2 -> 1"), "first hit")
 	# Keep him inside the slime: once invulnerability ends, he is hit again
@@ -336,7 +513,7 @@ func _test_death_music() -> void:
 
 
 func _test_score_reset() -> void:
-	game_state.start_game()
+	game_state.start_level(LEVEL_1)
 	await _wait_event("scene", "game.tscn")
 	await _frames(2)
 	var coin: Node2D = _level().get_node("Coins/Coin")
@@ -441,6 +618,153 @@ func _test_developer() -> void:
 	_check(menu.main_box.visible, "after Back, pause opens the main page")
 
 
+func _test_developer_combat() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var player := _player()
+	var fire := player.get_node("FireCaster")
+	var wind := player.get_node("WindCaster")
+	var menu := current_scene.get_node("PauseMenu")
+	var dev: Control = menu.get_node("%DeveloperMenu")
+	await _tap_action("pause")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	_check(dev.get_node("Scroll/Rows/speed").visible and not dev.get_node("Scroll/Rows/fire_radius").visible,
+		"opens on the movement tab")
+	dev.get_node("%CombatTab").pressed.emit()
+	_check(dev.get_node("Scroll/Rows/fire_radius").visible and not dev.get_node("Scroll/Rows/speed").visible,
+		"the combat tab shows only the spells")
+	# Every row must match a real value, inside its slider's range.
+	for row in dev.COMBAT_ROWS:
+		if row is Array:
+			var parts: PackedStringArray = row[0].split("/")
+			var value = (fire if parts[0] == "fire" else wind).base_spell.get(parts[1])
+			value = value.x if value is Vector2 else float(value)
+			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
+	_check(settings.tuning.is_empty(), "opening the tab changes nothing")
+	# The warning is about the most the wind can do, not about a quick tap.
+	var info: Label = dev.get_node("%JumpInfo")
+	dev._sliders["wind/player_push"].value = 200.0
+	_check(not "too low" in info.text, "a weak quick wind is fine: " + info.text)
+	dev._sliders["wind/charged_player_push"].value = 280.0
+	_check("too low" in info.text, "warns when a full charge is too weak: " + info.text)
+	for property in ["wind/player_push", "wind/charged_player_push"]:
+		settings.clear_tuning(property)
+	_check(not "too low" in info.text, "no warning with the defaults: " + info.text)
+
+	dev._sliders["speed"].value = 150.0
+	for change: Array in [["fire/radius", 30.0], ["fire/charged_radius", 80.0], ["fire/charge_time", 0.3],
+			["fire/damage", 2.0], ["fire/charged_damage", 5.0], ["wind/enemy_push", 420.0]]:
+		dev._sliders[change[0]].value = change[1]
+	_check(fire.current_spell().charged_damage == 5 and fire.base_spell.charged_damage == 3, "the scene is untouched")
+	_check(wind.current_spell().radius == 18.0, "wind keeps its own radius")
+	_check(wind.current_spell().enemy_push.is_equal_approx(Vector2(420, -320)), "a push keeps its angle")
+	dev.play_button.pressed.emit()
+
+	# On a platform far from everything, with a tough slime.
+	player.global_position = _add_block(Vector2(0, -2000), Vector2(800, 16))
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	slime.max_health = 20
+	slime.health = 20
+	slime.global_position = player.global_position + Vector2(60, 0)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _cast_at(slime)
+	_check(await _wait_event("spell", "radius 30 charge 0.00"), "quick radius")
+	_check(slime.health == 18, "quick damage (hp %d)" % slime.health)
+	await _wait_until(func(): return not slime.is_stunned())
+	await _frames(30)
+	player.global_position.x = slime.global_position.x - 100.0
+	player.get_node("AnimatedSprite2D").flip_h = false
+	Input.action_press("attack")
+	await _frames(40)  # 0.67 s: full with the new 0.3 s, not with the default
+	_check(fire.charge() == 1.0, "charges faster (%.2f)" % fire.charge())
+	Input.action_release("attack")
+	_check(await _wait_event("spell", "radius 80 charge 1.00"), "charged radius")
+	_check(slime.health == 13, "charged damage (hp %d)" % slime.health)
+
+	# Kept after a reload, on the same tab; the reset only touches that tab.
+	await _load(GAME)
+	fire = _player().get_node("FireCaster")
+	dev = current_scene.get_node("PauseMenu").get_node("%DeveloperMenu")
+	_check(fire.current_spell().radius == 30.0, "kept after a reload")
+	await _tap_action("pause")
+	_check(dev.visible and dev.get_node("Scroll/Rows/fire_radius").visible, "pause goes back to the combat tab")
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(fire.current_spell().radius == 18.0, "combat back to the defaults")
+	_check(settings.tuning == {"speed": 150.0}, "movement changes stay")
+	dev.get_node("%MovementTab").pressed.emit()
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(settings.tuning.is_empty(), "everything back to the defaults")
+	dev.get_node("Header/BackButton").pressed.emit()
+	await _tap_action("pause")
+
+
+## What it leaves out would freeze the Web version on first use.
+func _test_warmup() -> void:
+	var warmup := root.get_node("Warmup")
+	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
+			"objects/coin", "objects/gate", "objects/goal"]:
+		var scene: Node = load("res://%s.tscn" % path).instantiate()
+		for node: Node in [scene] + scene.find_children("*", "", true, false):
+			for property in ["stream", "cast_sound", "burst_sound", "charge_sound"]:
+				var sound = node.get(property)
+				_check(sound == null or sound in warmup.SOUNDS,
+					"%s: %s" % [path, sound.resource_path if sound else "-"])
+		scene.free()
+	var effects: CanvasLayer = warmup.draw_effects()
+	_check(effects.get_child_count() == 8, "%d effects" % effects.get_child_count())
+	await _frames(60)
+	effects.free()
+
+
+func _test_developer_fps() -> void:
+	var settings := root.get_node("Settings")
+	var fps: Label = current_scene.get_node("HUD/Fps")
+	_check(not fps.visible, "hidden by default")
+	await _tap_action("pause")
+	var menu := current_scene.get_node("PauseMenu")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	var button: Button = menu.get_node("%DeveloperMenu").get_node("%FpsButton")
+	_check(button.text == "FPS: Off", "button off: " + button.text)
+	button.button_pressed = true
+	_check(button.text == "FPS: On" and fps.visible, "shown at once")
+	menu.get_node("%DeveloperMenu").play_button.pressed.emit()
+	await _frames(2)
+	_check(fps.text == "%d FPS" % Engine.get_frames_per_second(), "shows the engine's number: " + fps.text)
+
+	# Kept after a reload.
+	await _load(GAME)
+	fps = current_scene.get_node("HUD/Fps")
+	button = current_scene.get_node("PauseMenu").get_node("%DeveloperMenu").get_node("%FpsButton")
+	_check(fps.visible and button.button_pressed, "kept after a reload")
+	button.button_pressed = false
+	_check(not fps.visible and not settings.show_fps, "hidden again")
+	# The next pause would open the developer menu; leave it at the main page.
+	await _tap_action("pause")
+	current_scene.get_node("PauseMenu").get_node("%DeveloperMenu").get_node("Header/BackButton").pressed.emit()
+	await _tap_action("pause")
+
+
+func _test_touch_defaults() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var touch := current_scene.get_node("TouchControls")
+	var view: Vector2 = touch.get_viewport().get_visible_rect().size
+	var centers := {}
+	for id in ["Joystick", "Aim", "Jump"]:
+		var c: CanvasItem = touch.get_node(id)
+		centers[id] = c.position + touch.control_size(c) / 2.0
+	_check(centers["Joystick"].is_equal_approx(Vector2(282, view.y - 242)), "move stick spot")
+	_check(centers["Aim"].is_equal_approx(Vector2(view.x - 333, view.y - 242)), "magic button spot")
+	_check(touch.control_size(touch.get_node("Aim")) == touch.control_size(touch.get_node("Jump")), "magic is as big as jump")
+	_check(centers["Jump"].is_equal_approx(Vector2(view.x - 132, view.y - 242)), "jump spot")
+	# Resizing keeps the center, so the three stay level.
+	settings.set_touch("Jump", Vector2.ZERO, 1.3)
+	var jump: CanvasItem = touch.get_node("Jump")
+	_check((jump.position + touch.control_size(jump) / 2.0).is_equal_approx(centers["Jump"]), "resize keeps the center")
+	settings.reset_touch_layout()
+
+
 func _test_touch_edit() -> void:
 	await _load(GAME)
 	var settings := root.get_node("Settings")
@@ -479,11 +803,11 @@ func _test_cast() -> void:
 	await _tap_action("attack")
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "cast facing right")
 	_check(await _wait_event("spell", "fizzled"), "spell fizzles")
-	# Holding the aim stick only aims: the line shows, nothing is cast.
-	var caster: Node2D = player.get_node("SpellCaster")
+	# Holding the aim only aims: the line shows, nothing is cast.
+	var caster: Node2D = player.get_node("FireCaster")
 	Input.action_press("aim_left")
 	await _frames(50)
-	_check(caster.is_aiming(), "aiming while the stick is held")
+	_check(caster.is_aiming(), "aiming while held")
 	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while aiming")
 	# Letting go casts once, in the aimed direction.
 	Input.action_release("aim_left")
@@ -493,6 +817,469 @@ func _test_cast() -> void:
 	var casts := events.filter(func(e): return e[0] == "spell" and "cast dir (-1.00" in e[1]).size()
 	_check(casts == 1, "exactly one cast per release (got %d)" % casts)
 	_check(player.get_node("AnimatedSprite2D").flip_h, "knight turned left")
+
+
+func _test_fire_button() -> void:
+	await _load(GAME)
+	var before := _cast_count()  # events pile up across scenarios
+	var player := _player()
+	var caster: Node2D = player.get_node("FireCaster")
+	var touch := current_scene.get_node("TouchControls")
+	var button: TouchScreenButton = touch.get_node("Aim")
+	var center: Vector2 = button.position + touch.control_size(button) / 2.0
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	# A tap, even with the finger sliding inside the button, casts ahead.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(-50, 0))
+	await _frames(5)
+	_check(not caster.is_aiming(), "no aim inside the button")
+	_check(not button.get_node("Ring").visible, "no aim disc on a tap")
+	_check(_cast_count() - before == 0, "nothing cast while held")
+	_screen_touch(center + Vector2(-50, 0), false)
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "tap casts ahead")
+	await _frames(25)
+	# Dragging out aims from the center; lifting the finger casts there.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(0, -150))
+	await _frames(5)
+	_check(caster.is_aiming(), "aiming outside the button")
+	_check(button.get_node("Ring").visible and button.get_node("Crosshair").visible, "aim disc and crosshair shown")
+	var crosshair: Vector2 = button.get_node("Crosshair").global_position
+	_check(crosshair.distance_to(center + Vector2(0, -150)) < 1.0, "crosshair under the finger")
+	_screen_drag(center + Vector2(0, -400))
+	crosshair = button.get_node("Crosshair").global_position
+	_check(crosshair.distance_to(center + Vector2(0, -156)) < 1.0, "crosshair stays on the disc's edge")
+	_check(_cast_count() - before == 1, "nothing cast while aiming")
+	_screen_touch(center + Vector2(0, -150), false)
+	_check(await _wait_event("spell", "cast dir (0.00, -1.00)"), "casts where it was aimed")
+	_check(not button.get_node("Ring").visible and button.self_modulate.a == 1.0, "disc gone after the cast")
+	await _frames(25)
+	# Back onto the button: the line goes away and it is a plain tap again.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(-150, 0))
+	await _frames(5)
+	_screen_drag(center)
+	await _frames(5)
+	_check(not caster.is_aiming() and _cast_count() - before == 2, "aim dropped without casting")
+	_screen_touch(center, false)
+	_check(await _wait_event("spell", "cast dir (-1.00, 0.00)"), "casts ahead (now facing left)")
+	await _frames(25)
+	# Drag and release within one frame.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(150, 0))
+	_screen_touch(center + Vector2(150, 0), false)
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "fast flick casts")
+	await _frames(25)
+	_check(_cast_count() - before == 4, "one cast per touch (got %d)" % (_cast_count() - before))
+	# Pausing while aiming drops the aim and casts nothing.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(0, -150))
+	await _frames(5)
+	await _tap_action("pause")
+	_check(paused, "paused while aiming")
+	_screen_touch(center + Vector2(0, -150), false)
+	await _tap_action("pause")
+	await _frames(10)
+	_check(not caster.is_aiming() and _cast_count() - before == 4, "pause drops the aim")
+	_check(not button.get_node("Ring").visible, "pause hides the disc")
+
+
+func _test_wind_button() -> void:
+	await _load(GAME)
+	var before := _cast_count()
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	var ground := player.global_position.y
+	var caster: Node2D = player.get_node("WindCaster")
+	var touch := current_scene.get_node("TouchControls")
+	var button: TouchScreenButton = touch.get_node("Jump")
+	var center: Vector2 = button.position + touch.control_size(button) / 2.0
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	await _frames(5)
+	# A tap casts at the ground when the finger lifts; the press does nothing.
+	_screen_touch(center, true)
+	_check(await _jump_top(ground, 20) < 1.0, "no jump on the press")
+	_check(_cast_count() == before, "nothing cast while held")
+	_screen_touch(center, false)
+	_check(await _wait_event("spell", "cast dir (0.00, 1.00) WindSpell"), "tap casts wind down")
+	var lift := await _jump_top(ground, 30)
+	_check(lift > 42.0, "which lifts him like a jump (%.1f)" % lift)
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(5)
+	# Dragging out aims, with his feet on the ground.
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(-150, 0))
+	_check(await _jump_top(ground, 10) < 1.0, "no hop when aiming")
+	_check(caster.is_aiming() and not player.get_node("FireCaster").is_aiming(), "aims the wind only")
+	_check(button.get_node("Ring").visible, "aim disc shown")
+	_screen_touch(center + Vector2(-150, 0), false)
+	_check(await _wait_event("spell", "cast dir (-1.00, 0.00) WindSpell"), "casts wind on release")
+	await _frames(25)
+	# The wind is how he gets up on touch: running, down and far enough for the
+	# gaps the levels have.
+	Input.action_press("move_right")
+	await _frames(20)
+	var x := player.global_position.x
+	_screen_touch(center, true)
+	_screen_drag(center + Vector2(0, 150))
+	await _frames(2)
+	x = player.global_position.x
+	_screen_touch(center + Vector2(0, 150), false)
+	_check(await _wait_event("player", "pushed"), "shot at the ground lifts him")
+	_check(player.velocity.x > 120.0, "without losing his run (%.0f)" % player.velocity.x)
+	var top := await _jump_top(ground, 30)
+	_check(top > 42.0, "as high as a jump (%.1f)" % top)
+	await _wait_until(func(): return player.is_on_floor())
+	Input.action_release("move_right")
+	var dx := player.global_position.x - x
+	_check(dx > 75.0, "far enough for the level (%.0f)" % dx)
+	_check(_cast_count() - before == 3, "one cast per touch")
+
+
+## The highest point above `ground` over the next frames.
+func _jump_top(ground: float, frames: int) -> float:
+	var top := 0.0
+	for i in frames:
+		await physics_frame
+		top = maxf(top, ground - _player().global_position.y)
+	return top
+
+
+func _test_wind_push() -> void:
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	# A long flat strip of its own.
+	var start := _add_block(Vector2(0, -2000), Vector2(800, 16))
+	slime.global_position = start
+	player.global_position = start + Vector2(-40, 0)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _charged_cast("wind_aim_right")
+	_check(await _wait_event("spell", "WindSpell"), "wind cast")
+	_check(await _wait_event("slime", "Slime knocked back (480"), "strong push")
+	_check(await _wait_event("slime", "Slime landed"), "lands")
+	var dx := slime.global_position.x - start.x
+	_check(dx > 120.0, "thrown far away (dx=%.1f)" % dx)
+	_check(slime.health == slime.max_health and not slime.health_bar.visible, "not hurt")
+	# No damage: it never shows the hurt reaction, which has red frames...
+	var sprite: AnimatedSprite2D = slime.get_node("AnimatedSprite2D")
+	_check(sprite.animation == &"default", "no hurt animation (%s)" % sprite.animation)
+	# ...and a hurt slime thrown by the wind gets over it once it lands.
+	slime.global_position = start
+	slime.take_hit(1)
+	slime.take_hit(0, null, Vector2(200, -300))
+	_check(sprite.animation == &"hit", "hurt by the fire")
+	_check(await _wait_event("slime", "Slime landed"), "lands again")
+	await _frames(3)
+	_check(not slime.is_stunned() and sprite.animation == &"default", "back to normal after landing")
+
+
+func _test_burst_area() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	# A row of slimes: 0 is hit, 1 and 2 are near it, 3 is far. `below` is near,
+	# but under the ground.
+	var slimes: Array[Node2D] = []
+	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
+	for i in 5:
+		var slime: Node2D = scene.instantiate()
+		slime.speed = 0.0
+		_level().add_child(slime)
+		slimes.append(slime)
+	var below: Node2D = slimes.pop_back()
+	var spots := [60, 82, 98, 150]
+	for action: String in ["attack", "wind_aim_right"]:
+		for charged: bool in [false, true]:
+			for i in 4:
+				slimes[i].global_position = start + Vector2(spots[i], 0)
+				slimes[i].health = 3
+			below.global_position = start + Vector2(60, 34)
+			below.health = 3
+			player.global_position = start + Vector2(-60, 0)
+			player.animated_sprite.flip_h = false
+			await _wait_until(func(): return player.is_on_floor())
+			await _frames(5)
+			if charged:
+				await _charged_cast(action)
+			else:
+				await _tap_action(action)
+			var what := "%s %s" % ["charged" if charged else "quick", action]
+			_check(await _wait_event("spell", "hit %d" % (3 if charged else 1)), what + ": how many are in the burst")
+			# The dead ones are gone after half a second.
+			await _frames(20 if action == "attack" else 45)
+			var hurt: Array = slimes.map(func(s): return s.max_health - s.health)
+			var moved: Array = []
+			for i in 4:
+				moved.append(slimes[i].global_position.x - start.x - spots[i])
+			if action == "attack":
+				_check(hurt == ([3, 3, 3, 0] if charged else [1, 0, 0, 0]), "%s damage %s" % [what, hurt])
+			else:
+				_check(hurt == [0, 0, 0, 0], what + ": nobody hurt")
+				_check(moved[0] > (150 if charged else 45), "%s pushes %s" % [what, moved])
+				_check((moved[1] > 80) == charged, "%s pushes the next one %s" % [what, moved])
+			_check(moved[3] == 0.0 and below.health == 3 and below.global_position.x == start.x + 60,
+				what + ": not the far one, nor through the ground")
+			_check(player.can_act() and player.health == player.stats.max_health, what + ": the knight is out of reach")
+			if action == "attack" and charged:
+				await _frames(30)
+				# Those three are dead: new ones for the wind.
+				for i in 3:
+					slimes[i] = scene.instantiate()
+					slimes[i].speed = 0.0
+					_level().add_child(slimes[i])
+
+
+func _test_charge() -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var caster: Node2D = player.get_node("FireCaster")
+	var touch := current_scene.get_node("TouchControls")
+	var button: TouchScreenButton = touch.get_node("Aim")
+	var center: Vector2 = button.position + touch.control_size(button) / 2.0
+	# Holding without aiming.
+	_screen_touch(center, true)
+	await _frames(12)
+	_check(caster.charge() == 0.0, "no charge on a quick press")
+	_check(not caster.shows_line(), "no line on a quick press")
+	await _frames(30)
+	_check(caster.shows_line() and not caster.is_aiming(), "line shown while charging ahead")
+	_check(not button.get_node("Ring").visible, "but no aim disc")
+	_check(caster.charge() > 0.3 and caster.charge() < 0.8, "charging (%.2f)" % caster.charge())
+	_check(await _wait_event("spell", "FireCaster fully charged"), "full charge")
+	_screen_touch(center, false)
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00) FireSpell charge 1.00"), "charged cast ahead")
+	_check(caster.charge() == 0.0, "charge spent")
+	_check(not caster.shows_line(), "line gone after the cast")
+	await _frames(25)
+	# Aiming keeps the charge, and so does going back onto the button.
+	_screen_touch(center, true)
+	await _frames(40)
+	_screen_drag(center + Vector2(0, -150))
+	await _frames(40)
+	_check(caster.is_aiming() and caster.charge() == 1.0, "still charging while aiming")
+	_screen_drag(center)
+	await _frames(3)
+	_check(not caster.is_aiming() and caster.charge() == 1.0, "aim dropped, charge kept")
+	_check(caster.shows_line() and is_zero_approx(caster._line_end.y), "the line points ahead again")
+	_screen_drag(center + Vector2(0, -150))
+	await _frames(3)
+	_screen_touch(center + Vector2(0, -150), false)
+	_check(await _wait_event("spell", "cast dir (0.00, -1.00)"), "cast where it was aimed")
+	var casts := events.filter(func(e): return e[0] == "spell" and "cast dir" in e[1])
+	_check("charge 1.00" in casts[-1][1], "with the whole charge")
+	await _frames(25)
+	# Getting hurt loses the charge.
+	_screen_touch(center, true)
+	await _frames(80)
+	player.take_damage(1)
+	await _frames(3)
+	_check(caster.charge() == 0.0, "lost when hurt")
+	_check(not caster.shows_line(), "and so is the line")
+	var before := _cast_count()
+	_screen_touch(center, false)
+	await _frames(5)
+	_check(_cast_count() == before, "nothing cast while hurt")
+
+
+func _test_aim_matches() -> void:
+	await _load(GAME)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	# A corner over his head, a block on the floor and a slime past them.
+	_add_block(start + Vector2(50, -34), Vector2(16, 28))
+	_add_block(start + Vector2(-60, -8), Vector2(16, 16))
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	var worst := 0.0
+	var kinds := {}
+	for degrees: float in [0, -8, -11, -14, -17, -20, -25, -40, 4, 10, 30, 90, 180, 184, 194, 200, 215]:
+		for charged: bool in [false, true]:
+			slime.global_position = start + Vector2(120, 0)
+			player.global_position = start
+			player.velocity = Vector2.ZERO
+			player._invulnerable_left = 99.0  # the slime and he can be thrown together
+			await _frames(35)
+			_press_vector("wind_aim", Vector2.from_angle(deg_to_rad(degrees)))
+			await _frames(70 if charged else 3)
+			var line_end: Vector2 = caster.to_global(caster._line_end)
+			var line_hits: bool = caster._line_hits
+			_press_vector("wind_aim", Vector2.ZERO)
+			var from := events.size()
+			await _frames(60)
+			var bursts := events.slice(from).filter(func(e): return e[0] == "spell" and "burst at" in e[1])
+			_check(bursts.size() == (1 if line_hits else 0), "%d degrees: bursts only if the line hits" % degrees)
+			if bursts.is_empty():
+				kinds["nothing"] = true
+				continue
+			kinds["slime" if "hit 0" not in bursts[0][1] else "level"] = true
+			var text: String = bursts[0][1].get_slice("(", 1).get_slice(")", 0)
+			var burst := Vector2(text.get_slice(",", 0).to_float(), text.get_slice(",", 1).to_float())
+			worst = maxf(worst, burst.distance_to(line_end))
+	# Charging without aiming: the fire line is ahead of him and turns with him,
+	# the wind line goes down to the ground whichever way he faces. The fire to the
+	# right goes last because it kills the slime.
+	for test: Array in [["wind", "move_right"], ["wind", "move_left"], ["fire", "move_left"], ["fire", "move_right"]]:
+		var wind: bool = test[0] == "wind"
+		var side: String = test[1]
+		var action := "attack_wind" if wind else "attack"
+		caster = player.get_node("WindCaster" if wind else "FireCaster")
+		player._invulnerable_left = 99.0
+		slime.global_position = start + Vector2(120, 0)
+		player.global_position = start
+		player.velocity = Vector2.ZERO
+		await _frames(35)
+		Input.action_press(action)
+		await _frames(30)
+		await _tap_action(side)
+		await _frames(40)
+		var line_end: Vector2 = caster.to_global(caster._line_end)
+		_check(caster.shows_line() and caster._line_hits, side + ": line shown up to what it hits")
+		if wind:
+			_check(absf(line_end.x - player.global_position.x) < 1.0 and line_end.y > caster.global_position.y,
+				side + ": wind line down to the ground")
+		else:
+			_check((line_end.x > player.global_position.x) == (side == "move_right"), side + ": fire line ahead of him")
+		var from := events.size()
+		Input.action_release(action)
+		await _frames(60)
+		var bursts := events.slice(from).filter(func(e): return e[0] == "spell" and "burst at" in e[1])
+		_check(bursts.size() == 1, side + ": one burst")
+		if bursts.size() == 1:
+			var text: String = bursts[0][1].get_slice("(", 1).get_slice(")", 0)
+			var burst := Vector2(text.get_slice(",", 0).to_float(), text.get_slice(",", 1).to_float())
+			worst = maxf(worst, burst.distance_to(line_end))
+	_check(kinds.size() == 3, "hits the level, the slime and nothing (%s)" % [kinds.keys()])
+	# The event rounds the position to whole pixels.
+	_check(worst < 2.0, "bursts where the line ended (off by %.1f px at most)" % worst)
+
+
+func _press_vector(prefix: String, v: Vector2) -> void:
+	for a: Array in [["_left", -v.x], ["_right", v.x], ["_up", -v.y], ["_down", v.y]]:
+		if a[1] > 0.0:
+			Input.action_press(prefix + a[0], a[1])
+		else:
+			Input.action_release(prefix + a[0])
+
+
+func _test_fire_self() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	player.global_position = start
+	await _wait_until(func(): return player.is_on_floor())
+	# Quick and fully charged, at his own feet.
+	for frames: int in [3, 80]:
+		Input.action_press("aim_down")
+		await _frames(frames)
+		Input.action_release("aim_down")
+		_check(await _wait_event("spell", "burst at"), "bursts at his feet")
+		_check(await _jump_top(start.y, 20) < 1.0, "not thrown")
+		_check(player.health == player.stats.max_health and player.can_act(), "unhurt and in control")
+
+
+func _test_wind_player() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	player.global_position = start
+	await _wait_until(func(): return player.is_on_floor())
+	# Down, aimed or not: straight up. A quick cast is like a jump, a full charge
+	# much higher.
+	for cast: Array in [["wind_aim_down", false], ["wind_aim_down", true], ["attack_wind", false], ["attack_wind", true]]:
+		var charged: bool = cast[1]
+		Input.action_press(cast[0])
+		await _frames(90 if charged else 3)
+		Input.action_release(cast[0])
+		_check(await _wait_event("player", "pushed"), "pushed by the ground burst")
+		var top := await _jump_top(start.y, 70)
+		if charged:
+			_check(top > 95.0 and top < 125.0, "charged: twice as high (%.1f)" % top)
+		else:
+			_check(top > 45.0 and top < 55.0, "quick: like a jump (%.1f)" % top)
+		_check(absf(player.global_position.x - start.x) < 1.0, "straight up")
+		await _wait_until(func(): return player.is_on_floor())
+		await _frames(20)
+	# Point-blank at a slime: both thrown apart, even while running at it.
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	slime.global_position = start + Vector2(22, 0)
+	Input.action_press("move_right")
+	await _tap_action("wind_aim_right")
+	_check(await _wait_event("player", "pushed (-"), "pushed back")
+	await _frames(18)
+	Input.action_release("move_right")
+	await _wait_until(func(): return player.is_on_floor())
+	var dx := player.global_position.x - start.x
+	_check(dx < -25.0, "thrown back (dx=%.1f)" % dx)
+	_check(slime.global_position.x > start.x + 60, "slime thrown the other way")
+	_check(player.health == player.stats.max_health and player.can_act(), "unhurt and in control")
+	# At the start of the level the step right ahead sends a charged wind back at
+	# him: the wall on the left keeps him from being thrown into the pit.
+	await _load(GAME)
+	player = _player()
+	await _wait_until(func(): return player.is_on_floor())
+	await _charged_cast("wind_aim_right")
+	_check(await _wait_event("player", "pushed (-"), "thrown back by the step")
+	await _frames(60)
+	_check(player.is_on_floor() and player.global_position.y < 40.0, "still on the ground")
+
+
+func _test_spell_sounds(element: String, caster: String, aim: String, cast: String) -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	var charging: AudioStreamPlayer = player.get_node(caster + "/ChargeSound")
+	var heard: Array[String] = []
+	# Spells and their sounds go next to the knight.
+	player.get_parent().child_entered_tree.connect(func(node: Node):
+		if node is AudioStreamPlayer2D:
+			heard.append(node.stream.resource_path.get_file())
+			_check(node.bus == &"SFX", "follows the effects volume"))
+	# A quick cast into the open: no charging sound, no burst.
+	await _tap_action(aim + "_right")
+	_check(not charging.playing, "a quick cast has no charging sound")
+	_check(await _wait_event("spell", "fizzled (out of range)"), "flies away")
+	_check(heard == [element + "_cast.wav"], "only the cast sounds: %s" % [heard])
+	# Charged, at the ground.
+	heard.clear()
+	Input.action_press(aim + "_down")
+	await _frames(30)
+	_check(charging.playing, "sounds while charging")
+	var pitch := charging.pitch_scale
+	await _frames(40)
+	_check(charging.pitch_scale > pitch, "the pitch rises with the charge")
+	Input.action_release(aim + "_down")
+	_check(await _wait_until(func(): return heard.size() == 2), "cast and burst sound")
+	_check(heard == [element + "_cast.wav", element + "_burst.wav"], "in order: %s" % [heard])
+	_check(await _wait_until(func(): return not charging.playing), "charging sound stops")
+	# Losing the charge to a hit stops it too.
+	_check(await _wait_until(func(): return player.can_act() and not player.is_invulnerable()), "recovers")
+	_check(await _wait_until(func(): return player.is_on_floor()), "lands")
+	Input.action_press(cast)
+	await _frames(40)
+	_check(charging.playing, "charging again")
+	player.take_damage(1)
+	_check(await _wait_until(func(): return not charging.playing), "a hit stops it")
+	Input.action_release(cast)
+	await _frames(2)
+
+
+## Holds the key until the charge is full and lets go.
+func _charged_cast(action: String) -> void:
+	Input.action_press(action)
+	await _frames(90)  # The wind needs 0.25 + 1.1 s.
+	Input.action_release(action)
+	await _frames(2)
+
+
+func _cast_count() -> int:
+	return events.filter(func(e): return e[0] == "spell" and "cast dir" in e[1]).size()
 
 
 func _test_spell_kills_slime() -> void:
@@ -506,7 +1293,7 @@ func _test_spell_kills_slime() -> void:
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
 	for hp in [[3, 2], [2, 1], [1, 0]]:
 		await _cast_at(slime)
-		_check(await _wait_event("slime", "took 1 damage from Spell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
+		_check(await _wait_event("slime", "took 1 damage from FireSpell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
 	_check(await _wait_event("slime", "Slime died"), "slime died")
 	# Capture the id, not the node: a lambda holding a freed node logs an error.
 	var slime_id := slime.get_instance_id()
@@ -552,6 +1339,41 @@ func _test_slime_knockback() -> void:
 	_check(await _wait_until(func(): return absf(slime.global_position.x - x) > 3.0, 30), "walks again")
 
 
+func _test_slime_death() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	var start := _add_block(Vector2(0, -2000), Vector2(800, 16))
+	slime.global_position = start
+	await _frames(2)
+	slime.health = 1
+	var source := Node2D.new()
+	_level().add_child(source)
+	source.global_position = start - Vector2(10, 0)
+	slime.take_hit(1, source)
+	_check(slime.is_dead and Engine.time_scale < 1.0, "dead, with a freeze")
+	await _frames(10)
+	_check(Engine.time_scale == 1.0, "the freeze is over")
+	_check(slime.global_position.y < start.y - 5.0, "thrown up (%.1f)" % (start.y - slime.global_position.y))
+	_check(slime.global_position.x > start.x + 5.0, "and away (%.1f)" % (slime.global_position.x - start.x))
+	_check(await _wait_event("slime", "Slime landed"), "lands")
+	_check(await _wait_event("slime", "Slime popped"), "pops")
+	var nodes := _level().get_node("Enemies").get_children().size()
+	_check(await _wait_until(func():
+		return _level().get_node("Enemies").get_children().size() == nodes - 2, 120),
+		"slime and drops are gone")
+	# Freezes that overlap: the short one must not end the long one.
+	var impact := root.get_node("Impact")
+	impact.freeze(0.25)
+	impact.freeze(0.05)
+	for i in 8:
+		await process_frame
+	_check(Engine.time_scale < 1.0, "still frozen by the longer one")
+	for i in 12:
+		await process_frame
+	_check(Engine.time_scale == 1.0, "back to normal speed")
+
+
 func _test_slime_knockback_limits() -> void:
 	await _load(GAME)
 	var slime: Node2D = _level().get_node("Enemies/Slime")
@@ -561,9 +1383,11 @@ func _test_slime_knockback_limits() -> void:
 	var origin := Vector2(0, -2000)
 	_add_block(origin + Vector2(0, 10), Vector2(100, 20))
 	_add_block(origin + Vector2(45, -20), Vector2(10, 40))
+	_add_block(origin + Vector2(-100, 70), Vector2(100, 20))
 	await _frames(2)
 	for side in [-1, 1]:
-		slime.global_position = origin + Vector2(25 * side, 0)
+		slime.global_position = origin + (Vector2(-44, 0) if side < 0 else Vector2(25, 0))
+		await _frames(2)
 		slime.health = 3
 		var source := Node2D.new()  # no `direction`: pushed away from its position
 		_level().add_child(source)
@@ -571,10 +1395,132 @@ func _test_slime_knockback_limits() -> void:
 		slime.take_hit(1, source)
 		_check(await _wait_event("slime", "landed"), "lands (side %d)" % side)
 		var x: float = slime.global_position.x * side
-		var limit := 50.0 if side < 0 else 40.0
-		_check(x > 25.0 and x <= limit - 9.0 + 0.1, "stops before the %s (x=%.1f)" % [
-			"ledge" if side < 0 else "wall", x])
+		if side < 0:
+			_check(x > 50.0, "past the ledge (x=%.1f)" % x)
+			_check(absf(slime.global_position.y - origin.y - 60.0) < 1.0, "on the floor below")
+			_check(slime.health == 2, "only the hit hurts, not the fall")
+		else:
+			_check(x > 25.0 and x < 40.0, "stops before the wall (x=%.1f)" % x)
 		await _frames(20)
+
+
+func _test_wind_ledge() -> void:
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	# Two steps: a platform and a lower, longer floor with a wall at its end.
+	var origin := Vector2(0, -2000)
+	_add_block(origin + Vector2(0, 10), Vector2(100, 20))
+	_add_block(origin + Vector2(150, 70), Vector2(400, 20))
+	_add_block(origin + Vector2(300, 30), Vector2(20, 60))
+	# A real quick cast, from the platform.
+	slime.global_position = origin + Vector2(30, 0)
+	player.global_position = origin + Vector2(-20, 0)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _tap_action("wind_aim_right")
+	_check(await _wait_event("slime", "Slime landed"), "lands")
+	_check(slime.global_position.x > 50.0, "past the ledge (x=%.1f)" % slime.global_position.x)
+	_check(absf(slime.global_position.y - (origin.y + 60.0)) < 1.0, "on the floor below (y=%.1f)" % slime.global_position.y)
+	_check(slime.health == slime.max_health and not slime.is_dead, "not hurt by the fall")
+	# Walls still stop it.
+	slime.global_position = origin + Vector2(250, 60)
+	slime.take_hit(0, null, Vector2(480, -100))
+	_check(await _wait_event("slime", "Slime landed"), "lands by the wall")
+	_check(slime.global_position.x > 270.0 and slime.global_position.x < 290.0,
+		"stopped by the wall (x=%.1f)" % slime.global_position.x)
+	# It walks again where it fell.
+	slime.speed = 60.0
+	var x := slime.global_position.x
+	_check(await _wait_until(func(): return slime.global_position.x < x - 10.0, 60), "walks away from the wall")
+	slime.speed = 0.0
+	# Thrown off a platform with only the killzone below. The level's
+	# ground is far to the right of it.
+	var died := [0]
+	slime.died.connect(func(_enemy): died[0] += 1)
+	_add_block(Vector2(-1000, -200), Vector2(100, 20))
+	slime.global_position = Vector2(-1045, -210)
+	await _frames(2)
+	slime.take_hit(0, null, Vector2(-210, -160))
+	_check(await _wait_event("slime", "Slime fell out", 400), "falls out of the level")
+	_check(slime.is_dead and died[0] == 1, "dead, once")
+	var gone: WeakRef = weakref(slime)
+	_check(await _wait_until(func(): return gone.get_ref() == null, 60), "and gone")
+	# The same with real fire, which only hurts it a little: the fall kills it.
+	await _load(GAME)
+	player = _player()
+	slime = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	_add_block(Vector2(-1000, -200), Vector2(100, 20))
+	slime.global_position = Vector2(-1044, -210)
+	player.global_position = Vector2(-990, -210)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the platform")
+	await _cast_at(slime)
+	_check(await _wait_event("slime", "Slime took 1 damage"), "hit by the fire")
+	_check(not slime.is_dead, "alive after the hit")
+	_check(await _wait_event("slime", "Slime fell out", 400), "the fire throws it into the pit")
+	_check(slime.is_dead, "and the fall kills it")
+
+
+func _test_slime_ride() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	var platform: Node2D = load("res://objects/platform.tscn").instantiate()
+	platform.position = Vector2(0, -2000)
+	platform.offset = Vector2(100, -40)
+	platform.pause = 0.1
+	current_scene.add_child(platform)
+	await _frames(2)
+	slime.speed = 0.0
+	slime.global_position = platform.global_position + Vector2(0, -30)
+	slime._has_ground = true
+	slime._knocked = true  # as if thrown there
+	_check(await _wait_event("slime", "Slime landed"), "lands on it")
+	slime.speed = 60.0
+	var worst := Vector2.ZERO
+	for i in 260:
+		await physics_frame
+		worst = worst.max((slime.global_position - platform.global_position - Vector2(0, -4)).abs())
+	_check(worst.x < 16.0 and worst.y < 2.0, "stays on it (worst %s)" % worst)
+
+
+func _test_enemy_health_bar() -> void:
+	await _load(GAME)
+	for enemy in get_nodes_in_group("enemies"):
+		_check(not enemy.health_bar.visible, "%s bar hidden before any damage" % enemy.name)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	var bar: Node2D = slime.health_bar
+	slime.take_hit(1)
+	_check(bar.visible, "bar shown after the first hit")
+	_check(is_equal_approx(bar.ratio, 2.0 / 3.0), "bar at 2/3 (%.2f)" % bar.ratio)
+	_check(not _level().get_node("Enemies/Slime2").health_bar.visible, "other enemies keep theirs hidden")
+	slime.take_hit(1)
+	slime.take_hit(1)
+	_check(bar.ratio == 0.0, "empty when it dies")
+	var bar_id := bar.get_instance_id()
+	_check(bar.get_parent() == slime.get_parent(), "its pieces stay behind")
+	_check(await _wait_until(func(): return not is_instance_id_valid(bar_id)), "and disappear")
+
+
+func _test_hearts() -> void:
+	await _load(GAME)
+	var player := _player()
+	var hearts: Control = current_scene.get_node("HUD/Hearts")
+	# Wide ground, so the knockback doesn't throw him into a pit.
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	_check(hearts.fills.size() == player.stats.max_health, "one heart per hp")
+	_check(hearts.fills == [1.0, 1.0, 1.0, 1.0, 1.0], "starts full (%s)" % [hearts.fills])
+	player.take_damage(1)
+	await _frames(12)
+	_check(hearts.fills[4] > 0.0 and hearts.fills[4] < 1.0, "last heart draining (%s)" % [hearts.fills])
+	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0, 1.0, 1.0, 0.0]), "one heart empty")
+	player.heal(1)
+	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0, 1.0, 1.0, 1.0]), "healing fills it back")
+	player.take_damage(99, null, true)
+	_check(await _wait_until(func(): return hearts.fills == [0.0, 0.0, 0.0, 0.0, 0.0]), "all empty when dead")
+	_check(await _wait_event("player", "reloading level", 240), "level restarts")
+	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	_check(current_scene.get_node("HUD/Hearts").fills == [1.0, 1.0, 1.0, 1.0, 1.0], "full again after the restart")
 
 
 func _test_no_cast_when_hurt() -> void:
@@ -584,46 +1530,6 @@ func _test_no_cast_when_hurt() -> void:
 	await _tap_action("attack")
 	await _frames(5)
 	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell while hurt")
-
-
-func _test_w_jumps() -> void:
-	await _load(GAME)
-	var player := _player()
-	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
-	_check(InputMap.action_has_event(&"jump", _key(KEY_W)), "W is bound to jump")
-	_check(InputMap.action_has_event(&"move_left", _key(KEY_A)) and InputMap.action_has_event(&"move_right", _key(KEY_D)), "A/D move")
-
-
-func _test_mouse_cast() -> void:
-	await _load(GAME)
-	var player := _player()
-	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
-	var caster: Node2D = player.get_node("SpellCaster")
-	# Cursor up and to the left of the knight, in canvas coordinates.
-	var target := player.global_position + Vector2(-40, -40)
-	var screen := root.get_canvas_transform() * target
-	_mouse_move(screen)
-	_mouse_button(screen, true)
-	await _frames(20)
-	_check(caster.is_aiming(), "aiming while the button is held")
-	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while held")
-	_mouse_button(screen, false)
-	_check(await _wait_event("spell", "cast dir (-0."), "cast toward the cursor on release")
-	_check(", -0." in events[cursor - 1][1], "cast upward, toward the cursor")
-	await _frames(5)
-	_check(not caster.is_aiming(), "aim line gone after release")
-
-
-func _test_touch_mouse_ignored() -> void:
-	await _load(GAME)
-	var player := _player()
-	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
-	var screen := root.get_canvas_transform() * (player.global_position + Vector2(40, 0))
-	_mouse_button(screen, true, InputEvent.DEVICE_ID_EMULATION)
-	await _frames(10)
-	_mouse_button(screen, false, InputEvent.DEVICE_ID_EMULATION)
-	await _frames(10)
-	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell from emulated clicks")
 
 
 func _test_slime_ledge() -> void:
@@ -684,11 +1590,273 @@ func _test_goal_dead() -> void:
 	_check(not events.slice(cursor).any(func(e): return e[0] == "goal"), "goal ignored")
 
 
+# The tutorial. Positions are in tiles, heights in tiles above its first ground.
+
+const TUTORIAL := "res://levels/tutorial.tscn"
+## Height of the ground from the first enemy on.
+const TUTORIAL_TOP := 9
+
+
+## `touch`: as on a phone (gates that need aiming closed, touch texts).
+func _start_tutorial(touch := true) -> void:
+	Input.emulate_touch_from_mouse = touch  # is_touchscreen_available() follows it
+	game_state.start_level(TUTORIAL)
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+
+
+func _end_tutorial() -> void:
+	_bot_move(0.0)
+	Input.emulate_touch_from_mouse = false
+	await _back_to_level_1()
+
+
+## Puts the knight on the ground at a tile and height.
+func _stand(x: float, level: int) -> void:
+	_bot_move(0.0)
+	_player().velocity = Vector2.ZERO
+	_player().global_position = Vector2(x * 16.0, -level * 16.0 - 1.0)
+	await _frames(20)
+
+
+func _height() -> float:
+	return -_player().global_position.y / 16.0
+
+
+func _tutorial_gate(gate_name: String) -> Node2D:
+	return _level().get_node("Tiles/Gates/" + gate_name)
+
+
+## Holds the aim (or `action`, not aimed) and lets go.
+func _shoot(prefix: String, direction: Vector2, frames: int) -> void:
+	for a: Array in [["_left", -direction.x], ["_right", direction.x], ["_up", -direction.y], ["_down", direction.y]]:
+		if a[1] > 0.0:
+			Input.action_press(prefix + a[0], a[1])
+	await _frames(frames)
+	for side in ["_left", "_right", "_up", "_down"]:
+		Input.action_release(prefix + side)
+
+
+## Casts wind without aiming, runs right and waits to land; returns his height.
+func _wind_hop(frames: int) -> float:
+	Input.action_press("attack_wind")
+	await _frames(frames)
+	Input.action_release("attack_wind")
+	_bot_move(1.0)
+	await _frames(20)
+	await _wait_until(func(): return _player().is_on_floor())
+	_bot_move(0.0)
+	await _frames(20)
+	return _height()
+
+
+func _test_tutorial_climb() -> void:
+	await _start_tutorial()
+	var player := _player()
+	var hint: Label = _level().get_node("Labels/WalkHint")
+	_check("analógico" in hint.text, "touch text")
+	for label: Label in _level().get_node("Labels").get_children():
+		var font := label.get_theme_font("font")
+		for c in label.text + label.touch_text:
+			_check(font.has_char(c.unicode_at(0)), "the font has '%s'" % c)
+	_bot_move(1.0)
+	await _frames(240)
+	_check(absf(player.global_position.x - (24 * 16 - 6)) < 2.0 and _height() < 0.1, "walks up to the first step")
+	_bot_move(0.0)
+	_check(absf(await _wind_hop(3) - 2.0) < 0.1, "quick wind climbs the first step")
+	await _stand(31.5, 2)
+	_check(absf(await _wind_hop(3) - 4.0) < 0.1, "quick wind climbs the second step")
+	await _stand(43.5, 4)
+	_check(await _wind_hop(3) < 4.1, "quick wind doesn't climb the wall")
+	await _stand(43.5, 4)
+	_check(absf(await _wind_hop(90) - TUTORIAL_TOP) < 0.1, "charged wind does (%.1f)" % _height())
+	await _end_tutorial()
+
+
+func _test_tutorial_fire() -> void:
+	await _start_tutorial()
+	var player := _player()
+	var enemies := _level().get_node("Enemies")
+	# One enemy: it never gets to him, three quick shots kill it.
+	await _stand(47.6, TUTORIAL_TOP)
+	await _frames(60 * 10)
+	_check(player.health == player.stats.max_health, "the enemy doesn't reach him")
+	var gate := _tutorial_gate("FireGate")
+	for i in 3:
+		_check(not gate.is_open, "closed after %d hits" % i)
+		await _tap_action("attack")
+		await _frames(70)
+	_check(gate.is_open, "three quick shots open the gate")
+	_check(await _wind_hop(3) > 8.9, "over the ditch")
+	_bot_move(1.0)
+	_check(await _wait_until(func(): return player.global_position.x > 57.5 * 16, 300), "through the gate")
+	# The group: one full charge kills them all, wherever they are walking.
+	for wait in [0, 25, 50, 75, 100, 125]:
+		await _start_tutorial()
+		player = _player()
+		enemies = _level().get_node("Enemies")
+		await _stand(60.6, TUTORIAL_TOP)
+		await _frames(wait)
+		await _charged_cast("attack")
+		await _frames(70)
+		var alive := range(1, 5).filter(func(i): 
+			var slime := enemies.get_node_or_null("Group%d" % i)
+			return slime != null and not slime.is_dead)
+		_check(alive.is_empty(), "one charged shot kills the group (wait %d: %s left)" % [wait, alive])
+		_check(_tutorial_gate("ChargeGate").is_open, "second gate open")
+		_check(player.health == player.stats.max_health, "unhurt")
+	await _end_tutorial()
+
+
+## From the edge of each ledge (or the middle of the third stretch) even a 16:9 screen shows it all, and a phone
+## already from two tiles behind it (the camera is centered on the knight).
+func _test_tutorial_view() -> void:
+	await _start_tutorial()
+	var level := _level()
+	for part: Array in [
+			[48.0, "FireGate", "FireHint", ["FireSlime"]],
+			[61.0, "ChargeGate", "ChargedFireHint", ["Group1", "Group2", "Group3", "Group4"]],
+			[78.3, "AimGate", "AimHint", ["LeftSlime", "RightSlime"]]]:
+		for view: Array in [[0.3, 648.0 * 16 / 9 / 8], [2.0, 648.0 * 19.5 / 9 / 8]]:
+			var x: float = (part[0] - view[0]) * 16.0
+			var half: float = view[1]
+			var hint: Label = level.get_node("Labels/" + part[2])
+			_check(absf(_tutorial_gate(part[1]).global_position.x - x) < half, "%s in view" % part[1])
+			_check(hint.position.x > x - half and hint.position.x + hint.size.x * hint.scale.x < x + half,
+				"%s in view" % part[2])
+			for enemy: String in part[3]:
+				_check(absf(level.get_node("Enemies/" + enemy).global_position.x - x) < half, "%s in view" % enemy)
+			_check(hint.size.y * hint.scale.y <= 37.0, "%s has up to 3 lines" % part[2])
+	await _end_tutorial()
+
+
+func _test_tutorial_aim() -> void:
+	# From the middle and from closer to either side.
+	for x: float in [78.0, 75.5, 79.5]:
+		await _start_tutorial()
+		var player := _player()
+		var gate := _tutorial_gate("AimGate")
+		var left: Node2D = _level().get_node("Enemies/LeftSlime")
+		var right: Node2D = _level().get_node("Enemies/RightSlime")
+		_check(absf(left.global_position.y - right.global_position.y) >= 16.0, "at different heights")
+		await _stand(x, TUTORIAL_TOP)
+		for side: String in ["move_left", "move_right"]:
+			await _tap_action(side)  # Turns that way.
+			await _tap_action("attack")
+			await _frames(60)
+			await _charged_cast("attack")
+			await _frames(60)
+		_check(left.health == left.max_health and right.health == right.max_health,
+			"shots straight ahead miss both from %.1f" % x)
+		for slime: Node2D in [left, right]:
+			for i in 3:
+				if not is_instance_valid(slime) or slime.is_dead:
+					break
+				await _cast_at(slime)
+				await _frames(60)
+			_check(not is_instance_valid(slime) or slime.is_dead, "three aimed shots from %.1f kill it" % x)
+		_check(player.health == player.stats.max_health, "unhurt")
+		_check(gate.is_open, "third gate open")
+	await _end_tutorial()
+
+
+## Where he ends up from the edge of a ledge: "over" or in the pit.
+func _crosses(edge: float, back: float, direction: Vector2, frames: int) -> bool:
+	await _stand(edge - back, TUTORIAL_TOP)
+	await _shoot("wind_aim", direction, frames)
+	_bot_move(1.0)
+	await _frames(20)
+	await _wait_until(func(): return _player().is_on_floor())
+	_bot_move(0.0)
+	return _height() > 8.9 and _player().global_position.x > (edge + 7.5) * 16.0
+
+
+func _test_tutorial_diagonal() -> void:
+	await _start_tutorial()
+	var player := _player()
+	for edge: float in [108.0, 120.0]:
+		for back: float in [0.0, 0.5, 1.0]:
+			for degrees: int in [40, 45, 50, 55]:  # from straight down, backwards
+				var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
+				_check(await _crosses(edge, back, way, 90), "charged at %d degrees, %.1f from edge %d (x %.1f)" % [
+					degrees, back, edge, player.global_position.x / 16.0])
+		for degrees: int in range(0, 90, 10):
+			var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
+			_check(not await _crosses(edge, -0.2, way, 3), "not quick at %d degrees" % degrees)
+		for degrees: int in [0, 10, 90]:
+			var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
+			_check(not await _crosses(edge, -0.2, way, 90), "not charged at %d degrees" % degrees)
+		# Running and charged straight down.
+		await _stand(edge - 3.0, TUTORIAL_TOP)
+		Input.action_press("attack_wind")
+		await _frames(90)
+		_bot_move(1.0)
+		await _wait_until(func(): return player.global_position.x > edge * 16.0 - 2.0)
+		Input.action_release("attack_wind")
+		await _frames(20)
+		await _wait_until(func(): return player.is_on_floor())
+		_check(_height() < 8.9, "not running with a charge straight down")
+	await _end_tutorial()
+
+
+func _test_tutorial_end() -> void:
+	await _start_tutorial()
+	var player := _player()
+	# From the ledges the pit's floor and texts are out of sight.
+	for text_name: String in ["PitHint", "PitHint2"]:
+		var top: float = _level().get_node("Labels/" + text_name).global_position.y
+		var bottom_of_view := -TUTORIAL_TOP * 16.0 - 5.0 + 648.0 / 8
+		_check(top > bottom_of_view + 8.0, "%s only shows after a fall" % text_name)
+	# From the bottom of the pit, back up the column of blocks on the left, passing
+	# through each one from below, only with quick wind.
+	await _stand(123.0, -1)
+	_bot_move(-1.0)  # All the way to the wall, which the blocks touch.
+	await _wait_until(func(): return player.global_position.x < 97.5 * 16.0, 400)
+	_bot_move(0.0)
+	await _frames(20)
+	for level: int in [1, 3, 5, 7, 9]:
+		await _tap_action("attack_wind")
+		await _frames(20)
+		await _wait_until(func(): return player.is_on_floor())
+		await _frames(20)
+		_check(absf(_height() - level) < 0.1, "through the block and onto it at %d (%.1f)" % [level, _height()])
+	# From the top one to the ledge of the long jump.
+	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 101 * 16, "onto the ledge")
+	# Coming from the gate: a quick hop goes over the column.
+	await _stand(96.7, TUTORIAL_TOP)
+	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 101 * 16, "a hop from the ground reaches the ledge")
+	await _stand(133.0, TUTORIAL_TOP)
+	_bot_move(1.0)
+	_check(await _wait_event("menu", "level complete"), "goal reached")
+	_bot_move(0.0)
+	var next: Button = current_scene.get_node("LevelComplete/%NextButton")
+	_check(next.visible, "there is a next level")
+	next.pressed.emit()
+	_check(await _wait_event("scene", "next level: level_01"), "level 1 comes next")
+	_check(await _wait_event("scene", "game.tscn"), "loaded")
+	await _frames(2)
+	_check(_level().scene_file_path == LEVEL_1, "in level 1")
+	await _end_tutorial()
+
+
+func _test_tutorial_keyboard() -> void:
+	await _start_tutorial(false)
+	_check(_tutorial_gate("AimGate").is_open, "third gate starts open")
+	_check(not _tutorial_gate("FireGate").is_open, "the first one doesn't")
+	_check("setas" in _level().get_node("Labels/WalkHint").text, "keyboard text")
+	_check(_level().has_node("KeyboardHelp/Platform"), "platforms over the gaps")
+	await _start_tutorial(true)
+	_check(not _level().has_node("KeyboardHelp"), "not on touch")
+	await _end_tutorial()
+
+
 ## A simple bot plays the real level with the real controls: it runs right,
 ## jumps walls and gaps, waits for moving platforms and shoots the slimes in
 ## its way. If this fails after a level change, some jump is probably
 ## impossible: the failure message says where the bot stopped.
-func _test_playthrough() -> void:
+## With `wind` it never jumps: it shoots quick wind at the ground, the only way up
+## on touch.
+func _test_playthrough(wind: bool) -> void:
 	await _load(GAME)
 	var player := _player()
 	var jump_target: Node2D = null  # what the knight is jumping to...
@@ -704,7 +1872,7 @@ func _test_playthrough() -> void:
 				Input.action_release("jump")
 			if jump_target:
 				var dx := jump_target.global_position.x + jump_offset.x - player.global_position.x
-				move = clampf(dx / 4.0, -1.0, 1.0)
+				move = signf(dx) if absf(dx) > 3.0 else 0.0
 		else:
 			jump_target = null
 			var pos := player.global_position
@@ -722,13 +1890,14 @@ func _test_playthrough() -> void:
 				# Land on top of it instead of flying past.
 				jump_target = wall.collider
 				jump_offset = wall.position + Vector2(14, 0) - jump_target.global_position
-				Input.action_press("jump")
+				await _bot_jump(wind)
 			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 60)):
 				var landing := _find_landing(pos)
-				if landing and not _slime_near(landing.position):
+				if landing and not _slime_near(landing.position) \
+						and not await _is_leaving(landing.collider, pos):
 					jump_target = landing.collider
 					jump_offset = landing.position - jump_target.global_position
-					Input.action_press("jump")
+					await _bot_jump(wind)
 				else:
 					move = 0.0  # Wait for a platform, or for a slime to walk away.
 		_bot_move(move)
@@ -742,6 +1911,9 @@ func _test_playthrough() -> void:
 # --- helpers -----------------------------------------------------------------
 
 func _scenario(title: String, body: Callable) -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only=") and not arg.trim_prefix("--only=") in title:
+			return
 	current = title
 	var before := failures.size()
 	await body.call()
@@ -847,9 +2019,9 @@ func _level() -> Node2D:
 	return current_scene.get_node("Level")
 
 
-## Holds the aim stick toward `target` until one spell is cast.
+## Holds the aim toward `target` until one spell is cast.
 func _cast_at(target: Node2D) -> void:
-	var caster: Node2D = _player().get_node("SpellCaster")
+	var caster: Node2D = _player().get_node("FireCaster")
 	var dir := (target.global_position + Vector2(0, -9) - caster.global_position).normalized()
 	# Wait out the cooldown first.
 	await _frames(25)
@@ -868,6 +2040,22 @@ func _bot_move(x: float) -> void:
 			Input.action_press(a[0], a[1])
 		else:
 			Input.action_release(a[0])
+
+
+## Holds jump, or shoots quick wind at the ground and waits for its push.
+func _bot_jump(wind: bool) -> void:
+	if not wind:
+		Input.action_press("jump")
+		return
+	var player := _player()
+	_bot_move(1.0)
+	Input.action_press("attack_wind")
+	await _frames(2)
+	Input.action_release("attack_wind")
+	for i in 15:
+		if player.velocity.y < -200.0:
+			break
+		await physics_frame
 
 
 ## Hit of a ray against the level (tiles and platforms), empty if none.
@@ -890,6 +2078,13 @@ func _find_landing(pos: Vector2) -> Dictionary:
 				hit.position.x += 5.0  # not right on the edge
 				return hit
 	return {}
+
+
+## A platform moving away from `pos` could get out of reach during the jump.
+func _is_leaving(platform: Node2D, pos: Vector2) -> bool:
+	var before := platform.global_position
+	await physics_frame
+	return (platform.global_position.x - before.x) * (before.x - pos.x) > 0.0
 
 
 ## A slime close ahead that a spell can reach.
@@ -938,32 +2133,5 @@ func _screen_touch(pos: Vector2, pressed: bool) -> void:
 func _screen_drag(pos: Vector2) -> void:
 	var ev := InputEventScreenDrag.new()
 	ev.position = _to_window(pos)
-	Input.parse_input_event(ev)
-	Input.flush_buffered_events()
-
-
-func _key(code: Key) -> InputEventKey:
-	var ev := InputEventKey.new()
-	ev.physical_keycode = code
-	return ev
-
-
-## Mouse events take window coordinates, like touches.
-func _mouse_move(pos: Vector2) -> void:
-	var ev := InputEventMouseMotion.new()
-	ev.position = _to_window(pos)
-	ev.global_position = ev.position
-	Input.parse_input_event(ev)
-	Input.flush_buffered_events()
-
-
-func _mouse_button(pos: Vector2, pressed: bool, device := 0) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.position = _to_window(pos)
-	ev.global_position = ev.position
-	ev.pressed = pressed
-	ev.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
-	ev.device = device
 	Input.parse_input_event(ev)
 	Input.flush_buffered_events()

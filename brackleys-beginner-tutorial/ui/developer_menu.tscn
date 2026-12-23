@@ -22,6 +22,8 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
+[sub_resource type="ButtonGroup" id="ButtonGroup_tabs"]
+
 [node name="DeveloperMenu" type="VBoxContainer"]
 custom_minimum_size = Vector2(1080, 0)
 theme_override_constants/separation = 10
@@ -31,12 +33,48 @@ script = ExtResource("1_script")
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Title" type="Label" parent="Header"]
+[node name="MovementTab" type="Button" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 20
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Movement"
+
+[node name="CombatTab" type="Button" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_fonts/font = ExtResource("2_bold")
+theme_override_font_sizes/font_size = 20
+toggle_mode = true
+button_group = SubResource("ButtonGroup_tabs")
+text = "Combat"
+
+[node name="Gap" type="Control" parent="Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_fonts/font = ExtResource("2_bold")
-theme_override_font_sizes/font_size = 28
-text = "Developer"
+
+[node name="FpsButton" type="Button" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_fonts/font = ExtResource("3_regular")
+theme_override_font_sizes/font_size = 20
+toggle_mode = true
+text = "FPS: Off"
 
 [node name="ResetButton" type="Button" parent="Header"]
 unique_name_in_owner = true
@@ -45,7 +83,7 @@ layout_mode = 2
 size_flags_vertical = 4
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 20
-text = "Reset All"
+text = "Reset Tab"
 
 [node name="BackButton" type="Button" parent="Header"]
 unique_name_in_owner = true

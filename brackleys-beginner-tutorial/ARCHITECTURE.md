@@ -9,37 +9,53 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   debug_log.gd     Debug: log de eventos para testes (desligado por padrão)
   music.gd/.tscn   Music: música de fundo, de fase e de morte
   transition.gd    Transition: fade para preto ao trocar de cena
-  game_state.gd    GameState: lista de fases, fase atual, moedas, navegação
-  settings.gd      Settings: volumes e layout dos controles de toque (salvos)
+  game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
+  impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
+  warmup.gd        Warmup: na Web, prepara shaders e sons atrás do menu, para o jogo não travar no primeiro uso
+  settings.gd      Settings: volumes, layout dos controles de toque e ajustes do Developer (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
+  health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano e quebra na morte
   flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos)
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
-  slime/           o slime (só o movimento e as reações dele)
+  enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
+  slime/           o slime (movimento, reações e as gotas da morte, slime_splat.gd)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
   level.gd         Level: raiz de toda fase (spawn, limites da câmera, música)
-  level_01.tscn    a primeira fase
+  tutorial.tscn    o tutorial, a primeira fase do jogo
+  level_01.tscn    a fase 1
+  sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
+  world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
+  keyboard_only.gd  o que está sob este nó só existe sem tela de toque
 objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
   goal.gd/.tscn    a chegada: encostar nela completa a fase
+  one_way_platform.tscn  bloco parado que se atravessa por baixo
+  gate.gd/.tscn    portão que abre quando os inimigos ligados a ele morrem
 player/      o cavaleiro
   player.gd/.tscn  movimento, pulo, dano, morte
   player_stats.gd  PlayerStats: números e aparência do personagem
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
-  spell_caster.gd, spell.gd/.tscn   a magia
-ui/          menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
+  spell_caster.gd  mira e dispara uma magia (um nó por elemento no Player)
+  spell.gd         Spell: base dos projéteis
+  fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
+  wind_gust.gd/.tscn   a rajada sob os pés ao pular
+  spell_blast.gd, fire_blast.gd   as explosões das magias (só o visual)
+ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
 tests/       testes headless (fora da exportação)
 ```
 
 ## Como as peças conversam
 
 - **Fluxo de cenas**: menus e fases não usam caminhos de cena direto; chamam o
-  `GameState` (`start_game()`, `restart_level()`, `next_level()`,
+  `GameState` (`start_level(caminho)`, `restart_level()`, `next_level()`,
   `go_to_main_menu()`).
+- **Seleção de fases**: o menu inicial (`ui/main_menu.gd`) cria um botão por
+  fase de `GameState.LEVELS` e um por sandbox de `GameState.SANDBOXES`.
 - **Jogo e fase**: `game/game.tscn` tem o que é igual em toda fase. No
   `_ready` ele instancia `GameState.current_level_path()` como filho `Level`,
   põe o cavaleiro no `PlayerSpawn` e aplica os limites de câmera da fase.
@@ -56,10 +72,16 @@ tests/       testes headless (fora da exportação)
 - **Dano no cavaleiro**: qualquer `HitBox` chama
   `take_damage(dano, origem, is_fall)` em quem encosta. A killzone é uma
   `HitBox` com `is_fall = true`.
-- **Dano em inimigos**: a magia chama `take_hit(dano, origem)` no pai da área
-  que acertou. Todo `Enemy` tem esse método, que já dá o
-  knockback e pisca o sprite em vermelho.
-- **Habilidades**: ficam em nós filhos do Player (como o `SpellCaster`) e
+- **Vida na tela**: o `game.gd` liga `Player.health_changed` à `ui/hud.tscn`,
+  que desenha um coração por ponto de `max_health`. Todo `Enemy` cria sozinho a
+  sua `HealthBar`, escondida até o primeiro dano.
+- **Dano em inimigos**: a explosão da magia (`Spell`) chama
+  `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
+  knockback e pisca o sprite em vermelho. O golpe fatal também empurra (mais
+  forte, `death_knockback`), pisca em branco e usa o `Impact`.
+- **Queda dos inimigos**: o empurrão passa das beiradas. O inimigo cai no chão
+  de baixo ou, se tocar a killzone, morre (`died` também é emitido).
+- **Habilidades**: ficam em nós filhos do Player (como o `FireCaster`) e
   perguntam `player.can_act()` antes de agir.
 
 ## Receitas
@@ -69,17 +91,26 @@ tests/       testes headless (fora da exportação)
    do nó raiz (ex.: `Level02`).
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão).
-3. Acrescente o caminho em `GameState.LEVELS`.
+3. Acrescente o caminho e o título em `GameState.LEVELS` (o botão no menu aparece
+   sozinho). Fase só de teste vai em `GameState.SANDBOXES`, com o título do
+   botão, e não precisa de chegada.
 4. Ponha uma `objects/goal.tscn` no fim (origem no chão). A tela de fase
    completa e a passagem para a próxima fase já funcionam sozinhas.
 5. Medidas do pulo do cavaleiro: sobe até 2 tiles com folga e atravessa vãos de
    até 3 tiles (4 se cair pelo menos 2). O teste "the level can be played from
    start to goal" joga a fase 1 inteira com um robô e avisa onde ele travou.
 
+### Portão que depende de inimigos
+Uma `objects/gate.tscn` com a origem no chão e, em `enemies`, os caminhos dos
+inimigos. Precisa de algo sólido em cima (3 tiles ou mais) e de vir antes do
+`TileMapLayer` do chão na cena, porque sobe e some atrás dele. `needs_aim = true` se só dá para
+acertar os inimigos mirando: sem tela de toque ele começa aberto.
+
 ### Novo inimigo
 1. Crie `enemies/<nome>/<nome>.gd` com `extends Enemy`. Escreva só `_move()`
-   e, se quiser, `_on_hit()`, `_on_hit_recovered()` e `_on_death()` (que
-   precisa liberar o nó no fim; o padrão é `queue_free()`).
+   e, se quiser, `_on_hit()`, `_on_hit_recovered()`, `_on_landed()` e `_on_death()` (que
+   precisa liberar o nó no fim; o padrão é `queue_free()`). `_on_death()` roda
+   no golpe, com o inimigo ainda voando; para esperar o chão, veja o slime.
 2. Na cena: raiz `Node2D` com esse script, um `AnimatedSprite2D` e um filho
    **direto** `HitBox` (Area2D com `components/hitbox.gd`, `collision_mask = 2`
    e um `CollisionShape2D`). O HitBox fere o cavaleiro e é o alvo da magia.
@@ -96,8 +127,13 @@ tests/       testes headless (fora da exportação)
   animações `idle`, `run`, `jump`, `damage` e `death` (copie
   `knight_frames.tres` trocando a textura) e ponha em `sprite_frames` do
   PlayerStats.
-- Nova magia: copie `player/spell.tscn`, mude `speed`, `damage`, cores... e
-  ponha em `spell_scene` do `SpellCaster`.
+- Nova magia: copie `player/fire_spell.tscn` e `fire_spell.gd` (que estende
+  `Spell`), mude `speed`, `radius`, `charged_radius`, o desenho
+  (`_draw_bolt()`) e o efeito (`_affect_enemy()`, `_affect_player()`, que usam
+  `charge` de 0 a 1), e crie no Player outro nó com `spell_caster.gd`, com a
+  cena em `spell_scene` e ações próprias em `aim_prefix` e `cast_action`
+  (declaradas no `project.godot`). Sons são opcionais: `cast_sound` e
+  `burst_sound` na cena da magia, `charge_sound` no nó do Player.
 
 ### Novo perigo (espinhos, lava...)
 Uma Area2D com `components/hitbox.gd`, `collision_mask = 2`, um

@@ -1,0 +1,75 @@
+extends Node
+## Prepares, while the menu opens, what the browser would otherwise prepare in
+## the middle of the action, freezing the game for a moment: the first time a
+## shader is drawn it is compiled, and the first time a sound plays it is
+## decoded. Web only. Everything is drawn once, hidden behind the menu.
+## A new shader, kind of particles or sound effect should be added here.
+
+const FLASH_SHADER := preload("res://components/flash.gdshader")
+const SLIME := preload("res://assets/sprites/slime_green.png")
+## Their Trail and Burst particles are drawn.
+const SPELLS: Array[PackedScene] = [
+	preload("res://player/fire_spell.tscn"),
+	preload("res://player/wind_spell.tscn"),
+]
+## Scripts and scenes of effects that only draw and free themselves.
+const BLASTS: Array[Script] = [
+	preload("res://player/spell_blast.gd"),
+	preload("res://player/fire_blast.gd"),
+]
+const WIND_GUST := preload("res://player/wind_gust.tscn")
+## Kept here, they stay loaded and so stay decoded. The music is not in the
+## list: it starts with the menu.
+const SOUNDS: Array[AudioStream] = [
+	preload("res://assets/sounds/coin.wav"),
+	preload("res://assets/sounds/explosion.wav"),
+	preload("res://assets/sounds/hurt.wav"),
+	preload("res://assets/sounds/power_up.wav"),
+	preload("res://assets/sounds/fire_cast.wav"),
+	preload("res://assets/sounds/fire_burst.wav"),
+	preload("res://assets/sounds/fire_charge.wav"),
+	preload("res://assets/sounds/wind_cast.wav"),
+	preload("res://assets/sounds/wind_burst.wav"),
+	preload("res://assets/sounds/wind_charge.wav"),
+]
+const TIME := 0.5
+
+
+func _ready() -> void:
+	if OS.has_feature("web"):
+		run()
+
+
+func run() -> void:
+	for sound in SOUNDS:
+		if not AudioServer.is_stream_registered_as_sample(sound):
+			AudioServer.register_stream_as_sample(sound)
+	var layer := draw_effects()
+	Debug.event("warmup", "%d sounds, %d effects" % [SOUNDS.size(), layer.get_child_count()])
+	await get_tree().create_timer(TIME).timeout
+	layer.queue_free()
+
+
+## Everything in one layer behind the scene, which covers it.
+func draw_effects() -> CanvasLayer:
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	layer.offset = Vector2(200, 200)
+	add_child(layer)
+	for scene in SPELLS:
+		var spell := scene.instantiate()
+		for part: String in ["Trail", "Burst"]:
+			var particles: CPUParticles2D = spell.get_node(part).duplicate()
+			particles.emitting = true
+			layer.add_child(particles)
+		spell.free()
+	for script in BLASTS:
+		layer.add_child(script.new())
+	layer.add_child(WIND_GUST.instantiate())
+	# An enemy, whose flash shader is its own from the start.
+	var enemy := Sprite2D.new()
+	enemy.texture = SLIME
+	enemy.material = ShaderMaterial.new()
+	enemy.material.shader = FLASH_SHADER
+	layer.add_child(enemy)
+	return layer

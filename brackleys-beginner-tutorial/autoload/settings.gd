@@ -1,14 +1,18 @@
 extends Node
 ## Player preferences (autoload `Settings`): music and effects volume, the
 ## position and size of each on-screen touch control, and the Developer menu's
-## movement changes. Saved to
+## movement and spell changes and FPS counter. Saved to
 ## user://settings.cfg (on the Web the browser keeps it in IndexedDB), so they
 ## survive reloads.
 
 signal touch_layout_changed
 signal tuning_changed
+signal show_fps_changed
 
 const PATH := "user://settings.cfg"
+## Saved offsets are relative to the default spots in touch_controls.gd. Rename
+## this key when those defaults change, so old offsets are not applied on top.
+const TOUCH_LAYOUT_KEY := "layout_v2"
 const MIN_TOUCH_SCALE := 0.6
 const MAX_TOUCH_SCALE := 1.8
 
@@ -18,9 +22,13 @@ var sfx_volume := 1.0
 ## Touch control name -> {"offset": Vector2, "scale": float}. The offset is
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
-## PlayerStats property -> number, set in Pause > Developer. The player applies
-## these over player/knight.tres. Only changed values are here.
+## Set in Pause > Developer; only changed values are here. PlayerStats property
+## -> number, which the player applies over player/knight.tres, or
+## "<spell>/<property>" (such as "fire/radius") -> number, which Spell applies
+## over its scene.
 var tuning := {}
+## The FPS counter on the HUD, also set in Pause > Developer.
+var show_fps := false
 ## Tests turn this off so they neither read nor overwrite the real file.
 var persist := true
 
@@ -78,10 +86,18 @@ func clear_tuning(property: String) -> void:
 	tuning_changed.emit()
 
 
-func reset_tuning() -> void:
-	tuning.clear()
+## Puts these properties back to their defaults.
+func reset_tuning(properties: Array[String]) -> void:
+	for property in properties:
+		tuning.erase(property)
 	Debug.event("settings", "tuning reset")
 	tuning_changed.emit()
+
+
+func set_show_fps(value: bool) -> void:
+	show_fps = value
+	Debug.event("settings", "fps counter %s" % ("on" if value else "off"))
+	show_fps_changed.emit()
 
 
 func save() -> void:
@@ -92,8 +108,9 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
-	cfg.set_value("touch", "layout", touch_layout)
+	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
 	cfg.set_value("developer", "tuning", tuning)
+	cfg.set_value("developer", "show_fps", show_fps)
 	cfg.save(PATH)
 
 
@@ -102,17 +119,20 @@ func load_settings() -> void:
 	if persist and cfg.load(PATH) == OK:
 		set_music_volume(cfg.get_value("audio", "music", 1.0))
 		set_sfx_volume(cfg.get_value("audio", "sfx", 1.0))
-		var layout = cfg.get_value("touch", "layout", {})
+		var layout = cfg.get_value("touch", TOUCH_LAYOUT_KEY, {})
 		touch_layout = layout if layout is Dictionary else {}
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
 		tuning = saved_tuning if saved_tuning is Dictionary else {}
+		show_fps = cfg.get_value("developer", "show_fps", false)
 	else:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
 		touch_layout = {}
 		tuning = {}
+		show_fps = false
 	touch_layout_changed.emit()
 	tuning_changed.emit()
+	show_fps_changed.emit()
 
 
 func _apply_volume(bus: String, value: float) -> void:

@@ -1,24 +1,26 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://player/spell.gd" id="1_spell"]
-
-[sub_resource type="CircleShape2D" id="CircleShape2D_spell"]
-radius = 3.5
+[ext_resource type="Script" path="res://player/wind_spell.gd" id="1_spell"]
+[ext_resource type="Script" path="res://player/spell_blast.gd" id="2_blast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_cast.wav" id="3_cast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_burst.wav" id="4_burst"]
 
 [sub_resource type="Gradient" id="Gradient_trail"]
-colors = PackedColorArray(0.85, 0.7, 1, 0.9, 0.5, 0.3, 1, 0)
+colors = PackedColorArray(0.85, 1, 1, 0.7, 0.5, 0.85, 1, 0)
 
 [sub_resource type="Gradient" id="Gradient_burst"]
-colors = PackedColorArray(1, 0.95, 1, 1, 0.6, 0.35, 1, 0)
+colors = PackedColorArray(1, 1, 1, 1, 0.55, 0.88, 1, 0)
 
-[node name="Spell" type="Area2D"]
+[node name="WindSpell" type="Node2D"]
 z_index = 6
-collision_layer = 0
-collision_mask = 1
 script = ExtResource("1_spell")
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-shape = SubResource("CircleShape2D_spell")
+player_push = 300.0
+charged_player_push = 450.0
+charge_time = 1.1
+tuning_name = "wind"
+blast_script = ExtResource("2_blast")
+cast_sound = ExtResource("3_cast")
+burst_sound = ExtResource("4_burst")
 
 [node name="Trail" type="CPUParticles2D" parent="."]
 show_behind_parent = true
@@ -26,7 +28,7 @@ amount = 24
 lifetime = 0.3
 local_coords = false
 emission_shape = 1
-emission_sphere_radius = 2.0
+emission_sphere_radius = 4.0
 gravity = Vector2(0, 0)
 initial_velocity_min = 2.0
 initial_velocity_max = 8.0
@@ -36,7 +38,7 @@ color_ramp = SubResource("Gradient_trail")
 
 [node name="Burst" type="CPUParticles2D" parent="."]
 emitting = false
-amount = 16
+amount = 24
 lifetime = 0.35
 one_shot = true
 explosiveness = 1.0
@@ -44,7 +46,7 @@ local_coords = false
 spread = 180.0
 gravity = Vector2(0, 0)
 initial_velocity_min = 30.0
-initial_velocity_max = 70.0
+initial_velocity_max = 110.0
 damping_min = 80.0
 damping_max = 120.0
 scale_amount_min = 1.0

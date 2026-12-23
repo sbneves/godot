@@ -1,18 +1,52 @@
-extends Area2D
-## A magic bolt cast by the knight (see spell_caster.gd). It flies straight,
-## hurts the first enemy it touches (an Enemy whose HitBox it enters; any
-## node whose parent has take_hit() works) and
-## fizzles on walls, on the ground or when it runs out of range.
+class_name Spell
+extends Node2D
+## Base for every projectile the knight casts (see spell_caster.gd). It flies
+## straight and bursts on the first thing it touches: an enemy (the parent of an
+## area, with take_hit()), a wall, the ground or a platform. The burst affects everything around the point of impact, the
+## knight included. Out of range it fizzles without a burst.
+## Holding the button charges the spell (`charge`, 0 to 1): the drawing of the
+## projectile, the area and the effect grow, but never what it can bump into
+## (`hit_radius`).
+## Both the flight and the aim line of spell_caster.gd use trace(), so the line
+## shows exactly where the spell will burst.
+## A new spell extends this script and overrides the functions at the end, with
+## a scene that has the Trail and Burst particles (see
+## fire_spell.gd/.tscn and wind_spell.gd/.tscn).
 
-## Exported so a new kind of spell can be a copy of spell.tscn with other
-## values (and set as SpellCaster.spell_scene).
+const WORLD_MASK := 1
+## From an enemy's origin (its feet) to its middle.
+const ENEMY_MIDDLE := Vector2(0.0, -6.0)
+## Drawn size of the projectile without charge and fully charged.
+const SMALL_SCALE := 0.8
+const CHARGED_SCALE := 1.6
+## Pitch and volume of the sounds, without charge and fully charged. The pitch
+## also varies a little at random, so repeated casts don't sound the same.
+const SOUND_PITCH := Vector2(1.25, 0.85)
+const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
+const SOUND_PITCH_VARIATION := 0.06
+
 @export var speed := 220.0
 @export var lifetime := 0.9
-@export var damage := 1
-@export var core_color := Color(1.0, 0.95, 1.0)
-@export var glow_color := Color(0.65, 0.4, 1.0)
+## Size of the projectile for walls and enemies, the same with any charge.
+@export var hit_radius := 3.0
+## Radius of the burst: a quick cast gets one or two enemies, a charged one a
+## whole group.
+@export var radius := 18.0
+@export var charged_radius := 52.0
+## Seconds to charge it in full (after SpellCaster's CHARGE_DELAY).
+@export var charge_time := 0.8
+## Its name in the Developer menu's changes ("fire" -> "fire/radius"...).
+@export var tuning_name := ""
+## The script (a SpellBlast) that draws the burst.
+@export var blast_script: Script
+
+## Optional sounds of the cast and of the burst. Charged, they are lower and
+## louder.
+@export var cast_sound: AudioStream
+@export var burst_sound: AudioStream
 
 var direction := Vector2.RIGHT
+var charge := 0.0
 var _age := 0.0
 var _done := false
 
@@ -21,14 +55,20 @@ var _done := false
 
 
 func _ready() -> void:
-	body_entered.connect(_on_body_entered)
-	area_entered.connect(_on_area_entered)
+	scale = Vector2.ONE * lerpf(SMALL_SCALE, CHARGED_SCALE, charge)
+	_play_sound(cast_sound)
 
 
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
-	position += direction * speed * delta
+	var path := trace(get_world_2d(), global_position, direction, speed * delta, hit_radius)
+	global_position = path.position
+	if path.hit:
+		var target: Node = path.target
+		_burst_at(global_position, target)
+		_fizzle("hit %s" % (target.name if target else &"the level"))
+		return
 	_age += delta
 	if _age >= lifetime:
 		_fizzle("out of range")
@@ -41,26 +81,138 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if _done:
 		return
-	# A soft glowing orb that pulses a little.
-	var pulse := 1.0 + 0.15 * sin(_age * 40.0)
-	draw_circle(Vector2.ZERO, 5.0 * pulse, Color(glow_color, 0.25))
-	draw_circle(Vector2.ZERO, 3.5 * pulse, Color(glow_color, 0.6))
-	draw_circle(Vector2.ZERO, 2.0, core_color)
+	# Drawn as if flying to the right.
+	draw_set_transform(Vector2.ZERO, direction.angle())
+	_draw_bolt()
 
 
-func _on_area_entered(area: Area2D) -> void:
-	var target := area.get_parent()
-	if _done or not target.has_method("take_hit"):
-		return  # coins, killzone and other areas let the bolt through
-	Debug.event("spell", "hit %s at %s" % [target.name, global_position.round()])
-	target.take_hit(damage, self)
-	_fizzle("")
+## Slides a circle of `size` along the way of a spell and stops it at the first
+## wall or living enemy. Returns `position` (where it stops), `hit` (false = got
+## to the end) and `target` (the enemy hit, or null for the level).
+static func trace(world: World2D, from: Vector2, way: Vector2, distance: float, size: float) -> Dictionary:
+	var space := world.direct_space_state
+	var motion := way * distance
+	var query := PhysicsShapeQueryParameters2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = size
+	query.shape = circle
+	query.collision_mask = WORLD_MASK
+	query.collide_with_areas = true
+	var ignored: Array[RID] = []
+	# Each round finds one obstacle, or adds things that spells fly through
+	# (coins, killzone, dead enemies) to `ignored` and looks again.
+	for i in 32:
+		query.exclude = ignored
+		query.transform = Transform2D(0.0, from)
+		query.motion = Vector2.ZERO
+		var stop := from
+		var touched := space.intersect_shape(query)
+		if touched.is_empty():
+			query.motion = motion
+			var reach := space.cast_motion(query)
+			if reach[1] >= 1.0:
+				break
+			stop = from + motion * reach[0]
+			# A hair further, to touch whatever stopped it.
+			query.transform = Transform2D(0.0, from + motion * reach[1] + way * 0.1)
+			query.motion = Vector2.ZERO
+			touched = space.intersect_shape(query)
+			if touched.is_empty():
+				return {position = stop, hit = true, target = null}
+		var hit_level := false
+		for touch in touched:
+			if touch.collider is Area2D:
+				var target: Node = touch.collider.get_parent()
+				if target.has_method("take_hit") and not target.get("is_dead"):
+					return {position = stop, hit = true, target = target}
+				ignored.append(touch.rid)
+			else:
+				hit_level = true
+		if hit_level:
+			return {position = stop, hit = true, target = null}
+	return {position = from + motion, hit = false, target = null}
 
 
-func _on_body_entered(body: Node2D) -> void:
-	if _done or body is CharacterBody2D:
-		return  # never the knight himself
-	_fizzle("hit %s" % body.name)
+## Puts the Developer menu's changes (Settings.tuning) over the values of the
+## scene.
+func apply_tuning() -> void:
+	for key: String in Settings.tuning:
+		var property := key.trim_prefix(tuning_name + "/")
+		if property == key or not property in self:
+			continue
+		var value: float = Settings.tuning[key]
+		var current = get(property)
+		if current is Vector2:
+			# The number is the sideways part; the lift keeps the proportion.
+			set(property, current * (value / current.x))
+		else:
+			set(property, value)
+
+
+## Radius of the burst for a given charge.
+func blast_radius(at_charge: float) -> float:
+	return lerpf(radius, charged_radius, at_charge)
+
+
+## `direct`: the enemy that was hit, if any. It is always affected in full, and
+## thrown the way the spell was flying.
+func _burst_at(center: Vector2, direct: Node) -> void:
+	var size := blast_radius(charge)
+	var blast: SpellBlast = blast_script.new()
+	blast.radius = size
+	blast.position = center
+	blast.z_index = z_index
+	get_parent().add_child(blast)
+	_play_sound(burst_sound)
+
+	var hits := 0
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.is_dead:
+			continue
+		var offset := enemy.global_position + ENEMY_MIDDLE - center
+		if enemy == direct:
+			hits += 1
+			_affect_enemy(enemy, signf(direction.x), 0.0)
+		elif _reaches(center, offset, size):
+			hits += 1
+			_affect_enemy(enemy, signf(offset.x), offset.length() / size)
+	Debug.event("spell", "burst at %s radius %.0f charge %.2f hit %d" % [
+		center.round(), size, charge, hits])
+
+	var player := get_tree().get_first_node_in_group("player") as Player
+	if player:
+		# Measured from where he casts, so shooting straight down throws him
+		# straight up.
+		var offset := player.cast_origin() - center
+		if _reaches(center, offset, size):
+			_affect_player(player, offset.normalized() if offset.length() > 1.0 else -direction)
+
+
+## In the level, because the sound outlives the spell.
+func _play_sound(stream: AudioStream) -> void:
+	if stream == null:
+		return
+	var sound := AudioStreamPlayer2D.new()
+	sound.stream = stream
+	sound.bus = &"SFX"
+	sound.pitch_scale = lerpf(SOUND_PITCH.x, SOUND_PITCH.y, charge) \
+		* randf_range(1.0 - SOUND_PITCH_VARIATION, 1.0 + SOUND_PITCH_VARIATION)
+	sound.volume_db = lerpf(SOUND_VOLUME_DB.x, SOUND_VOLUME_DB.y, charge)
+	sound.position = position
+	sound.autoplay = true
+	sound.finished.connect(sound.queue_free)
+	# Deferred: the level may still be adding the spell itself.
+	get_parent().add_child.call_deferred(sound)
+
+
+## Near enough, and with no wall in between.
+func _reaches(center: Vector2, offset: Vector2, size: float) -> bool:
+	return offset.length() <= size and _ray(center, center + offset).is_empty()
+
+
+func _ray(from: Vector2, to: Vector2) -> Dictionary:
+	var query := PhysicsRayQueryParameters2D.create(from, to, WORLD_MASK)
+	return get_world_2d().direct_space_state.intersect_ray(query)
 
 
 func _fizzle(reason: String) -> void:
@@ -69,9 +221,26 @@ func _fizzle(reason: String) -> void:
 	_done = true
 	if reason:
 		Debug.event("spell", "fizzled (%s) at %s" % [reason, global_position.round()])
-	set_deferred("monitoring", false)
 	queue_redraw()
 	trail.emitting = false
 	burst.emitting = true
 	# Let the sparks finish before freeing the node.
 	get_tree().create_timer(burst.lifetime, false).timeout.connect(queue_free)
+
+
+# --- for subclasses ----------------------------------------------------------
+
+## Draws the projectile around the origin, pointing right. Called every frame.
+func _draw_bolt() -> void:
+	pass
+
+
+## An enemy caught in the burst. `side`: -1/1, the way it is thrown (0 =
+## straight up). `distance`: 0 at the center of the burst, 1 at its edge.
+func _affect_enemy(_enemy: Enemy, _side: float, _distance: float) -> void:
+	pass
+
+
+## The knight caught in his own burst. `away`: direction from it to him.
+func _affect_player(_player: Player, _away: Vector2) -> void:
+	pass

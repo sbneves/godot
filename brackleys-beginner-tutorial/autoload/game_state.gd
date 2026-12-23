@@ -1,11 +1,11 @@
 extends Node
 ## Session state and scene flow (autoload `GameState`).
-## - Which level is being played, out of `LEVELS`, and how to move between
+## - Which level is being played, out of `LEVELS` and `SANDBOXES`, and how to move between
 ##   levels and menus. Scenes call these functions instead of using scene paths.
 ## - The run's score (coins). Objects add to it with `add_coins()`, and anything
 ##   that shows it listens to `score_changed`; nobody needs a path to a node.
 ## To add a level: create a scene in levels/ (see ARCHITECTURE.md) and append
-## its path to LEVELS.
+## its path and title to LEVELS. The main menu makes a button for each one.
 
 signal score_changed(score: int)
 ## The knight reached the goal of the current level (game.gd reacts to it).
@@ -13,11 +13,20 @@ signal level_completed
 
 const MAIN_MENU := "res://ui/main_menu.tscn"
 const GAME := "res://game/game.tscn"
-const LEVELS: Array[String] = [
-	"res://levels/level_01.tscn",
-]
+## The levels of the game, in order: path -> title in the menu.
+const LEVELS: Dictionary[String, String] = {
+	"res://levels/tutorial.tscn": "Tutorial",
+	"res://levels/level_01.tscn": "Level 1",
+}
+## Test levels: path -> title in the menu. They are not part of the game, so
+## they never come up as the "next level".
+const SANDBOXES: Dictionary[String, String] = {
+	"res://levels/sandbox_combat.tscn": "Combat",
+	"res://levels/sandbox_movement.tscn": "Movement",
+}
 
-var level_index := 0
+## Path of the level being played, chosen in the main menu.
+var _level_path: String = LEVELS.keys()[0]
 var score := 0
 ## Score when the current level started; a restart goes back to it, so coins
 ## picked up before dying don't count twice.
@@ -25,19 +34,19 @@ var _score_at_level_start := 0
 
 
 func current_level_path() -> String:
-	return LEVELS[level_index]
+	return _level_path
 
 
 func has_next_level() -> bool:
-	return level_index + 1 < LEVELS.size()
+	return LEVELS.has(_level_path) and _level_path != LEVELS.keys()[-1]
 
 
-## New run from the first level.
-func start_game() -> void:
-	level_index = 0
+## New run from the level picked in the main menu.
+func start_level(path: String) -> void:
+	_level_path = path
 	score = 0
 	_score_at_level_start = 0
-	Debug.event("scene", "start game")
+	Debug.event("scene", "start %s" % _level_name())
 	get_tree().change_scene_to_file(GAME)
 
 
@@ -49,13 +58,13 @@ func begin_level() -> void:
 
 ## After a death: fade out and play the same level again.
 func restart_level() -> void:
-	Debug.event("scene", "restart level %d" % (level_index + 1))
+	Debug.event("scene", "restart %s" % _level_name())
 	Transition.reload_scene()
 
 
 ## Called by the goal (objects/goal.tscn) when the knight touches it.
 func complete_level() -> void:
-	Debug.event("scene", "level %d complete, coins %d" % [level_index + 1, level_score()])
+	Debug.event("scene", "%s complete, coins %d" % [_level_name(), level_score()])
 	level_completed.emit()
 
 
@@ -70,9 +79,10 @@ func next_level() -> void:
 		Debug.event("scene", "last level done")
 		go_to_main_menu()
 		return
-	level_index += 1
+	var paths := LEVELS.keys()
+	_level_path = paths[paths.find(_level_path) + 1]
 	_score_at_level_start = score
-	Debug.event("scene", "next level %d" % (level_index + 1))
+	Debug.event("scene", "next level: %s" % _level_name())
 	Transition.change_scene(GAME)
 
 
@@ -90,3 +100,8 @@ func add_coins(amount: int = 1) -> void:
 ## button (users leave with the home gesture instead).
 func can_quit() -> bool:
 	return not (OS.has_feature("web") or OS.has_feature("mobile"))
+
+
+## Short name for the log, e.g. "level_01".
+func _level_name() -> String:
+	return _level_path.get_file().get_basename()

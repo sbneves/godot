@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://player/fire_spell.gd" id="1_spell"]
+[ext_resource type="Script" path="res://player/fire_blast.gd" id="2_blast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/fire_cast.wav" id="3_cast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/fire_burst.wav" id="4_burst"]
+
+[sub_resource type="Gradient" id="Gradient_trail"]
+colors = PackedColorArray(1, 0.75, 0.2, 0.9, 1, 0.15, 0.05, 0)
+
+[sub_resource type="Gradient" id="Gradient_burst"]
+colors = PackedColorArray(1, 0.9, 0.5, 1, 1, 0.2, 0.05, 0)
+
+[node name="FireSpell" type="Node2D"]
+z_index = 6
+script = ExtResource("1_spell")
+tuning_name = "fire"
+blast_script = ExtResource("2_blast")
+cast_sound = ExtResource("3_cast")
+burst_sound = ExtResource("4_burst")
+
+[node name="Trail" type="CPUParticles2D" parent="."]
+show_behind_parent = true
+amount = 24
+lifetime = 0.3
+local_coords = false
+emission_shape = 1
+emission_sphere_radius = 2.0
+gravity = Vector2(0, -60)
+initial_velocity_min = 2.0
+initial_velocity_max = 8.0
+scale_amount_min = 1.0
+scale_amount_max = 2.0
+color_ramp = SubResource("Gradient_trail")
+
+[node name="Burst" type="CPUParticles2D" parent="."]
+emitting = false
+amount = 16
+lifetime = 0.35
+one_shot = true
+explosiveness = 1.0
+local_coords = false
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 30.0
+initial_velocity_max = 70.0
+damping_min = 80.0
+damping_max = 120.0
+scale_amount_min = 1.0
+scale_amount_max = 2.5
+color_ramp = SubResource("Gradient_burst")
