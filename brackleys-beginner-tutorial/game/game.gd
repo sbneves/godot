@@ -3,7 +3,8 @@ extends Node2D
 ## the same in every level (the knight with his camera, pause menu, touch
 ## controls, HUD) and loads the current level from GameState under it.
 ## It also wires the level flow: when the knight dies the music stops, and
-## when his death animation is over the level restarts. When he reaches the
+## when his death animation is over the level restarts, from the last
+## checkpoint he touched. When he reaches the
 ## goal he celebrates and the "Level complete" screen opens.
 
 ## Time to enjoy the confetti before the "Level complete" screen.
@@ -26,7 +27,7 @@ func _ready() -> void:
 	add_child(level)
 	# Draw the level behind the knight and the overlays.
 	move_child(level, 0)
-	player.global_position = level.spawn_position()
+	player.global_position = _start_position()
 	level.apply_camera_limits(camera)
 	camera.reset_smoothing()
 	for coin in get_tree().get_nodes_in_group("coins"):
@@ -41,6 +42,15 @@ func _ready() -> void:
 	GameState.begin_level()
 	# After a death the music stopped: start it again with the level.
 	Music.play_level(level.music)
+
+
+## The last checkpoint, or the start of the level.
+func _start_position() -> Vector2:
+	if GameState.has_checkpoint():
+		var checkpoint := get_node_or_null(GameState.checkpoint_path()) as Node2D
+		if checkpoint:
+			return checkpoint.global_position
+	return level.spawn_position()
 
 
 func _on_player_died() -> void:

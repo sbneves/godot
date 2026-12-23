@@ -22,6 +22,7 @@ const WIND_GUST := preload("res://player/wind_gust.tscn")
 ## list: it starts with the menu.
 const SOUNDS: Array[AudioStream] = [
 	preload("res://assets/sounds/coin.wav"),
+	preload("res://assets/sounds/checkpoint.wav"),
 	preload("res://assets/sounds/explosion.wav"),
 	preload("res://assets/sounds/hurt.wav"),
 	preload("res://assets/sounds/power_up.wav"),

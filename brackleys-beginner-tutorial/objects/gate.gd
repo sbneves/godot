@@ -21,7 +21,11 @@ var _left := 0
 
 
 func _ready() -> void:
-	for path in enemies:
+	if GameState.was_done(get_path()):
+		_start_open()
+		return
+	# Those killed before a checkpoint are gone.
+	for path in enemies.filter(func(e): return not GameState.was_done(get_node(e).get_path())):
 		var enemy := get_node(path) as Enemy
 		enemy.died.connect(_on_enemy_died)
 		_left += 1
@@ -33,11 +37,19 @@ func open() -> void:
 	if is_open:
 		return
 	is_open = true
+	GameState.mark_done(get_path())
 	Debug.event("gate", "%s open" % name)
 	collision.set_deferred("disabled", true)
 	sound.play()
 	create_tween().tween_property(self, "position:y", position.y - HEIGHT, OPEN_TIME) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+
+
+## Opened before the checkpoint: already up, in silence.
+func _start_open() -> void:
+	is_open = true
+	collision.disabled = true
+	position.y -= HEIGHT
 
 
 func _on_enemy_died(_enemy: Enemy) -> void:

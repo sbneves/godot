@@ -61,6 +61,8 @@ var _has_ground := false  # false for an enemy that was not standing on anything
 
 
 func _ready() -> void:
+	if GameState.was_done(get_path()):
+		queue_free()  # killed before the checkpoint
 	health = max_health
 	add_to_group("enemies")
 	health_bar = HealthBar.new()
@@ -136,6 +138,7 @@ func die() -> void:
 		_flash_material.set_shader_parameter("flash_color", DEATH_FLASH_COLOR)
 	Impact.freeze(DEATH_FREEZE)
 	Impact.shake(DEATH_SHAKE)
+	GameState.mark_done(get_path())
 	died.emit(self)
 	_on_death()
 
@@ -247,6 +250,7 @@ func _fall_out() -> void:
 	if not is_dead:
 		is_dead = true
 		_make_harmless()
+		GameState.mark_done(get_path())
 		died.emit(self)
 
 

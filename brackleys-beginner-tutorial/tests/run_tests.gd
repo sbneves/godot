@@ -94,6 +94,10 @@ func _run() -> void:
 	await _scenario("goal opens the level complete screen", _test_goal)
 	await _scenario("play again restarts the level with no coins", _test_play_again)
 	await _scenario("goal doesn't count for a dead knight", _test_goal_dead)
+	await _scenario("checkpoint: a death only undoes what came after it", _test_checkpoint)
+	await _scenario("checkpoint: restart, play again and the menu start over", _test_checkpoint_forgotten)
+	await _scenario("checkpoint: no enemy reaches the knight there", _test_checkpoints_safe)
+	await _scenario("checkpoint: the tutorial's open gates stay open", _test_checkpoint_gate)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
@@ -703,7 +707,7 @@ func _test_developer_combat() -> void:
 func _test_warmup() -> void:
 	var warmup := root.get_node("Warmup")
 	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
-			"objects/coin", "objects/gate", "objects/goal"]:
+			"objects/checkpoint", "objects/coin", "objects/gate", "objects/goal"]:
 		var scene: Node = load("res://%s.tscn" % path).instantiate()
 		for node: Node in [scene] + scene.find_children("*", "", true, false):
 			for property in ["stream", "cast_sound", "burst_sound", "charge_sound"]:
@@ -1590,6 +1594,115 @@ func _test_goal_dead() -> void:
 	_check(not events.slice(cursor).any(func(e): return e[0] == "goal"), "goal ignored")
 
 
+func _checkpoints() -> Array[Node]:
+	return _level().get_node("Checkpoints").get_children()
+
+
+## Puts the knight on a checkpoint, a little above the ground.
+func _reach_checkpoint(checkpoint: Node2D) -> void:
+	_player().velocity = Vector2.ZERO
+	_player().global_position = checkpoint.global_position + Vector2(0, -2)
+	_check(await _wait_event("checkpoint", "%s reached" % checkpoint.name), "%s reached" % checkpoint.name)
+
+
+func _die_and_wait() -> void:
+	_player().take_damage(99)
+	_check(await _wait_event("player", "reloading level", 240), "death timer")
+	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	await _frames(2)
+
+
+func _test_checkpoint() -> void:
+	await _load(GAME)
+	var total: int = current_scene._coins_total
+	var flag: Vector2 = _checkpoints()[1].global_position
+	_level().get_node("Enemies/Slime2").take_hit(99)
+	_player().global_position = _level().get_node("Coins/Coin").global_position
+	_check(await _wait_event("score", "0 -> 1"), "coin before the checkpoint")
+	await _reach_checkpoint(_checkpoints()[1])
+	_check(_checkpoints()[1].flag.animation == &"up", "flag up")
+	_player().global_position = _level().get_node("Coins/Coin2").global_position
+	_check(await _wait_event("score", "1 -> 2"), "coin after the checkpoint")
+	_level().get_node("Enemies/Slime3").take_hit(99)
+	# Twice: the second try begins the same way.
+	for i in 2:
+		await _die_and_wait()
+		_check(_player().global_position.distance_to(flag) < 4.0, "back at the checkpoint (%s)" % _player().global_position)
+		_check(_player().health == _player().stats.max_health, "full health")
+		_check(game_state.score == 1, "keeps the first coin only (%d)" % game_state.score)
+		_check(not _level().has_node("Coins/Coin") and _level().has_node("Coins/Coin2"), "only that coin is gone")
+		_check(not _level().has_node("Enemies/Slime2") and _level().has_node("Enemies/Slime3"), "only that slime is gone")
+		_check(current_scene._coins_total == total, "same total of coins")
+		_check(_checkpoints()[1].is_active and not _checkpoints()[2].is_active, "flag still up")
+		_check(not events.slice(cursor).any(func(e): return e[0] == "checkpoint"), "not reached again")
+	# The next one takes over.
+	await _reach_checkpoint(_checkpoints()[2])
+	flag = _checkpoints()[2].global_position
+	await _die_and_wait()
+	_check(_player().global_position.distance_to(flag) < 4.0, "back at the next one")
+	# A dead knight doesn't activate one.
+	_player().take_damage(99)
+	_player().global_position = _checkpoints()[3].global_position + Vector2(0, -2)
+	await _frames(20)
+	_check(not _checkpoints()[3].is_active, "ignored when dead")
+
+
+func _test_checkpoint_forgotten() -> void:
+	for way: String in ["Restart", "Play Again", "menu"]:
+		await _load(GAME)
+		await _reach_checkpoint(_checkpoints()[0])
+		match way:
+			"Restart":
+				await _tap_action("pause")
+				current_scene.get_node("PauseMenu")._on_restart_button_pressed()
+			"Play Again":
+				_reach_goal()
+				_check(await _wait_event("menu", "level complete"), "screen opened")
+				current_scene.get_node("LevelComplete/%AgainButton").pressed.emit()
+			"menu":
+				game_state.start_level(LEVEL_1)
+		_check(await _wait_event("scene", "game.tscn"), "level loaded")
+		await _frames(2)
+		var spawn: Vector2 = _level().get_node("PlayerSpawn").global_position
+		_check(_player().global_position.distance_to(spawn) < 20.0, "%s: from the start" % way)
+		_check(not _checkpoints()[0].is_active, "%s: flag down" % way)
+
+
+func _test_checkpoints_safe() -> void:
+	for path: String in [LEVEL_1, TUTORIAL]:
+		game_state.start_level(path)
+		await _wait_event("scene", "game.tscn")
+		await _frames(2)
+		for checkpoint: Node2D in _checkpoints():
+			await _reach_checkpoint(checkpoint)
+			await _frames(60 * 8)
+			_check(_player().is_on_floor() \
+				and _player().global_position.distance_to(checkpoint.global_position) < 2.0,
+				"%s %s is on the ground (%s)" % [path.get_file(), checkpoint.name, _player().global_position])
+			_check(_player().health == _player().stats.max_health, "%s %s is safe" % [path.get_file(), checkpoint.name])
+	await _back_to_level_1()
+
+
+func _test_checkpoint_gate() -> void:
+	await _start_tutorial()
+	_level().get_node("Enemies/FireSlime").take_hit(99)
+	_check(await _wait_event("gate", "FireGate open"), "gate open")
+	# One of the next group is killed from afar, before the checkpoint.
+	_level().get_node("Enemies/Group1").take_hit(99)
+	await _reach_checkpoint(_checkpoints()[1])
+	await _frames(60)
+	var open_y := _tutorial_gate("FireGate").position.y
+	await _die_and_wait()
+	var gate := _tutorial_gate("FireGate")
+	_check(gate.is_open and absf(gate.position.y - open_y) < 0.1, "still open, already up")
+	_check(gate.collision.disabled, "nothing in the way")
+	_check(not _tutorial_gate("ChargeGate").is_open, "the next one is closed")
+	for i in range(2, 5):
+		_level().get_node("Enemies/Group%d" % i).take_hit(99)
+	_check(await _wait_event("gate", "ChargeGate open"), "opens with the ones that were left")
+	await _end_tutorial()
+
+
 # The tutorial. Positions are in tiles, heights in tiles above its first ground.
 
 const TUTORIAL := "res://levels/tutorial.tscn"
@@ -1904,6 +2017,7 @@ func _test_playthrough(wind: bool) -> void:
 		await physics_frame
 	_bot_move(0.0)
 	Input.action_release("jump")
+	_check(_checkpoints().all(func(c): return c.is_active), "every checkpoint is on the way")
 	_check(done, "goal reached (stopped at %s, tile %d, hp %d)" % [
 		player.global_position.round(), int(player.global_position.x / 16), player.health])
 
@@ -1931,6 +2045,7 @@ func _on_logged(category: String, message: String) -> void:
 
 func _load(path: String) -> void:
 	paused = false
+	game_state.forget_checkpoint()
 	change_scene_to_file(path)
 	await _wait_event("scene", path.get_file())
 	await _frames(2)

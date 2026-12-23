@@ -64,6 +64,7 @@ func _on_resume_button_pressed() -> void:
 func _on_restart_button_pressed() -> void:
 	set_paused(false)
 	Debug.event("pause", "restart level")
+	GameState.forget_checkpoint()  # "Restart" is the whole level.
 	get_tree().reload_current_scene()
 
 
