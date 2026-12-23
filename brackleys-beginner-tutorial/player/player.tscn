@@ -37,6 +37,7 @@ position = Vector2(0, -10)
 script = ExtResource("2_caster")
 spell_scene = ExtResource("4_fire")
 mouse_button = 2
+quick_click_at_cursor = true
 charge_sound = ExtResource("7_charge")
 
 [node name="WindCaster" type="Node2D" parent="."]

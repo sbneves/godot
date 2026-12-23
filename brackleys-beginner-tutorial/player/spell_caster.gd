@@ -15,7 +15,8 @@ extends Node2D
 ## element's button on touch (ui/magic_button.gd), or `mouse_button` on desktop:
 ## pressing it is like pressing the touch button, dragging the mouse away from
 ## where it was pressed aims (as dragging out of the button does), letting go
-## casts. A click without dragging casts without aiming.
+## casts. A click without dragging casts without aiming, or, with
+## `quick_click_at_cursor`, a quick click casts toward the cursor.
 ## No aiming or casting while hurt or dead.
 
 ## The projectile to cast: a scene whose script extends Spell.
@@ -29,6 +30,9 @@ extends Node2D
 @export var line_color := Color(1.0, 0.7, 0.35, 0.9)
 ## The mouse button that works like this element's touch button (none = no mouse).
 @export var mouse_button := MOUSE_BUTTON_NONE
+## A quick mouse click (no drag, no charge) casts from the knight toward the
+## cursor instead of the default direction.
+@export var quick_click_at_cursor := false
 ## Optional sound while charging, a loop: pitch and volume rise with the charge.
 @export var charge_sound: AudioStream
 
@@ -137,6 +141,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _release_mouse() -> void:
 	var direction := _mouse_aim
+	if direction == Vector2.ZERO and quick_click_at_cursor and _holding and charge() == 0.0:
+		var to_cursor := get_global_mouse_position() - global_position
+		if to_cursor.length() > 1.0:
+			direction = to_cursor.normalized()
 	_drop_mouse()
 	release(direction)
 

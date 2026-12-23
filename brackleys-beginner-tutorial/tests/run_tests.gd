@@ -91,7 +91,7 @@ func _run() -> void:
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 	await _scenario("W jumps too", _test_w_jumps)
-	await _scenario("mouse: a click casts without aiming, left wind, right fire", _test_mouse_click)
+	await _scenario("mouse: a click casts wind down and fire at the cursor", _test_mouse_click)
 	await _scenario("mouse: dragging aims, letting go casts there", _test_mouse_drag)
 	await _scenario("mouse: touches' emulated clicks and the pause don't cast", _test_mouse_ignored)
 	await _scenario("slime turns back at a ledge", _test_slime_ledge)
@@ -1552,12 +1552,25 @@ func _mouse_ready() -> CharacterBody2D:
 
 func _test_mouse_click() -> void:
 	var player := await _mouse_ready()
-	var at := root.get_canvas_transform() * player.global_position + Vector2(100, -50)
+	var at := root.get_canvas_transform() * player.global_position + Vector2(100, -150)
 	_mouse_move(at)
 	_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
 	await _frames(3)
 	_mouse_button(at, MOUSE_BUTTON_RIGHT, false)
-	_check(await _wait_event("spell", "cast dir (1.00, 0.00) Fire"), "right click: fire straight ahead")
+	# The cursor is up and to the right of the knight.
+	var fire: Node2D = player.get_node("FireCaster")
+	var expected: Vector2 = (fire.get_global_mouse_position() - fire.global_position).normalized()
+	_check(await _wait_event("spell", "FireSpell charge 0.00"), "right click: quick fire")
+	_check(_cast_dir(events[cursor - 1][1]).distance_to(expected) < 0.02, "toward the cursor (%s)" % events[cursor - 1][1])
+	_check(expected.x > 0.5 and expected.y < -0.1, "the cursor was up and right")
+	await _frames(20)
+	var behind := at + Vector2(-250, 50)
+	_mouse_move(behind)
+	_mouse_button(behind, MOUSE_BUTTON_RIGHT, true)
+	await _frames(3)
+	_mouse_button(behind, MOUSE_BUTTON_RIGHT, false)
+	_check(await _wait_event("spell", "cast dir") and "Fire" in events[cursor - 1][1], "second quick fire")
+	_check(_cast_dir(events[cursor - 1][1]).x < -0.5, "cursor behind: fire backward")
 	await _frames(20)
 	_mouse_button(at, MOUSE_BUTTON_LEFT, true)
 	await _frames(3)
@@ -2236,3 +2249,9 @@ func _mouse_button(pos: Vector2, button: MouseButton, pressed: bool, device := 0
 	ev.device = device
 	Input.parse_input_event(ev)
 	Input.flush_buffered_events()
+
+
+## The direction in a "cast dir (x, y) ..." event.
+func _cast_dir(message: String) -> Vector2:
+	var inside := message.get_slice("(", 1).get_slice(")", 0)
+	return Vector2(inside.get_slice(",", 0).to_float(), inside.get_slice(",", 1).to_float())
