@@ -6,9 +6,10 @@ extends Node2D
 ## - A quick press and release casts a small projectile straight ahead.
 ## - Holding charges it (a ball of energy grows in front of him), aiming or not:
 ##   released, it has a bigger burst and a stronger effect (see Spell.charge).
-## - Aiming (actions <aim_prefix>_left/right/up/down) shows a dotted line with
-##   the path and, where it ends on a wall, on the ground or on an
-##   enemy, the area it affects. Released, it goes in that direction.
+## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
+## - Aiming or charging shows a dotted line with the path and, where it ends on a
+##   wall, on the ground or on an enemy, the area it affects. A quick press shows
+##   nothing.
 ## Input: `cast_action` and the aim actions, or press()/release() from the
 ## element's button on touch (ui/magic_button.gd).
 ## No aiming or casting while hurt or dead.
@@ -48,6 +49,7 @@ var _hold_time := 0.0
 var _button_held := false  # by the touch button
 var _aiming := false
 var _aim_dir := Vector2.RIGHT
+var _line_dir := Vector2.RIGHT
 ## Where the line ends, in local coordinates (range end, first wall or enemy).
 var _line_end := Vector2.ZERO
 var _line_hits := false
@@ -96,12 +98,13 @@ func _physics_process(delta: float) -> void:
 	if not _holding and (held or Input.is_action_just_pressed(cast_action)):
 		_start_hold()
 	elif _holding and not held:
-		_finish(_aim_dir if _aiming else _facing())
+		_finish(_cast_dir())
 	elif _holding:
 		_charge(delta)
 	if _aiming:
-		_update_line()
 		_face(_aim_dir)
+	if shows_line():
+		_update_line()
 
 
 ## The touch button went down.
@@ -163,6 +166,17 @@ func is_aiming() -> bool:
 	return _aiming
 
 
+## The line shows while aiming, and while charging straight ahead (so not on a
+## quick press).
+func shows_line() -> bool:
+	return _aiming or charge() > 0.0
+
+
+## Where it goes if released now.
+func _cast_dir() -> Vector2:
+	return _aim_dir if _aiming else _facing()
+
+
 func _start_hold() -> void:
 	_holding = true
 	_hold_time = 0.0
@@ -216,7 +230,8 @@ func _set_aiming(on: bool) -> void:
 func _update_line() -> void:
 	# The same steps as the spell itself (see cast()), so it bursts right there
 	# unless something moves in the meantime.
-	var path := Spell.trace(get_world_2d(), global_position, _aim_dir,
+	_line_dir = _cast_dir()
+	var path := Spell.trace(get_world_2d(), global_position, _line_dir,
 		MUZZLE + _probe.speed * _probe.lifetime, _probe.hit_radius)
 	_line_hits = path.hit
 	_line_end = to_local(path.position)
@@ -226,7 +241,7 @@ func _update_line() -> void:
 func _draw() -> void:
 	if charge() > 0.0:
 		_draw_charge()
-	if _aiming:
+	if shows_line():
 		_draw_line()
 
 
@@ -234,7 +249,7 @@ func _draw() -> void:
 ## white ring blinks around it.
 func _draw_charge() -> void:
 	var amount := charge()
-	var center := (_aim_dir if _aiming else _facing()) * (MUZZLE + 3.0)
+	var center := _cast_dir() * (MUZZLE + 3.0)
 	var size := lerpf(1.5, 5.5, amount) * (1.0 + 0.12 * sin(_hold_time * 30.0))
 	draw_circle(center, size * 1.7, Color(line_color, 0.25))
 	draw_circle(center, size, Color(line_color, 0.85))
@@ -249,12 +264,12 @@ func _draw_charge() -> void:
 
 
 func _draw_line() -> void:
-	var start := _aim_dir * MUZZLE
+	var start := _line_dir * MUZZLE
 	var length := _line_end.length() - MUZZLE
 	var d := 0.0
 	while d <= length:
 		var t := d / maxf(length, 1.0)
-		draw_circle(start + _aim_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
+		draw_circle(start + _line_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
 		d += DOT_GAP
 	draw_arc(_line_end, _probe.hit_radius, 0.0, TAU, 12, line_color, 1.0)
 	if _line_hits:

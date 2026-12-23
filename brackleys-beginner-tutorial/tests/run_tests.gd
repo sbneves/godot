@@ -865,12 +865,16 @@ func _test_charge() -> void:
 	_screen_touch(center, true)
 	await _frames(12)
 	_check(caster.charge() == 0.0, "no charge on a quick press")
+	_check(not caster.shows_line(), "no line on a quick press")
 	await _frames(30)
+	_check(caster.shows_line() and not caster.is_aiming(), "line shown while charging ahead")
+	_check(not button.get_node("Ring").visible, "but no aim disc")
 	_check(caster.charge() > 0.3 and caster.charge() < 0.8, "charging (%.2f)" % caster.charge())
 	_check(await _wait_event("spell", "FireCaster fully charged"), "full charge")
 	_screen_touch(center, false)
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00) FireSpell charge 1.00"), "charged cast ahead")
 	_check(caster.charge() == 0.0, "charge spent")
+	_check(not caster.shows_line(), "line gone after the cast")
 	await _frames(25)
 	# Aiming keeps the charge, and so does going back onto the button.
 	_screen_touch(center, true)
@@ -881,6 +885,7 @@ func _test_charge() -> void:
 	_screen_drag(center)
 	await _frames(3)
 	_check(not caster.is_aiming() and caster.charge() == 1.0, "aim dropped, charge kept")
+	_check(caster.shows_line() and is_zero_approx(caster._line_end.y), "the line points ahead again")
 	_screen_drag(center + Vector2(0, -150))
 	await _frames(3)
 	_screen_touch(center + Vector2(0, -150), false)
@@ -894,6 +899,7 @@ func _test_charge() -> void:
 	player.take_damage(1)
 	await _frames(3)
 	_check(caster.charge() == 0.0, "lost when hurt")
+	_check(not caster.shows_line(), "and so is the line")
 	var before := _cast_count()
 	_screen_touch(center, false)
 	await _frames(5)
@@ -932,6 +938,28 @@ func _test_aim_matches() -> void:
 				kinds["nothing"] = true
 				continue
 			kinds["slime" if "hit 0" not in bursts[0][1] else "level"] = true
+			var text: String = bursts[0][1].get_slice("(", 1).get_slice(")", 0)
+			var burst := Vector2(text.get_slice(",", 0).to_float(), text.get_slice(",", 1).to_float())
+			worst = maxf(worst, burst.distance_to(line_end))
+	# Charging without aiming: the line is ahead of him, and turns with him.
+	for side: String in ["move_right", "move_left"]:
+		slime.global_position = start + Vector2(120, 0)
+		player.global_position = start
+		player.velocity = Vector2.ZERO
+		await _frames(35)
+		Input.action_press("attack_wind")
+		await _frames(30)
+		await _tap_action(side)
+		await _frames(40)
+		var line_end: Vector2 = caster.to_global(caster._line_end)
+		_check(caster.shows_line() and caster._line_hits, side + ": line shown up to what it hits")
+		_check((line_end.x > player.global_position.x) == (side == "move_right"), side + ": line ahead of him")
+		var from := events.size()
+		Input.action_release("attack_wind")
+		await _frames(60)
+		var bursts := events.slice(from).filter(func(e): return e[0] == "spell" and "burst at" in e[1])
+		_check(bursts.size() == 1, side + ": one burst")
+		if bursts.size() == 1:
 			var text: String = bursts[0][1].get_slice("(", 1).get_slice(")", 0)
 			var burst := Vector2(text.get_slice(",", 0).to_float(), text.get_slice(",", 1).to_float())
 			worst = maxf(worst, burst.distance_to(line_end))
