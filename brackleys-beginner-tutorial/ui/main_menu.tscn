@@ -93,7 +93,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.6, 0.65, 0.75, 1)
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 16
-text = "A/D or arrows to move  -  Space to jump  -  Esc to pause"
+text = "A/D or arrows to move  -  W to jump  -  Esc to pause\nWind: left click or Space  -  Fire: right click  -  Drag to aim"
 horizontal_alignment = 1
 
 [connection signal="pressed" from="CenterContainer/VBoxContainer/QuitButton" to="." method="_on_quit_button_pressed"]

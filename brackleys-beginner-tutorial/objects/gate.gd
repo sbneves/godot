@@ -9,9 +9,6 @@ const HEIGHT := 48.0
 
 ## The enemies that hold it closed.
 @export var enemies: Array[NodePath] = []
-## The enemies can only be hit by aiming, which only the touch controls do:
-## without a touchscreen it starts open.
-@export var needs_aim := false
 
 var is_open := false
 var _left := 0
@@ -29,8 +26,6 @@ func _ready() -> void:
 		var enemy := get_node(path) as Enemy
 		enemy.died.connect(_on_enemy_died)
 		_left += 1
-	if needs_aim and not DisplayServer.is_touchscreen_available():
-		open()
 
 
 func open() -> void:

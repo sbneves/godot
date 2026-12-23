@@ -36,6 +36,8 @@ bus = &"SFX"
 position = Vector2(0, -10)
 script = ExtResource("2_caster")
 spell_scene = ExtResource("4_fire")
+mouse_button = 2
+quick_click_at_cursor = true
 charge_sound = ExtResource("7_charge")
 
 [node name="WindCaster" type="Node2D" parent="."]
@@ -46,4 +48,5 @@ aim_prefix = "wind_aim"
 cast_action = "attack_wind"
 default_direction = Vector2(0, 1)
 line_color = Color(0.7, 0.95, 1, 0.9)
+mouse_button = 1
 charge_sound = ExtResource("6_charge")
