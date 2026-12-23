@@ -31,10 +31,9 @@ const MUZZLE := 8.0
 const DOT_GAP := 6.0
 const DOT_RADIUS := 1.0
 
-## Held for less than this is a quick cast; the charge is full after CHARGE_TIME
-## more.
+## Held for less than this is a quick cast; the charge is full after the spell's
+## `charge_time` more.
 const CHARGE_DELAY := 0.25
-const CHARGE_TIME := 0.8
 
 ## Pitch and volume of the charge sound when it starts and when it is full.
 const CHARGE_PITCH := Vector2(0.7, 1.5)
@@ -53,8 +52,10 @@ var _line_end := Vector2.ZERO
 var _line_hits := false
 var _charge_player: AudioStreamPlayer
 var _charge_fade: Tween
-## Only to read the spell's values (range, burst radius).
-@onready var _probe: Spell = spell_scene.instantiate()
+## Never cast, only to read the values: the spell as it is now (range, burst
+## radius...) and as it is in its scene, without the Developer menu's changes.
+@onready var _probe: Spell = _new_spell()
+@onready var base_spell: Spell = spell_scene.instantiate()
 
 @onready var player: Player = get_parent()
 @onready var sprite: AnimatedSprite2D = player.get_node("AnimatedSprite2D")
@@ -63,6 +64,7 @@ var _charge_fade: Tween
 func _ready() -> void:
 	add_to_group("spell_caster")
 	z_index = 10
+	Settings.tuning_changed.connect(_on_tuning_changed)
 	if charge_sound:
 		_charge_player = AudioStreamPlayer.new()
 		_charge_player.name = "ChargeSound"
@@ -72,8 +74,11 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and _probe:
-		_probe.free()
+	if what == NOTIFICATION_PREDELETE:
+		if _probe:
+			_probe.free()
+		if base_spell:
+			base_spell.free()
 
 
 func _physics_process(delta: float) -> void:
@@ -138,7 +143,7 @@ func cancel() -> void:
 
 ## 0 = quick cast, 1 = full.
 func charge() -> float:
-	return clampf((_hold_time - CHARGE_DELAY) / CHARGE_TIME, 0.0, 1.0) if _holding else 0.0
+	return clampf((_hold_time - CHARGE_DELAY) / _probe.charge_time, 0.0, 1.0) if _holding else 0.0
 
 
 func cast(direction: Vector2, with_charge := 0.0) -> bool:
@@ -146,7 +151,7 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 		return false
 	_cooldown = cooldown
 	_face(direction)
-	var spell: Spell = spell_scene.instantiate()
+	var spell := _new_spell()
 	spell.direction = direction
 	spell.charge = with_charge
 	# Traced from inside the knight, so it never starts inside or beyond a wall.
@@ -157,6 +162,22 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	Debug.event("spell", "cast dir (%.2f, %.2f) %s charge %.2f from %s" % [
 		direction.x, direction.y, spell.name, with_charge, spell.global_position.round()])
 	return true
+
+
+## The spell with the values in use now.
+func current_spell() -> Spell:
+	return _probe
+
+
+func _new_spell() -> Spell:
+	var spell: Spell = spell_scene.instantiate()
+	spell.apply_tuning()
+	return spell
+
+
+func _on_tuning_changed() -> void:
+	_probe.free()
+	_probe = _new_spell()
 
 
 func is_aiming() -> bool:

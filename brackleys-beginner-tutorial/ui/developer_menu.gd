@@ -1,10 +1,12 @@
 extends VBoxContainer
 ## Pause > Developer: a slider for every movement value of the knight
-## (PlayerStats), applied at once. Changes live in `Settings.tuning` on top of
-## player/knight.tres and are saved with the other settings; the .tres itself
-## never changes. A changed value is shown in yellow and listed at the bottom,
+## (PlayerStats, tab Movement) and for the main values of each spell (Spell, tab
+## Combat), applied at once. Changes live in `Settings.tuning` on top of
+## player/knight.tres and of the spell scenes, and are saved with the other
+## settings; those files never change. A changed value is shown in yellow and listed at the bottom,
 ## so one screenshot is enough to pass the numbers on.
-## To expose another PlayerStats number, add a line to ROWS.
+## To expose another PlayerStats number, add a line to ROWS; for a number of a
+## spell, add one to COMBAT_ROWS, as "<tuning_name of the spell>/<property>".
 
 signal play_pressed
 signal back_pressed
@@ -40,37 +42,93 @@ const ROWS := [
 	["squash", "Squash", "Stretch on jump and landing", 0.0, 2.0, 0.1, "x"],
 ]
 
+## The tab Combat. "Min" is a quick tap and "max" a full charge.
+const COMBAT_ROWS := [
+	"Fire",
+	["fire/radius", "Min blast radius", "Quick tap", 4.0, 120.0, 1.0, "px"],
+	["fire/charged_radius", "Max blast radius", "Full charge", 4.0, 120.0, 1.0, "px"],
+	["fire/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
+	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
+	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],
+	"Wind",
+	["wind/radius", "Min blast radius", "Quick tap", 4.0, 120.0, 1.0, "px"],
+	["wind/charged_radius", "Max blast radius", "Full charge", 4.0, 120.0, 1.0, "px"],
+	["wind/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
+	["wind/enemy_push", "Min enemy push", "Quick tap, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
+	["wind/charged_enemy_push", "Max enemy push", "Full charge, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
+	["wind/player_push", "Min knight push", "Quick tap, throws the knight", 0.0, 800.0, 5.0, "px/s"],
+	["wind/charged_player_push", "Max knight push", "Full charge, throws the knight", 0.0, 800.0, 5.0, "px/s"],
+]
+
+## Survives reloading the level, like the open page in pause_menu.gd.
+static var _combat_open := false
+
 ## Property -> its row controls.
 var _sliders := {}
 var _values := {}
 var _resets := {}
+## Rows and section titles of each tab.
+var _movement_nodes: Array[Control] = []
+var _combat_nodes: Array[Control] = []
 
 @onready var play_button: Button = %PlayButton
 @onready var _rows: Control = %Rows
 @onready var _row_template: Control = %RowTemplate
 @onready var _section_template: Label = %SectionTemplate
+@onready var _movement_tab: Button = %MovementTab
+@onready var _combat_tab: Button = %CombatTab
+@onready var _scroll: ScrollContainer = $Scroll
 @onready var _jump_info: Label = %JumpInfo
 @onready var _changed_info: Label = %ChangedInfo
 
 
 func _ready() -> void:
-	for row in ROWS:
-		if row is String:
-			var section := _section_template.duplicate() as Label
-			section.text = row
-			section.show()
-			_rows.add_child(section)
-		else:
-			_add_row.callv(row)
+	_add_rows(ROWS, _movement_nodes)
+	_add_rows(COMBAT_ROWS, _combat_nodes)
+	_show_tab(_combat_open)
+	_movement_tab.pressed.connect(_show_tab.bind(false))
+	_combat_tab.pressed.connect(_show_tab.bind(true))
 	play_button.pressed.connect(play_pressed.emit)
 	%BackButton.pressed.connect(back_pressed.emit)
-	%ResetButton.pressed.connect(Settings.reset_tuning)
+	%ResetButton.pressed.connect(_reset_tab)
 	Settings.tuning_changed.connect(refresh)
 
 
-func _add_row(property: String, label: String, hint: String, low: float, high: float, step: float, _unit: String) -> void:
+func _add_rows(rows: Array, nodes: Array[Control]) -> void:
+	for row in rows:
+		if row is String:
+			var section := _section_template.duplicate() as Label
+			section.text = row
+			_rows.add_child(section)
+			nodes.append(section)
+		else:
+			nodes.append(_add_row.callv(row))
+
+
+func _show_tab(combat: bool) -> void:
+	_combat_open = combat
+	_movement_tab.set_pressed_no_signal(not combat)
+	_combat_tab.set_pressed_no_signal(combat)
+	for node in _movement_nodes:
+		node.visible = not combat
+	for node in _combat_nodes:
+		node.visible = combat
+	_scroll.scroll_vertical = 0
+	refresh()
+
+
+## Only the open tab goes back to the defaults.
+func _reset_tab() -> void:
+	var properties: Array[String] = []
+	for row in COMBAT_ROWS if _combat_open else ROWS:
+		if row is Array:
+			properties.append(row[0])
+	Settings.reset_tuning(properties)
+
+
+func _add_row(property: String, label: String, hint: String, low: float, high: float, step: float, _unit: String) -> Control:
 	var row := _row_template.duplicate()
-	row.name = property
+	row.name = property.validate_node_name()  # "fire/radius" -> "fire_radius"
 	row.get_node("Text/Name").text = label
 	row.get_node("Text/Hint").text = hint
 	var slider: HSlider = row.get_node("Slider")
@@ -85,8 +143,8 @@ func _add_row(property: String, label: String, hint: String, low: float, high: f
 	_resets[property] = reset
 	_sliders[property] = slider
 	_values[property] = row.get_node("Value")
-	row.show()
 	_rows.add_child(row)
+	return row
 
 
 ## Shows the values in use now.
@@ -95,12 +153,14 @@ func refresh() -> void:
 	if player == null:
 		return
 	var changed: Array[String] = []
-	for row in ROWS:
+	var section := ""
+	for row in ROWS + COMBAT_ROWS:
 		if row is String:
+			section = row
 			continue
 		var property: String = row[0]
 		# jump_velocity is negative (up); "strength" reads better positive.
-		var value := absf(player.stats.get(property))
+		var value := absf(_value(property, false))
 		var text := String.num(value, step_decimals(row[5]))
 		_sliders[property].set_value_no_signal(value)
 		_values[property].text = "%s %s" % [text, row[6]]
@@ -108,18 +168,55 @@ func refresh() -> void:
 		_values[property].modulate = CHANGED_COLOR if is_changed else Color.WHITE
 		_resets[property].disabled = not is_changed
 		if is_changed:
-			changed.append("%s %s" % [row[1], text])
+			# Fire and wind have rows with the same name.
+			var label: String = "%s %s" % [section, row[1].to_lower()] if "/" in property else row[1]
+			changed.append("%s %s" % [label, text])
+	_changed_info.text = "Changed: " + ", ".join(changed) if changed else "All values are the default"
+	if _combat_open:
+		_show_combat_info()
+	else:
+		_show_jump_info(player)
+
+
+func _show_jump_info(player: Player) -> void:
 	var jump: Dictionary = player.stats.full_jump()
 	_jump_info.text = "Full jump: %.0f px high, %.0f px far, %.2f s" % [jump.height, jump.distance, jump.time]
 	var too_low: bool = jump.height < NEEDED_HEIGHT
 	if too_low:
 		_jump_info.text += "  -  too low for some steps"
 	_jump_info.modulate = WARNING_COLOR if too_low else Color.WHITE
-	_changed_info.text = "Changed: " + ", ".join(changed) if changed else "All values are the default"
+
+
+## How high wind shot at the ground throws the knight: on touch, it is the way
+## up.
+func _show_combat_info() -> void:
+	var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+	var quick := pow(_value("wind/player_push", false), 2.0) / (2.0 * gravity)
+	var charged := pow(_value("wind/charged_player_push", false), 2.0) / (2.0 * gravity)
+	_jump_info.text = "Wind at the ground: %.0f px high, charged %.0f px" % [quick, charged]
+	var too_low := quick < NEEDED_HEIGHT
+	if too_low:
+		_jump_info.text += "  -  too low for some steps"
+	_jump_info.modulate = WARNING_COLOR if too_low else Color.WHITE
+
+
+## The number of a row in use now or, with `default`, the one it has without
+## changes. Of a Vector2 (a push), the sideways part.
+func _value(property: String, default: bool) -> float:
+	var source: Object
+	var parts := property.split("/")
+	if parts.size() == 1:
+		source = _player().base_stats if default else _player().stats
+	else:
+		for caster in get_tree().get_nodes_in_group("spell_caster"):
+			if caster.base_spell.tuning_name == parts[0]:
+				source = caster.base_spell if default else caster.current_spell()
+	var value = source.get(parts[-1])
+	return value.x if value is Vector2 else float(value)
 
 
 func _on_slider_changed(value: float, property: String) -> void:
-	var default: float = _player().base_stats.get(property)
+	var default := _value(property, true)
 	if default < 0.0:
 		value = -value
 	if is_equal_approx(value, default):

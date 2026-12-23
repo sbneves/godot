@@ -33,6 +33,10 @@ const SOUND_PITCH_VARIATION := 0.06
 ## whole group.
 @export var radius := 18.0
 @export var charged_radius := 52.0
+## Seconds to charge it in full (after SpellCaster's CHARGE_DELAY).
+@export var charge_time := 0.8
+## Its name in the Developer menu's changes ("fire" -> "fire/radius"...).
+@export var tuning_name := ""
 ## The script (a SpellBlast) that draws the burst.
 @export var blast_script: Script
 
@@ -127,6 +131,22 @@ static func trace(world: World2D, from: Vector2, way: Vector2, distance: float, 
 		if hit_level:
 			return {position = stop, hit = true, target = null}
 	return {position = from + motion, hit = false, target = null}
+
+
+## Puts the Developer menu's changes (Settings.tuning) over the values of the
+## scene.
+func apply_tuning() -> void:
+	for key: String in Settings.tuning:
+		var property := key.trim_prefix(tuning_name + "/")
+		if property == key or not property in self:
+			continue
+		var value: float = Settings.tuning[key]
+		var current = get(property)
+		if current is Vector2:
+			# The number is the sideways part; the lift keeps the proportion.
+			set(property, current * (value / current.x))
+		else:
+			set(property, value)
 
 
 ## Radius of the burst for a given charge.

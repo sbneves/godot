@@ -1,7 +1,7 @@
 extends Node
 ## Player preferences (autoload `Settings`): music and effects volume, the
 ## position and size of each on-screen touch control, and the Developer menu's
-## movement changes. Saved to
+## movement and spell changes. Saved to
 ## user://settings.cfg (on the Web the browser keeps it in IndexedDB), so they
 ## survive reloads.
 
@@ -21,8 +21,10 @@ var sfx_volume := 1.0
 ## Touch control name -> {"offset": Vector2, "scale": float}. The offset is
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
-## PlayerStats property -> number, set in Pause > Developer. The player applies
-## these over player/knight.tres. Only changed values are here.
+## Set in Pause > Developer; only changed values are here. PlayerStats property
+## -> number, which the player applies over player/knight.tres, or
+## "<spell>/<property>" (such as "fire/radius") -> number, which Spell applies
+## over its scene.
 var tuning := {}
 ## Tests turn this off so they neither read nor overwrite the real file.
 var persist := true
@@ -81,8 +83,10 @@ func clear_tuning(property: String) -> void:
 	tuning_changed.emit()
 
 
-func reset_tuning() -> void:
-	tuning.clear()
+## Puts these properties back to their defaults.
+func reset_tuning(properties: Array[String]) -> void:
+	for property in properties:
+		tuning.erase(property)
 	Debug.event("settings", "tuning reset")
 	tuning_changed.emit()
 

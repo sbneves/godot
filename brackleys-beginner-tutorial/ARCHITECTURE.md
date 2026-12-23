@@ -40,7 +40,7 @@ player/      o cavaleiro
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
   spell_blast.gd, fire_blast.gd   as explosões das magias (só o visual)
-ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
+ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
 tests/       testes headless (fora da exportação)
 ```
 
