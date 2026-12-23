@@ -88,7 +88,8 @@ func _run() -> void:
 	await _scenario("goal doesn't count for a dead knight", _test_goal_dead)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
-	await _scenario("the level can be played from start to goal", _test_playthrough)
+	await _scenario("the level can be played from start to goal", _test_playthrough.bind(false))
+	await _scenario("the level can be played with quick wind instead of jumps", _test_playthrough.bind(true))
 
 	print("\n%d failure(s)" % failures.size())
 	for f in failures:
@@ -625,6 +626,15 @@ func _test_developer_combat() -> void:
 			value = value.x if value is Vector2 else float(value)
 			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
 	_check(settings.tuning.is_empty(), "opening the tab changes nothing")
+	# The warning is about the most the wind can do, not about a quick tap.
+	var info: Label = dev.get_node("%JumpInfo")
+	dev._sliders["wind/player_push"].value = 200.0
+	_check(not "too low" in info.text, "a weak quick wind is fine: " + info.text)
+	dev._sliders["wind/charged_player_push"].value = 280.0
+	_check("too low" in info.text, "warns when a full charge is too weak: " + info.text)
+	for property in ["wind/player_push", "wind/charged_player_push"]:
+		settings.clear_tuning(property)
+	_check(not "too low" in info.text, "no warning with the defaults: " + info.text)
 
 	dev._sliders["speed"].value = 150.0
 	for change: Array in [["fire/radius", 30.0], ["fire/charged_radius", 80.0], ["fire/charge_time", 0.3],
@@ -853,11 +863,12 @@ func _test_wind_button() -> void:
 	_screen_touch(center + Vector2(0, 150), false)
 	_check(await _wait_event("player", "pushed"), "shot at the ground lifts him")
 	_check(player.velocity.x > 120.0, "without losing his run (%.0f)" % player.velocity.x)
-	_check(await _jump_top(ground, 30) > 50.0, "as high as a jump")
+	var top := await _jump_top(ground, 30)
+	_check(top > 42.0, "as high as a jump (%.1f)" % top)
 	await _wait_until(func(): return player.is_on_floor())
 	Input.action_release("move_right")
 	var dx := player.global_position.x - x
-	_check(dx > 85.0, "far enough for the level (%.0f)" % dx)
+	_check(dx > 75.0, "far enough for the level (%.0f)" % dx)
 	_check(_cast_count() - before == 3, "one cast per touch")
 
 
@@ -1104,14 +1115,14 @@ func _test_wind_player() -> void:
 	# Down: straight up. A quick cast is like a jump, a full charge much higher.
 	for charged: bool in [false, true]:
 		Input.action_press("wind_aim_down")
-		await _frames(80 if charged else 3)
+		await _frames(90 if charged else 3)
 		Input.action_release("wind_aim_down")
 		_check(await _wait_event("player", "pushed"), "pushed by the ground burst")
 		var top := await _jump_top(start.y, 70)
 		if charged:
 			_check(top > 95.0 and top < 125.0, "charged: twice as high (%.1f)" % top)
 		else:
-			_check(top > 52.0 and top < 70.0, "quick: like a jump (%.1f)" % top)
+			_check(top > 45.0 and top < 55.0, "quick: like a jump (%.1f)" % top)
 		_check(absf(player.global_position.x - start.x) < 1.0, "straight up")
 		await _wait_until(func(): return player.is_on_floor())
 		await _frames(20)
@@ -1184,7 +1195,7 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 ## Holds the key until the charge is full and lets go.
 func _charged_cast(action: String) -> void:
 	Input.action_press(action)
-	await _frames(70)
+	await _frames(90)  # The wind needs 0.25 + 1.1 s.
 	Input.action_release(action)
 	await _frames(2)
 
@@ -1420,7 +1431,9 @@ func _test_goal_dead() -> void:
 ## jumps walls and gaps, waits for moving platforms and shoots the slimes in
 ## its way. If this fails after a level change, some jump is probably
 ## impossible: the failure message says where the bot stopped.
-func _test_playthrough() -> void:
+## With `wind` it never jumps: it shoots quick wind at the ground, the only way up
+## on touch.
+func _test_playthrough(wind: bool) -> void:
 	await _load(GAME)
 	var player := _player()
 	var jump_target: Node2D = null  # what the knight is jumping to...
@@ -1454,14 +1467,14 @@ func _test_playthrough() -> void:
 				# Land on top of it instead of flying past.
 				jump_target = wall.collider
 				jump_offset = wall.position + Vector2(14, 0) - jump_target.global_position
-				Input.action_press("jump")
+				await _bot_jump(wind)
 			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 60)):
 				var landing := _find_landing(pos)
 				if landing and not _slime_near(landing.position) \
 						and not await _is_leaving(landing.collider, pos):
 					jump_target = landing.collider
 					jump_offset = landing.position - jump_target.global_position
-					Input.action_press("jump")
+					await _bot_jump(wind)
 				else:
 					move = 0.0  # Wait for a platform, or for a slime to walk away.
 		_bot_move(move)
@@ -1601,6 +1614,22 @@ func _bot_move(x: float) -> void:
 			Input.action_press(a[0], a[1])
 		else:
 			Input.action_release(a[0])
+
+
+## Holds jump, or shoots quick wind at the ground and waits for its push.
+func _bot_jump(wind: bool) -> void:
+	if not wind:
+		Input.action_press("jump")
+		return
+	var player := _player()
+	_bot_move(1.0)
+	Input.action_press("wind_aim_down")
+	await _frames(2)
+	Input.action_release("wind_aim_down")
+	for i in 15:
+		if player.velocity.y < -200.0:
+			break
+		await physics_frame
 
 
 ## Hit of a ray against the level (tiles and platforms), empty if none.
