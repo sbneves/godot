@@ -188,13 +188,14 @@ func _show_jump_info(player: Player) -> void:
 
 
 ## How high wind shot at the ground throws the knight: on touch, it is the way
-## up.
+## up. The warning is about the full charge, the most he can get out of it: a low
+## quick tap is fine.
 func _show_combat_info() -> void:
 	var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 	var quick := pow(_value("wind/player_push", false), 2.0) / (2.0 * gravity)
 	var charged := pow(_value("wind/charged_player_push", false), 2.0) / (2.0 * gravity)
 	_jump_info.text = "Wind at the ground: %.0f px high, charged %.0f px" % [quick, charged]
-	var too_low := quick < NEEDED_HEIGHT
+	var too_low := charged < NEEDED_HEIGHT
 	if too_low:
 		_jump_info.text += "  -  too low for some steps"
 	_jump_info.modulate = WARNING_COLOR if too_low else Color.WHITE
