@@ -64,6 +64,7 @@ func _run() -> void:
 	await _scenario("options sliders change bus volumes", _test_volume)
 	await _scenario("developer menu changes the movement live", _test_developer)
 	await _scenario("developer menu changes the spells live", _test_developer_combat)
+	await _scenario("developer menu shows the fps counter", _test_developer_fps)
 	await _scenario("warmup covers every sound effect in use", _test_warmup)
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
@@ -714,6 +715,34 @@ func _test_warmup() -> void:
 	_check(effects.get_child_count() == 8, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
+
+
+func _test_developer_fps() -> void:
+	var settings := root.get_node("Settings")
+	var fps: Label = current_scene.get_node("HUD/Fps")
+	_check(not fps.visible, "hidden by default")
+	await _tap_action("pause")
+	var menu := current_scene.get_node("PauseMenu")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	var button: Button = menu.get_node("%DeveloperMenu").get_node("%FpsButton")
+	_check(button.text == "FPS: Off", "button off: " + button.text)
+	button.button_pressed = true
+	_check(button.text == "FPS: On" and fps.visible, "shown at once")
+	menu.get_node("%DeveloperMenu").play_button.pressed.emit()
+	await _frames(2)
+	_check(fps.text == "%d FPS" % Engine.get_frames_per_second(), "shows the engine's number: " + fps.text)
+
+	# Kept after a reload.
+	await _load(GAME)
+	fps = current_scene.get_node("HUD/Fps")
+	button = current_scene.get_node("PauseMenu").get_node("%DeveloperMenu").get_node("%FpsButton")
+	_check(fps.visible and button.button_pressed, "kept after a reload")
+	button.button_pressed = false
+	_check(not fps.visible and not settings.show_fps, "hidden again")
+	# The next pause would open the developer menu; leave it at the main page.
+	await _tap_action("pause")
+	current_scene.get_node("PauseMenu").get_node("%DeveloperMenu").get_node("Header/BackButton").pressed.emit()
+	await _tap_action("pause")
 
 
 func _test_touch_defaults() -> void:

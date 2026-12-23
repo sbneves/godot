@@ -12,7 +12,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
   impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
   warmup.gd        Warmup: na Web, prepara shaders e sons atrás do menu, para o jogo não travar no primeiro uso
-  settings.gd      Settings: volumes e layout dos controles de toque (salvos)
+  settings.gd      Settings: volumes, layout dos controles de toque e ajustes do Developer (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
   health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano e quebra na morte
@@ -45,7 +45,7 @@ player/      o cavaleiro
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
   spell_blast.gd, fire_blast.gd   as explosões das magias (só o visual)
-ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
+ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
 tests/       testes headless (fora da exportação)
 ```
 

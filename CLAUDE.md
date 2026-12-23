@@ -79,6 +79,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O sprite estica ao pular e achata ao pousar (`squash`); a colisão não muda.
 - **Menu Developer** (Pausa > Developer, `ui/developer_menu.gd`): um slider por valor de movimento, aplicado na hora. As mudanças ficam em `Settings.tuning`, salvas no aparelho por cima do `knight.tres`, que não muda; o `Player` usa uma cópia (`stats`) e guarda o original em `base_stats`. Quando o dono aprovar valores, passe-os para o `knight.tres`. Um valor novo no `PlayerStats` só aparece no menu com uma linha em `ROWS`.
 - **Aba Combat do menu Developer** (pedido do dono): raio, tempo de carga, dano (fogo) e empurrão (vento) de cada magia, mínimo (toque rápido) e máximo (carga cheia), em `COMBAT_ROWS`. As chaves em `Settings.tuning` são `fire/radius`, `wind/enemy_push` etc. (`tuning_name` da cena + propriedade); `Spell.apply_tuning()` as aplica por cima de `fire_spell.tscn`/`wind_spell.tscn`, tanto no projétil quanto na linha de mira. Num `Vector2` (`enemy_push`) o slider é a parte horizontal, e a vertical acompanha na proporção. O botão "Reset Tab" só zera a aba aberta. Valores aprovados vão para o `.tscn` da magia.
+- **Contador de FPS** (pedido do dono): botão "FPS: Off/On" no topo do menu Developer, nas duas abas. Mostra o número no alto da tela, no centro (`ui/fps_counter.gd`, nó `Fps` do HUD). Desligado por padrão e salvo no aparelho (`Settings.show_fps`); o "Reset Tab" não mexe nele.
 
 ## Dano, morte e música
 
