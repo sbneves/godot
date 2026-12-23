@@ -44,6 +44,7 @@ func _run() -> void:
 	await _scenario("jumping just after leaving a ledge works (coyote time)", _test_coyote)
 	await _scenario("jump pressed just before landing jumps on landing", _test_jump_buffer)
 	await _scenario("running speeds up, stops and turns smoothly", _test_run)
+	await _scenario("the touch stick has a single running speed", _test_stick_speed)
 	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
@@ -58,6 +59,7 @@ func _run() -> void:
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("options sliders change bus volumes", _test_volume)
 	await _scenario("developer menu changes the movement live", _test_developer)
+	await _scenario("developer menu changes the spells live", _test_developer_combat)
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
@@ -318,6 +320,36 @@ func _test_run() -> void:
 	_check(player.velocity.x == 0.0, "stopped (%.0f)" % player.velocity.x)
 
 
+func _test_stick_speed() -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var speed: float = player.stats.speed
+	var touch := current_scene.get_node("TouchControls")
+	var stick: Control = touch.get_node("Joystick")
+	stick.visible = true  # Hidden without a touchscreen.
+	await _frames(2)
+	var center: Vector2 = stick.position + touch.control_size(stick) / 2.0
+	# The dead zone ends at about 19 px and the stick's edge is at 96.
+	for pull: Array in [
+		[Vector2(26, 0), speed, "light pull right"],
+		[Vector2(90, 0), speed, "full pull right"],
+		[Vector2(-26, 0), -speed, "light pull left"],
+		[Vector2(-90, 0), -speed, "full pull left"],
+		[Vector2(50, -70), speed, "diagonal pull"],
+		[Vector2(10, -90), 0.0, "pull almost straight up"],
+		[Vector2(8, 0), 0.0, "inside the dead zone"],
+	]:
+		_screen_touch(center, true)
+		_screen_drag(center + pull[0])
+		await _frames(20)
+		_check(player.velocity.x == pull[1], "%s: %.0f" % [pull[2], player.velocity.x])
+		_screen_touch(center + pull[0], false)
+		await _frames(12)
+		_check(player.velocity.x == 0.0, "stops when released")
+
+
 func _test_corner() -> void:
 	await _load(GAME)
 	var player := _player()
@@ -568,6 +600,78 @@ func _test_developer() -> void:
 	_check(not paused, "resumed")
 	await _tap_action("pause")
 	_check(menu.main_box.visible, "after Back, pause opens the main page")
+
+
+func _test_developer_combat() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var player := _player()
+	var fire := player.get_node("FireCaster")
+	var wind := player.get_node("WindCaster")
+	var menu := current_scene.get_node("PauseMenu")
+	var dev: Control = menu.get_node("%DeveloperMenu")
+	await _tap_action("pause")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	_check(dev.get_node("Scroll/Rows/speed").visible and not dev.get_node("Scroll/Rows/fire_radius").visible,
+		"opens on the movement tab")
+	dev.get_node("%CombatTab").pressed.emit()
+	_check(dev.get_node("Scroll/Rows/fire_radius").visible and not dev.get_node("Scroll/Rows/speed").visible,
+		"the combat tab shows only the spells")
+	# Every row must match a real value, inside its slider's range.
+	for row in dev.COMBAT_ROWS:
+		if row is Array:
+			var parts: PackedStringArray = row[0].split("/")
+			var value = (fire if parts[0] == "fire" else wind).base_spell.get(parts[1])
+			value = value.x if value is Vector2 else float(value)
+			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
+	_check(settings.tuning.is_empty(), "opening the tab changes nothing")
+
+	dev._sliders["speed"].value = 150.0
+	for change: Array in [["fire/radius", 30.0], ["fire/charged_radius", 80.0], ["fire/charge_time", 0.3],
+			["fire/damage", 2.0], ["fire/charged_damage", 5.0], ["wind/enemy_push", 420.0]]:
+		dev._sliders[change[0]].value = change[1]
+	_check(fire.current_spell().charged_damage == 5 and fire.base_spell.charged_damage == 3, "the scene is untouched")
+	_check(wind.current_spell().radius == 18.0, "wind keeps its own radius")
+	_check(wind.current_spell().enemy_push.is_equal_approx(Vector2(420, -320)), "a push keeps its angle")
+	dev.play_button.pressed.emit()
+
+	# On a platform far from everything, with a tough slime.
+	player.global_position = _add_block(Vector2(0, -2000), Vector2(800, 16))
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	slime.max_health = 20
+	slime.health = 20
+	slime.global_position = player.global_position + Vector2(60, 0)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _cast_at(slime)
+	_check(await _wait_event("spell", "radius 30 charge 0.00"), "quick radius")
+	_check(slime.health == 18, "quick damage (hp %d)" % slime.health)
+	await _wait_until(func(): return not slime.is_stunned())
+	await _frames(30)
+	player.global_position.x = slime.global_position.x - 100.0
+	player.get_node("AnimatedSprite2D").flip_h = false
+	Input.action_press("attack")
+	await _frames(40)  # 0.67 s: full with the new 0.3 s, not with the default
+	_check(fire.charge() == 1.0, "charges faster (%.2f)" % fire.charge())
+	Input.action_release("attack")
+	_check(await _wait_event("spell", "radius 80 charge 1.00"), "charged radius")
+	_check(slime.health == 13, "charged damage (hp %d)" % slime.health)
+
+	# Kept after a reload, on the same tab; the reset only touches that tab.
+	await _load(GAME)
+	fire = _player().get_node("FireCaster")
+	dev = current_scene.get_node("PauseMenu").get_node("%DeveloperMenu")
+	_check(fire.current_spell().radius == 30.0, "kept after a reload")
+	await _tap_action("pause")
+	_check(dev.visible and dev.get_node("Scroll/Rows/fire_radius").visible, "pause goes back to the combat tab")
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(fire.current_spell().radius == 18.0, "combat back to the defaults")
+	_check(settings.tuning == {"speed": 150.0}, "movement changes stay")
+	dev.get_node("%MovementTab").pressed.emit()
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(settings.tuning.is_empty(), "everything back to the defaults")
+	dev.get_node("Header/BackButton").pressed.emit()
+	await _tap_action("pause")
 
 
 func _test_touch_defaults() -> void:
@@ -1332,7 +1436,7 @@ func _test_playthrough() -> void:
 				Input.action_release("jump")
 			if jump_target:
 				var dx := jump_target.global_position.x + jump_offset.x - player.global_position.x
-				move = clampf(dx / 4.0, -1.0, 1.0)
+				move = signf(dx) if absf(dx) > 3.0 else 0.0
 		else:
 			jump_target = null
 			var pos := player.global_position

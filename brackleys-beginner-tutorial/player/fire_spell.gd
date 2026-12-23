@@ -1,8 +1,9 @@
 extends Spell
 ## Fire: hurts every enemy in the burst, and also the knight if he is in it.
 
-## Damage to enemies: 1 on a quick cast, one more for each part of the charge,
-## up to this when full.
+## Damage to enemies: `damage` on a quick cast, one more for each part of the
+## charge, up to `charged_damage` when full.
+@export var damage := 1
 @export var charged_damage := 3
 ## How much stronger a full charge throws the enemies.
 @export var charged_knockback := 1.6
@@ -15,9 +16,9 @@ const CORE := Color(1.0, 0.96, 0.75)
 
 
 func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
-	var damage := 1 + floori((charged_damage - 1) * charge)
+	var dealt := damage + int((charged_damage - damage) * charge)
 	var push := Vector2(enemy.knockback.x * side, enemy.knockback.y)
-	enemy.take_hit(damage, self, push * lerpf(1.0, charged_knockback, charge))
+	enemy.take_hit(dealt, self, push * lerpf(1.0, charged_knockback, charge))
 
 
 func _affect_player(player: Player, _away: Vector2) -> void:
