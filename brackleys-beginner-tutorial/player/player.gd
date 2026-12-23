@@ -184,8 +184,10 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 func push(push_velocity: Vector2) -> void:
 	if not can_act():
 		return
-	velocity = push_velocity
+	# Thrown up, he keeps his run, so it works as a long jump.
+	velocity.y = push_velocity.y
 	if absf(push_velocity.x) > PUSH_MIN_SPEED:
+		velocity.x = push_velocity.x
 		_push_left = PUSH_TIME
 		if push_velocity.y < push_velocity.length() * 0.5:  # not when pushed down
 			velocity.y = minf(velocity.y, PUSH_LIFT)
@@ -296,7 +298,7 @@ func _jump() -> void:
 	Debug.event("player", "jump at %s%s" % [position.round(), kind])
 
 
-## The jump is wind magic: a puff under his feet, left behind in the level.
+## A puff of wind under his feet, left behind in the level.
 func _spawn_wind_gust() -> void:
 	var gust := WIND_GUST.instantiate()
 	gust.position = position

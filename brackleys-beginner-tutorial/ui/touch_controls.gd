@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
-## move, plus the fire, wind and pause buttons. A tap on fire casts straight
-## ahead and a tap on wind jumps; dragged out of their area, both aim their
-## spell (magic_button.gd). Each one presses the same input action the keyboard uses, so player.gd and
+## move, plus the fire, wind and pause buttons. A tap on a magic button casts
+## straight ahead; dragged out of its area, it aims its spell (magic_button.gd).
+## Each one presses the same input action the keyboard uses, so player.gd and
 ## pause_menu.gd need no changes. The controls only show when a touchscreen is
 ## present.
 ##

@@ -5,7 +5,7 @@ extends Node2D
 ## - Touch (ui/magic_button.gd): dragging out of the element's button (actions
 ##   <aim_prefix>_left/right/up/down) aims: only a dotted line shows the
 ##   bolt's path. Lift the finger to cast in that direction.
-## - `cast_action` (keyboard, or a tap on the fire button) casts straight ahead.
+## - `cast_action` (keyboard, or a tap on the element's button) casts straight ahead.
 ## No aiming or casting while hurt or dead.
 
 ## The projectile to cast: a scene whose script extends Spell.
@@ -88,7 +88,7 @@ func cast(direction: Vector2) -> bool:
 	spell.direction = direction
 	spell.global_position = global_position + direction * MUZZLE
 	# In the level, not under the knight, so it doesn't follow him.
-	player.get_parent().add_child(spell)
+	player.get_parent().add_child(spell, true)
 	Debug.event("spell", "cast dir (%.2f, %.2f) %s from %s" % [
 		direction.x, direction.y, spell.name, spell.global_position.round()])
 	return true

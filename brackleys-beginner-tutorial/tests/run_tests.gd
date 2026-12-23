@@ -64,7 +64,7 @@ func _run() -> void:
 	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
 	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
-	await _scenario("wind button: tap jumps, dragging out aims the wind", _test_wind_button)
+	await _scenario("wind button: tap casts ahead, dragging out aims, no jump", _test_wind_button)
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("wind burst pushes every slime near the impact", _test_wind_area)
 	await _scenario("wind burst throws the knight too", _test_wind_player)
@@ -710,41 +710,41 @@ func _test_wind_button() -> void:
 	var button: TouchScreenButton = touch.get_node("Jump")
 	var center: Vector2 = button.position + touch.control_size(button) / 2.0
 	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
-	# The finger down jumps at once; holding it gives the full height.
+	await _frames(5)
+	# A tap casts ahead when the finger lifts; it never jumps.
 	_screen_touch(center, true)
-	await _frames(3)
-	_check(not player.is_on_floor(), "jumps on the press")
-	_check(current_scene.get_children().any(func(n): return n.name.begins_with("WindGust")), "gust under the knight")
-	var top := await _jump_top(ground, 40)
-	_check(top >= 48.0, "holding is still the full jump (%.1f)" % top)
+	_check(await _jump_top(ground, 20) < 1.0, "no jump on the press")
+	_check(_cast_count() == before, "nothing cast while held")
 	_screen_touch(center, false)
-	await _wait_until(func(): return player.is_on_floor())
-	_check(not current_scene.get_children().any(func(n): return n.name.begins_with("WindGust")), "gust gone")
-	_check(_cast_count() == before, "a tap casts nothing")
-	# Dragging straight out: a hop, and the aim.
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00) WindSpell"), "tap casts wind ahead")
+	_check(await _jump_top(ground, 25) < 1.0, "no jump on the release")
+	# Dragging out aims, with his feet on the ground.
 	_screen_touch(center, true)
-	await _frames(4)
 	_screen_drag(center + Vector2(-150, 0))
-	top = await _jump_top(ground, 40)
-	_check(top < 30.0, "only a hop when aiming (%.1f)" % top)
+	_check(await _jump_top(ground, 10) < 1.0, "no hop when aiming")
 	_check(caster.is_aiming() and not player.get_node("FireCaster").is_aiming(), "aims the wind only")
 	_check(button.get_node("Ring").visible, "aim disc shown")
 	_screen_touch(center + Vector2(-150, 0), false)
 	_check(await _wait_event("spell", "cast dir (-1.00, 0.00) WindSpell"), "casts wind on release")
-	_check(player.is_on_floor(), "no second jump")
 	await _frames(25)
-	# Aiming later in the jump doesn't cut it.
+	# The wind is how he gets up on touch: running, down and far enough for the
+	# gaps the levels have.
+	Input.action_press("move_right")
+	await _frames(20)
+	var x := player.global_position.x
 	_screen_touch(center, true)
-	await _frames(14)
-	_screen_drag(center + Vector2(0, -150))
-	top = await _jump_top(ground, 40)
-	_check(top >= 48.0, "aiming in the air keeps the full jump (%.1f)" % top)
-	# Back onto the button drops the aim.
-	_screen_drag(center)
-	await _frames(3)
-	_screen_touch(center, false)
-	await _frames(5)
-	_check(not caster.is_aiming() and _cast_count() - before == 1, "aim dropped without casting")
+	_screen_drag(center + Vector2(0, 150))
+	await _frames(2)
+	x = player.global_position.x
+	_screen_touch(center + Vector2(0, 150), false)
+	_check(await _wait_event("player", "pushed"), "shot at the ground lifts him")
+	_check(player.velocity.x > 120.0, "without losing his run (%.0f)" % player.velocity.x)
+	_check(await _jump_top(ground, 30) > 65.0, "higher than a jump")
+	await _wait_until(func(): return player.is_on_floor())
+	Input.action_release("move_right")
+	var dx := player.global_position.x - x
+	_check(dx > 100.0, "as far as a jump (%.0f)" % dx)
+	_check(_cast_count() - before == 3, "one cast per touch")
 
 
 ## The highest point above `ground` over the next frames.
@@ -773,6 +773,17 @@ func _test_wind_push() -> void:
 	var dx := slime.global_position.x - start.x
 	_check(dx > 120.0, "thrown far away (dx=%.1f)" % dx)
 	_check(slime.health == slime.max_health and not slime.health_bar.visible, "not hurt")
+	# No damage: it never shows the hurt reaction, which has red frames...
+	var sprite: AnimatedSprite2D = slime.get_node("AnimatedSprite2D")
+	_check(sprite.animation == &"default", "no hurt animation (%s)" % sprite.animation)
+	# ...and a hurt slime thrown by the wind gets over it once it lands.
+	slime.global_position = start
+	slime.take_hit(1)
+	slime.take_hit(0, null, Vector2(200, -300))
+	_check(sprite.animation == &"hit", "hurt by the fire")
+	_check(await _wait_event("slime", "Slime landed"), "lands again")
+	await _frames(3)
+	_check(not slime.is_stunned() and sprite.animation == &"default", "back to normal after landing")
 
 
 func _test_wind_area() -> void:
@@ -850,6 +861,15 @@ func _test_wind_player() -> void:
 	_check(dx < -40.0, "thrown back (dx=%.1f)" % dx)
 	_check(slime.global_position.x > start.x + 100, "slime thrown the other way")
 	_check(player.health == player.stats.max_health and player.can_act(), "unhurt and in control")
+	# At the start of the level the step right ahead sends the wind back at him:
+	# the wall on the left keeps him from being thrown into the pit.
+	await _load(GAME)
+	player = _player()
+	await _wait_until(func(): return player.is_on_floor())
+	await _tap_action("attack_wind")
+	_check(await _wait_event("player", "pushed (-"), "thrown back by the step")
+	await _frames(60)
+	_check(player.is_on_floor() and player.global_position.y < 40.0, "still on the ground")
 
 
 func _cast_count() -> int:

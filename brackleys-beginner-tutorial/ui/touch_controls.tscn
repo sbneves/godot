@@ -85,7 +85,6 @@ texture_filter = 2
 texture_normal = ExtResource("7_fire")
 visibility_mode = 1
 script = ExtResource("8_magic")
-tap_action = "attack"
 
 [node name="Ring" type="Node2D" parent="Aim"]
 visible = false
@@ -98,10 +97,10 @@ z_index = 1
 [node name="Jump" type="TouchScreenButton" parent="."]
 texture_filter = 2
 texture_normal = ExtResource("4_wind")
-action = "jump"
 visibility_mode = 1
 script = ExtResource("8_magic")
 aim_prefix = "wind_aim"
+tap_action = "attack_wind"
 aim_color = Color(0.7, 0.95, 1, 1)
 
 [node name="Ring" type="Node2D" parent="Jump"]

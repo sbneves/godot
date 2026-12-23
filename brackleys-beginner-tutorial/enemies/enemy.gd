@@ -37,6 +37,7 @@ const WORLD_MASK := 1  # physics layer of the ground, walls and platforms
 var health: int
 var is_dead := false
 var health_bar: HealthBar
+var _stunned := false
 var _hit_left := 0.0
 var _flash_left := 0.0
 var _flash_material: ShaderMaterial
@@ -72,22 +73,22 @@ func _physics_process(delta: float) -> void:
 	_update_knockback(delta)
 	if is_dead:
 		return
-	if is_stunned():
-		_hit_left -= delta
+	if _stunned:
+		_hit_left = maxf(_hit_left - delta, 0.0)
 		# Never walks in the air: the stun lasts at least until it lands.
 		if _hit_left <= 0.0 and not _knocked:
-			_hit_left = 0.0
+			_stunned = false
 			_on_hit_recovered()
 		return
 	_move(delta)
 
 
 func is_stunned() -> bool:
-	return _hit_left > 0.0 or _knocked
+	return _stunned
 
 
 ## `push` replaces the enemy's own `knockback` and is used as it is, without
-## looking at where `source` is. With no damage, it is only pushed: no red flash and no health bar.
+## looking at where `source` is. With no damage, it is only pushed: no hurt reaction, red flash or health bar.
 func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 	if is_dead:
 		return
@@ -101,9 +102,11 @@ func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 	if health <= 0:
 		die()
 		return
+	_stunned = true
 	_hit_left = hit_time
 	_knock_back(source, push)
-	_on_hit()
+	if dmg > 0:
+		_on_hit()
 
 
 func die() -> void:
@@ -201,7 +204,7 @@ func _on_hit() -> void:
 	pass
 
 
-## The stun after a hit is over.
+## The stun after a hit or a push is over.
 func _on_hit_recovered() -> void:
 	pass
 

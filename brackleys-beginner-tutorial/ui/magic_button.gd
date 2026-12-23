@@ -1,8 +1,7 @@
 extends TouchScreenButton
-## A magic button: one for fire (Aim) and one for wind (Jump).
-## - Tap: fire casts straight ahead when the finger lifts (`tap_action`). Wind
-##   is the jump: it uses the button's own `action`, so he jumps as soon as the
-##   finger touches and holding still gives the full jump.
+## A magic button: one for fire (Aim) and one for wind (Jump, which is no longer
+## a jump button but keeps the name because saved layouts use it).
+## - Tap: casts straight ahead (`tap_action`) when the finger lifts.
 ## - Hold and drag out of the button: aims from the button's center to the
 ##   finger (actions <aim_prefix>_*); spell_caster.gd shows the line and casts
 ##   when the finger lifts. Dragging back onto the button drops the aim.
@@ -12,8 +11,8 @@ extends TouchScreenButton
 
 ## Which SpellCaster this button aims (the one with the same prefix).
 @export var aim_prefix := "aim"
-## Action pressed for a moment by a tap, when the finger lifts. Empty = none.
-@export var tap_action := ""
+## Action pressed for a moment by a tap, when the finger lifts.
+@export var tap_action := "attack"
 ## Aim disc; matches the spell's trajectory line.
 @export var aim_color := Color(1.0, 0.7, 0.35)
 
@@ -28,9 +27,6 @@ const RING_WIDTH := 4.0
 const CROSSHAIR_RADIUS := 17.0
 ## The button fades a little while aiming, so the disc stands out.
 const AIMING_ALPHA := 0.6
-## Dragging out this soon after the press (physics frames) means he wanted to
-## aim: the jump that already started is cut to a hop. Later, the jump goes on.
-const HOP_FRAMES := 10
 
 @onready var ring: Node2D = $Ring  # Drawn behind the button.
 @onready var crosshair: Node2D = $Crosshair
@@ -40,7 +36,6 @@ var _aiming := false
 var _direction := Vector2.ZERO
 ## Distance from the center at which the finger counts as out of the button.
 var _exit_radius := 0.0
-var _press_frame := 0
 
 
 func _ready() -> void:
@@ -61,7 +56,6 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			if _finger == -1 and is_visible_in_tree() and _rect().has_point(event.position):
 				_finger = event.index
-				_press_frame = Engine.get_physics_frames()
 				_exit_radius = maxf(_radius(), _from_center(event.position).length() + CORNER_SLACK)
 		elif event.index == _finger:
 			if event.canceled:
@@ -74,8 +68,6 @@ func _input(event: InputEvent) -> void:
 
 func _drag(offset: Vector2) -> void:
 	if offset.length() > (_radius() * RETURN_RATIO if _aiming else _exit_radius):
-		if not _aiming and action and Engine.get_physics_frames() - _press_frame <= HOP_FRAMES:
-			Input.action_release(action)
 		_aiming = true
 		_direction = offset.normalized()
 		_press_aim(_direction)
@@ -90,9 +82,8 @@ func _drag(offset: Vector2) -> void:
 func _release() -> void:
 	_finger = -1
 	if not _aiming:
-		if tap_action:
-			Debug.event("touch", "%s tapped" % tap_action)
-			_tap()
+		Debug.event("touch", "%s tapped" % tap_action)
+		_tap()
 		return
 	_aiming = false
 	_show_aim(false)
