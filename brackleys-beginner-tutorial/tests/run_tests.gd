@@ -80,7 +80,7 @@ func _run() -> void:
 	await _scenario("wind burst throws the knight too", _test_wind_player)
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
 	await _scenario("spells burst where the aim line ends, with any charge", _test_aim_matches)
-	await _scenario("the fire burst hurts the knight too", _test_fire_self)
+	await _scenario("the fire burst doesn't hurt the knight", _test_fire_self)
 	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
 	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
 	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
@@ -1124,13 +1124,14 @@ func _test_fire_self() -> void:
 	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
 	player.global_position = start
 	await _wait_until(func(): return player.is_on_floor())
-	# A full charge at his own feet: one heart, thrown up.
-	Input.action_press("aim_down")
-	await _frames(80)
-	Input.action_release("aim_down")
-	_check(await _wait_event("player", "took 1 damage from FireSpell hp 5 -> 4"), "hurt by his own fire")
-	_check(await _wait_event("player", "knocked back"), "knocked")
-	_check(await _jump_top(start.y, 20) > 5.0, "thrown up")
+	# Quick and fully charged, at his own feet.
+	for frames: int in [3, 80]:
+		Input.action_press("aim_down")
+		await _frames(frames)
+		Input.action_release("aim_down")
+		_check(await _wait_event("spell", "burst at"), "bursts at his feet")
+		_check(await _jump_top(start.y, 20) < 1.0, "not thrown")
+		_check(player.health == player.stats.max_health and player.can_act(), "unhurt and in control")
 
 
 func _test_wind_player() -> void:
@@ -1209,7 +1210,7 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 	_check(await _wait_until(func(): return heard.size() == 2), "cast and burst sound")
 	_check(heard == [element + "_cast.wav", element + "_burst.wav"], "in order: %s" % [heard])
 	_check(await _wait_until(func(): return not charging.playing), "charging sound stops")
-	# Losing the charge to a hit stops it too (fire at his feet has just hurt him).
+	# Losing the charge to a hit stops it too.
 	_check(await _wait_until(func(): return player.can_act() and not player.is_invulnerable()), "recovers")
 	_check(await _wait_until(func(): return player.is_on_floor()), "lands")
 	Input.action_press(cast)

@@ -1,5 +1,6 @@
 extends Spell
-## Fire: hurts every enemy in the burst, and also the knight if he is in it.
+## Fire: hurts every enemy in the burst. The knight isn't affected by his own fire,
+## unless `self_damage` is set.
 
 ## Damage to enemies: `damage` on a quick cast, one more for each part of the
 ## charge, up to `charged_damage` when full.
@@ -7,8 +8,9 @@ extends Spell
 @export var charged_damage := 3
 ## How much stronger a full charge throws the enemies.
 @export var charged_knockback := 1.6
-## Damage to the knight, whatever the charge.
-@export var self_damage := 1
+## Damage to the knight, whatever the charge, with the usual knockback. Zero = his
+## own fire doesn't touch him.
+@export var self_damage := 0
 
 const OUTER := Color(1.0, 0.3, 0.08)
 const MIDDLE := Color(1.0, 0.66, 0.15)
@@ -22,7 +24,8 @@ func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
 
 
 func _affect_player(player: Player, _away: Vector2) -> void:
-	player.take_damage(self_damage, self)
+	if self_damage > 0:
+		player.take_damage(self_damage, self)
 
 
 func _draw_bolt() -> void:
