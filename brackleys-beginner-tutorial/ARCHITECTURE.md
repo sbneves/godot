@@ -32,6 +32,7 @@ levels/      as fases
   keyboard_only.gd  o que está sob este nó só existe sem tela de toque
 objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
   goal.gd/.tscn    a chegada: encostar nela completa a fase
+  one_way_platform.tscn  bloco parado que se atravessa por baixo
   gate.gd/.tscn    portão que abre quando os inimigos ligados a ele morrem
 player/      o cavaleiro
   player.gd/.tscn  movimento, pulo, dano, morte

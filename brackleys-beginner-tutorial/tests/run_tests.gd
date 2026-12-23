@@ -1759,23 +1759,24 @@ func _test_tutorial_end() -> void:
 		var top: float = _level().get_node("Labels/" + text_name).global_position.y
 		var bottom_of_view := -TUTORIAL_TOP * 16.0 - 5.0 + 648.0 / 8
 		_check(top > bottom_of_view + 8.0, "%s only shows after a fall" % text_name)
-	# From the bottom of the pit, back up the steps on the left.
+	# From the bottom of the pit, back up the column of blocks on the left, passing
+	# through each one from below, only with quick wind.
 	await _stand(123.0, -1)
-	for step: Array in [[107.6, 2], [103.6, 4], [101.6, 6], [99.6, 8]]:
-		_bot_move(-1.0)
-		await _wait_until(func(): return player.global_position.x < step[0] * 16.0, 400)
-		_bot_move(0.0)
-		await _frames(15)
-		Input.action_press("attack_wind")
-		await _frames(3)
-		Input.action_release("attack_wind")
-		_bot_move(-1.0)
+	_bot_move(-1.0)
+	await _wait_until(func(): return player.global_position.x < 99.3 * 16.0, 400)
+	_bot_move(0.0)
+	await _frames(20)
+	for level: int in [1, 3, 5, 7, 9]:
+		await _tap_action("attack_wind")
 		await _frames(20)
 		await _wait_until(func(): return player.is_on_floor())
-		_check(absf(_height() - step[1]) < 0.1, "up to the step at %d (%.1f)" % [step[1], _height()])
-	# And from the step to the first ledge.
-	await _stand(98.7, 8)
-	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 103 * 16, "onto the ledge")
+		await _frames(20)
+		_check(absf(_height() - level) < 0.1, "through the block and onto it at %d (%.1f)" % [level, _height()])
+	# From the top one to the ledge of the long jump.
+	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 101 * 16, "onto the ledge")
+	# Coming from the gate: a quick hop goes over the column.
+	await _stand(96.7, TUTORIAL_TOP)
+	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 101 * 16, "a hop from the ground reaches the ledge")
 	await _stand(133.0, TUTORIAL_TOP)
 	_bot_move(1.0)
 	_check(await _wait_event("menu", "level complete"), "goal reached")
