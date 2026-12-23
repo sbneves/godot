@@ -100,6 +100,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 
 - `levels/tutorial.tscn` é a primeira fase de `LEVELS` (pedido do dono), com os textos **em português** e um trecho por mecânica: andar; vento rápido (degraus de 2 tiles); vento carregado (parede de 5 tiles); fogo rápido (um inimigo do outro lado de uma vala, que não alcança o cavaleiro); fogo carregado (grupo de 4); mira (um inimigo no alto e um na vala); vento carregado na diagonal para baixo (vãos de 8 tiles).
 - Portões (`objects/gate.tscn`) só abrem quando os inimigos do trecho morrem. Não há morte por queda: toda vala tem saída.
+- Nos trechos com portão, texto, inimigos e portão cabem na mesma tela vista da plataforma do texto (pedido do dono): beirada a uns 8 tiles do portão. O teste "fit in one screen" confere.
 - Os 8 tiles dos vãos finais e o teto 5 tiles acima deles são calculados: o vento carregado reto para baixo, o rápido e o pulo do teclado não atravessam. Ao mudar os valores do vento, rode os testes "tutorial: ...".
 - O teclado não mira: sem tela de toque, o terceiro portão começa aberto e há plataformas móveis nos vãos (`KeyboardHelp`).
 - Os textos usam fonte 32 com escala 0,25, para ficarem nítidos com o zoom 4 da câmera, e no máximo 3 linhas, para não passarem por baixo dos corações.
