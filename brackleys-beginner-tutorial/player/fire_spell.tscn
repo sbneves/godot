@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://player/fire_spell.gd" id="1_spell"]
-[ext_resource type="Script" path="res://player/fire_blast.gd" id="2_blast"]
+[ext_resource type="Texture2D" path="res://assets/sprites/fire_burst.png" id="2_blast"]
 [ext_resource type="AudioStream" path="res://assets/sounds/fire_cast.wav" id="3_cast"]
 [ext_resource type="AudioStream" path="res://assets/sounds/fire_burst.wav" id="4_burst"]
 
@@ -15,7 +15,7 @@ colors = PackedColorArray(1, 0.9, 0.5, 1, 1, 0.2, 0.05, 0)
 z_index = 6
 script = ExtResource("1_spell")
 tuning_name = "fire"
-blast_script = ExtResource("2_blast")
+blast_sheet = ExtResource("2_blast")
 cast_sound = ExtResource("3_cast")
 burst_sound = ExtResource("4_burst")
 

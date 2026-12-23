@@ -1,37 +1,57 @@
 class_name SpellBlast
 extends Node2D
-## The burst where a spell hits (spell.gd applies the effect). Only a visual:
-## it swells to `radius`, the area that is affected, and frees itself. This is
-## the wind one; fire_blast.gd draws the fire.
+## The burst where a spell hits (spell.gd applies the effect). Only a visual: it
+## plays the frames of `sheet` once and frees itself. Its edge is at `radius`, the
+## area that is affected, and nothing is drawn outside.
+## The sheets are made by tools/spell_fx/render.mjs, which has the same RADII,
+## MARGIN and FPS. They have one row per radius, so that a pixel keeps about the
+## same size with any charge; the nearest row is resized to fit exactly.
 
-const LIFETIME := 0.35
+const RADII: Array[int] = [18, 23, 29, 36, 44, 52]
+const MARGIN := 1
+const FPS := 30.0
 
-var color := Color(0.8, 0.97, 1.0)
-var glow := Color(0.45, 0.85, 1.0)
-
+var sheet: Texture2D
 var radius := 40.0
 var _age := 0.0
 
 
 func _process(delta: float) -> void:
 	_age += delta
-	if _age >= LIFETIME:
+	if frame() >= frame_count():
 		queue_free()
 	queue_redraw()
 
 
 func _draw() -> void:
-	var t := clampf(_age / LIFETIME, 0.0, 1.0)
-	var spread := 1.0 - pow(1.0 - t, 3.0)  # fast at first
-	_draw_blast(t, radius * lerpf(0.2, 1.0, spread), 1.0 - t * t)
+	if frame() >= frame_count():
+		return
+	var row := nearest_row()
+	var size := Vector2.ONE * _cell(RADII[row])
+	var top := 0
+	for i in row:
+		top += _cell(RADII[i])
+	var source := Rect2(Vector2(frame() * _cell(RADII[-1]), top), size)
+	var drawn := size * radius / RADII[row]
+	draw_texture_rect_region(sheet, Rect2(-drawn / 2.0, drawn), source)
 
 
-## `t`: 0..1 over its life. `size`: how far it has swollen.
-func _draw_blast(t: float, size: float, alpha: float) -> void:
-	draw_circle(Vector2.ZERO, size, Color(glow, 0.25 * alpha))
-	draw_arc(Vector2.ZERO, size, 0.0, TAU, 40, Color(color, 0.9 * alpha), 2.0 * (1.0 - 0.6 * t))
-	# Blades that whirl outwards.
-	for i in 5:
-		var angle := TAU * i / 5.0 + 2.5 * size / radius
-		draw_arc(Vector2.ZERO, size * 0.72, angle, angle + 0.8, 10, Color(color, alpha), 1.6)
-		draw_arc(Vector2.ZERO, size * 0.42, angle + 0.6, angle + 1.3, 8, Color(color, 0.8 * alpha), 1.2)
+func frame() -> int:
+	return int(_age * FPS)
+
+
+func frame_count() -> int:
+	return sheet.get_width() / _cell(RADII[-1])
+
+
+## The row whose size has to change the least to get to `radius`.
+func nearest_row() -> int:
+	var best := 0
+	for i in RADII.size():
+		if absf(log(radius / RADII[i])) < absf(log(radius / RADII[best])):
+			best = i
+	return best
+
+
+static func _cell(of_radius: int) -> int:
+	return 2 * (of_radius + MARGIN)
