@@ -198,6 +198,8 @@ func press() -> void:
 ## Works even if no physics frame saw the press or the aim.
 func release(direction: Vector2) -> void:
 	_button_held = false
+	if _holding and Input.is_action_pressed(cast_action):
+		return  # its key is still held (Space and the left click together): cast when it goes up
 	if _holding:
 		_finish(direction.normalized() if direction else _default_dir())
 

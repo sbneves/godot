@@ -91,6 +91,7 @@ func _run() -> void:
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 	await _scenario("W jumps too", _test_w_jumps)
+	await _scenario("Space works like the left click: charges and casts wind", _test_space_is_wind)
 	await _scenario("mouse: a click casts wind down and fire at the cursor", _test_mouse_click)
 	await _scenario("mouse: dragging aims, letting go casts there", _test_mouse_drag)
 	await _scenario("mouse: touches' emulated clicks and the pause don't cast", _test_mouse_ignored)
@@ -1540,6 +1541,32 @@ func _test_w_jumps() -> void:
 	var w := InputEventKey.new()
 	w.physical_keycode = KEY_W
 	_check(InputMap.action_has_event(&"jump", w), "W is bound to jump")
+
+
+func _test_space_is_wind() -> void:
+	var player := await _mouse_ready()
+	var wind: Node2D = player.get_node("WindCaster")
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	space.pressed = true
+	Input.parse_input_event(space)
+	Input.flush_buffered_events()
+	await _frames(2)
+	_check(Input.is_action_pressed("attack_wind") and not Input.is_action_pressed("jump"), "Space is wind, not jump")
+	await _frames(60)
+	_check(wind.charge() > 0.3, "holding Space charges the wind (%.2f)" % wind.charge())
+	# The mouse joins in and lets go first: still charging until Space goes up.
+	_mouse_button(Vector2(500, 300), MOUSE_BUTTON_LEFT, true)
+	await _frames(5)
+	_mouse_button(Vector2(500, 300), MOUSE_BUTTON_LEFT, false)
+	await _frames(5)
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while Space is held")
+	space = space.duplicate()
+	space.pressed = false
+	Input.parse_input_event(space)
+	Input.flush_buffered_events()
+	_check(await _wait_event("spell", "cast dir (0.00, 1.00) WindSpell"), "letting go of Space casts the wind down")
+	_check(events[cursor - 1][1].get_slice("charge ", 1).to_float() > 0.3, "charged")
 
 
 ## Mouse tests stand still on the level 1 floor, facing right.
