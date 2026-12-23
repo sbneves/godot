@@ -5,7 +5,7 @@ extends Node
 ## - The run's score (coins). Objects add to it with `add_coins()`, and anything
 ##   that shows it listens to `score_changed`; nobody needs a path to a node.
 ## To add a level: create a scene in levels/ (see ARCHITECTURE.md) and append
-## its path to LEVELS. The main menu makes a button for each one.
+## its path and title to LEVELS. The main menu makes a button for each one.
 
 signal score_changed(score: int)
 ## The knight reached the goal of the current level (game.gd reacts to it).
@@ -13,9 +13,11 @@ signal level_completed
 
 const MAIN_MENU := "res://ui/main_menu.tscn"
 const GAME := "res://game/game.tscn"
-const LEVELS: Array[String] = [
-	"res://levels/level_01.tscn",
-]
+## The levels of the game, in order: path -> title in the menu.
+const LEVELS: Dictionary[String, String] = {
+	"res://levels/tutorial.tscn": "Tutorial",
+	"res://levels/level_01.tscn": "Level 1",
+}
 ## Test levels: path -> title in the menu. They are not part of the game, so
 ## they never come up as the "next level".
 const SANDBOXES: Dictionary[String, String] = {
@@ -24,7 +26,7 @@ const SANDBOXES: Dictionary[String, String] = {
 }
 
 ## Path of the level being played, chosen in the main menu.
-var _level_path := LEVELS[0]
+var _level_path: String = LEVELS.keys()[0]
 var score := 0
 ## Score when the current level started; a restart goes back to it, so coins
 ## picked up before dying don't count twice.
@@ -36,7 +38,7 @@ func current_level_path() -> String:
 
 
 func has_next_level() -> bool:
-	return not SANDBOXES.has(_level_path) and LEVELS.find(_level_path) + 1 < LEVELS.size()
+	return LEVELS.has(_level_path) and _level_path != LEVELS.keys()[-1]
 
 
 ## New run from the level picked in the main menu.
@@ -77,7 +79,8 @@ func next_level() -> void:
 		Debug.event("scene", "last level done")
 		go_to_main_menu()
 		return
-	_level_path = LEVELS[LEVELS.find(_level_path) + 1]
+	var paths := LEVELS.keys()
+	_level_path = paths[paths.find(_level_path) + 1]
 	_score_at_level_start = score
 	Debug.event("scene", "next level: %s" % _level_name())
 	Transition.change_scene(GAME)
