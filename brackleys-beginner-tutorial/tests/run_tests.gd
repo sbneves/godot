@@ -1754,9 +1754,14 @@ func _test_tutorial_diagonal() -> void:
 func _test_tutorial_end() -> void:
 	await _start_tutorial()
 	var player := _player()
+	# From the ledges the pit's floor and texts are out of sight.
+	for text_name: String in ["PitHint", "PitHint2"]:
+		var top: float = _level().get_node("Labels/" + text_name).global_position.y
+		var bottom_of_view := -TUTORIAL_TOP * 16.0 - 5.0 + 648.0 / 8
+		_check(top > bottom_of_view + 8.0, "%s only shows after a fall" % text_name)
 	# From the bottom of the pit, back up the steps on the left.
-	await _stand(123.0, 2)
-	for step: Array in [[103.6, 4], [101.6, 6], [99.6, 8]]:
+	await _stand(123.0, -1)
+	for step: Array in [[107.6, 2], [103.6, 4], [101.6, 6], [99.6, 8]]:
 		_bot_move(-1.0)
 		await _wait_until(func(): return player.global_position.x < step[0] * 16.0, 400)
 		_bot_move(0.0)
