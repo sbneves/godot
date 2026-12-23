@@ -6,7 +6,7 @@ extends Spell
 @export var charged_damage := 3
 ## How much stronger a full charge throws the enemies.
 @export var charged_knockback := 1.6
-## Damage to the knight, whatever the charge (he has very few hearts).
+## Damage to the knight, whatever the charge.
 @export var self_damage := 1
 
 const OUTER := Color(1.0, 0.3, 0.08)

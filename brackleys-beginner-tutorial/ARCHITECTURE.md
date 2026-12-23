@@ -10,15 +10,16 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   music.gd/.tscn   Music: música de fundo, de fase e de morte
   transition.gd    Transition: fade para preto ao trocar de cena
   game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
+  impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
   settings.gd      Settings: volumes e layout dos controles de toque (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
-  health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano
+  health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano e quebra na morte
   flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos)
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
   enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
-  slime/           o slime (só o movimento e as reações dele)
+  slime/           o slime (movimento, reações e as gotas da morte, slime_splat.gd)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
@@ -71,7 +72,8 @@ tests/       testes headless (fora da exportação)
   sua `HealthBar`, escondida até o primeiro dano.
 - **Dano em inimigos**: a explosão da magia (`Spell`) chama
   `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
-  knockback e pisca o sprite em vermelho.
+  knockback e pisca o sprite em vermelho. O golpe fatal também empurra (mais
+  forte, `death_knockback`), pisca em branco e usa o `Impact`.
 - **Habilidades**: ficam em nós filhos do Player (como o `FireCaster`) e
   perguntam `player.can_act()` antes de agir.
 
@@ -93,8 +95,9 @@ tests/       testes headless (fora da exportação)
 
 ### Novo inimigo
 1. Crie `enemies/<nome>/<nome>.gd` com `extends Enemy`. Escreva só `_move()`
-   e, se quiser, `_on_hit()`, `_on_hit_recovered()` e `_on_death()` (que
-   precisa liberar o nó no fim; o padrão é `queue_free()`).
+   e, se quiser, `_on_hit()`, `_on_hit_recovered()`, `_on_landed()` e `_on_death()` (que
+   precisa liberar o nó no fim; o padrão é `queue_free()`). `_on_death()` roda
+   no golpe, com o inimigo ainda voando; para esperar o chão, veja o slime.
 2. Na cena: raiz `Node2D` com esse script, um `AnimatedSprite2D` e um filho
    **direto** `HitBox` (Area2D com `components/hitbox.gd`, `collision_mask = 2`
    e um `CollisionShape2D`). O HitBox fere o cavaleiro e é o alvo da magia.
