@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c40c7otyaku27"
-path="res://.godot/imported/touch_magic.svg-45094e3964beb28a033b9b6be2bdda97.ctex"
+uid="uid://bkcfbdy82byl8"
+path="res://.godot/imported/touch_fire.svg-c992053dfbb67f75e5c2054e8d2ae4cb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/touch_magic.svg"
-dest_files=["res://.godot/imported/touch_magic.svg-45094e3964beb28a033b9b6be2bdda97.ctex"]
+source_file="res://assets/ui/touch_fire.svg"
+dest_files=["res://.godot/imported/touch_fire.svg-c992053dfbb67f75e5c2054e8d2ae4cb.ctex"]
 
 [params]
 

@@ -1,8 +1,8 @@
 extends CanvasLayer
 ## On-screen controls for touch devices (iPhone/iPad): a fixed analog stick to
-## move, plus magic, jump and pause buttons. The magic button casts straight
-## ahead on a tap and aims when dragged out of its area (magic_button.gd). Each
-## one presses the same input action the keyboard uses, so player.gd and
+## move, plus the fire, wind and pause buttons. A tap on a magic button casts
+## straight ahead; dragged out of its area, it aims its spell (magic_button.gd).
+## Each one presses the same input action the keyboard uses, so player.gd and
 ## pause_menu.gd need no changes. The controls only show when a touchscreen is
 ## present.
 ##
@@ -16,7 +16,7 @@ signal editing_finished
 const BUTTON_SIZE := 96.0
 const MIN_MARGIN := 24.0
 ## Default centers, measured from the screen edges (Sergio's own layout). The
-## move stick, magic button and jump button share the same height.
+## move stick, fire button and wind button share the same height.
 const CENTER_FROM_BOTTOM := 242.0
 const MOVE_FROM_LEFT := 282.0
 const AIM_FROM_RIGHT := 333.0
@@ -24,9 +24,9 @@ const JUMP_FROM_RIGHT := 132.0
 const SCALE_STEP := 0.1
 
 @onready var joystick: VirtualJoystick = $Joystick
-## Named Aim because saved layouts use the node name.
-@onready var magic_button: TouchScreenButton = $Aim
-@onready var jump_button: TouchScreenButton = $Jump
+## Named Aim and Jump because saved layouts use the node names.
+@onready var fire_button: TouchScreenButton = $Aim
+@onready var wind_button: TouchScreenButton = $Jump
 @onready var pause_button: TouchScreenButton = $Pause
 @onready var edit_overlay: Control = $EditOverlay
 @onready var edit_bar: Control = $EditBar
@@ -88,8 +88,8 @@ func _layout() -> void:
 	# Default spots. The three main controls are placed by their center, so
 	# they stay level with each other at any size.
 	_center_at(joystick, Vector2(left + MOVE_FROM_LEFT, center_y))
-	_center_at(magic_button, Vector2(right - AIM_FROM_RIGHT, center_y))
-	_center_at(jump_button, Vector2(right - JUMP_FROM_RIGHT, center_y))
+	_center_at(fire_button, Vector2(right - AIM_FROM_RIGHT, center_y))
+	_center_at(wind_button, Vector2(right - JUMP_FROM_RIGHT, center_y))
 	pause_button.position = Vector2(
 		right - MIN_MARGIN - control_size(pause_button).x, top + MIN_MARGIN)
 
@@ -98,8 +98,8 @@ func _layout() -> void:
 		_defaults[c.name] = c.position
 		c.position = _clamp_to_view(c, c.position + Settings.touch_offset(c.name))
 	edit_overlay.queue_redraw()
-	Debug.event("touch", "layout view %s stick %s magic %s jump %s pause %s" % [
-		view_size, joystick.position, magic_button.position, jump_button.position, pause_button.position])
+	Debug.event("touch", "layout view %s stick %s fire %s wind %s pause %s" % [
+		view_size, joystick.position, fire_button.position, wind_button.position, pause_button.position])
 
 
 func control_size(c: CanvasItem) -> Vector2:
@@ -138,7 +138,7 @@ func start_editing() -> void:
 	# Disabled nodes still draw but stop pressing their actions.
 	for c in adjustable_controls():
 		c.process_mode = Node.PROCESS_MODE_DISABLED
-	_selected = jump_button
+	_selected = wind_button
 	edit_bar.show()
 	edit_overlay.show()
 	_update_edit_label()
@@ -218,8 +218,10 @@ func _update_edit_label() -> void:
 func _display_name(c: CanvasItem) -> String:
 	if c == joystick:
 		return "Move"
-	if c == magic_button:
-		return "Magic"
+	if c == fire_button:
+		return "Fire"
+	if c == wind_button:
+		return "Wind"
 	return c.name
 
 

@@ -47,6 +47,14 @@ const STRETCH_JUMP := Vector2(0.85, 1.15)
 const SQUASH_LAND := Vector2(1.15, 0.85)
 const SQUASH_MIN_SPEED := 150.0
 const SQUASH_RECOVERY := 1.5  # scale units per second
+## Thrown sideways faster than this (see push()), for PUSH_TIME he keeps only
+## PUSH_CONTROL of his running acceleration: otherwise he would stop at once.
+const PUSH_MIN_SPEED := 60.0
+const PUSH_TIME := 0.3
+const PUSH_CONTROL := 0.15
+## A sideways push also lifts him a little, off the ground's friction.
+const PUSH_LIFT := -130.0
+const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
 
@@ -59,6 +67,7 @@ var _was_on_floor := true
 var _stun_left := 0.0
 var _invulnerable_left := 0.0
 var _shake := 0.0
+var _push_left := 0.0
 var _coyote_left := 0.0
 var _jump_buffer_left := 0.0
 ## Rising or falling from a jump (not a ledge or a knockback).
@@ -161,12 +170,37 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	play(ANIM_DAMAGE)
 	hurt_sound.play()
 	_reset_jump()
+	_push_left = 0.0
 	_stun_left = stats.stun_time
 	_invulnerable_left = stats.invulnerable_time
 	Debug.event("player", "invulnerable for %.1f s" % stats.invulnerable_time)
 	_knock_back(source)
 	_shake = SHAKE_HIT
 	_hit_stop(HIT_STOP)
+
+
+## Throws him at `push_velocity` without hurting him or taking the control away
+## (his own wind magic, wind_spell.gd).
+func push(push_velocity: Vector2) -> void:
+	if not can_act():
+		return
+	# Thrown up, he keeps his run, so it works as a long jump.
+	velocity.y = push_velocity.y
+	if absf(push_velocity.x) > PUSH_MIN_SPEED:
+		# Along with his run, the faster of the two; against it, only the push.
+		if push_velocity.x * velocity.x < 0.0 or absf(push_velocity.x) > absf(velocity.x):
+			velocity.x = push_velocity.x
+		_push_left = PUSH_TIME
+		if push_velocity.y < push_velocity.length() * 0.5:  # not when pushed down
+			velocity.y = minf(velocity.y, PUSH_LIFT)
+	# Not a jump: letting go of the button must not cut it.
+	_reset_jump()
+	Debug.event("player", "pushed %s" % velocity.round())
+
+
+## Where his spells come from.
+func cast_origin() -> Vector2:
+	return $FireCaster.global_position
 
 
 ## For pickups (not used yet): restores health up to the maximum.
@@ -228,7 +262,8 @@ func _apply_gravity(delta: float) -> void:
 
 
 func _handle_jump(delta: float) -> void:
-	if is_on_floor():
+	# (velocity.y < 0: pushed up this very frame, already leaving the floor.)
+	if is_on_floor() and velocity.y >= 0.0:
 		_coyote_left = stats.coyote_time
 		_jumping = false
 	else:
@@ -261,7 +296,15 @@ func _jump() -> void:
 	_jumping = true
 	velocity.y = stats.jump_velocity
 	_squash(STRETCH_JUMP)
+	_spawn_wind_gust()
 	Debug.event("player", "jump at %s%s" % [position.round(), kind])
+
+
+## A puff of wind under his feet, left behind in the level.
+func _spawn_wind_gust() -> void:
+	var gust := WIND_GUST.instantiate()
+	gust.position = position
+	get_parent().add_child(gust)
 
 
 func _reset_jump() -> void:
@@ -287,6 +330,8 @@ func _handle_run(delta: float) -> void:
 		rate = stats.turn_acceleration
 	else:
 		rate = stats.ground_acceleration if is_on_floor() else stats.air_acceleration
+	if _push_left > 0.0:
+		rate *= PUSH_CONTROL
 	velocity.x = move_toward(velocity.x, direction * stats.speed, rate * delta)
 
 
@@ -318,6 +363,7 @@ func _play_movement_animation() -> void:
 
 
 func _update_timers(delta: float) -> void:
+	_push_left = maxf(_push_left - delta, 0.0)
 	if _stun_left > 0.0:
 		_stun_left -= delta
 		if _stun_left <= 0.0 and player_state == PlayerState.DAMAGE:

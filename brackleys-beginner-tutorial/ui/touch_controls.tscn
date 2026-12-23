@@ -1,10 +1,10 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/touch_controls.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/ui/touch_jump.svg" id="4_jump"]
+[ext_resource type="Texture2D" path="res://assets/ui/touch_wind.svg" id="4_wind"]
 [ext_resource type="Texture2D" path="res://assets/ui/touch_pause.svg" id="5_pause"]
 [ext_resource type="FontFile" path="res://assets/fonts/PixelOperator8.ttf" id="6_regular"]
-[ext_resource type="Texture2D" path="res://assets/ui/touch_magic.svg" id="7_magic"]
+[ext_resource type="Texture2D" path="res://assets/ui/touch_fire.svg" id="7_fire"]
 [ext_resource type="Script" path="res://ui/magic_button.gd" id="8_magic"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_base"]
@@ -82,7 +82,7 @@ theme_override_styles/pressed_tip = SubResource("StyleBox_tip_pressed")
 
 [node name="Aim" type="TouchScreenButton" parent="."]
 texture_filter = 2
-texture_normal = ExtResource("7_magic")
+texture_normal = ExtResource("7_fire")
 visibility_mode = 1
 script = ExtResource("8_magic")
 
@@ -96,9 +96,19 @@ z_index = 1
 
 [node name="Jump" type="TouchScreenButton" parent="."]
 texture_filter = 2
-texture_normal = ExtResource("4_jump")
-action = "jump"
+texture_normal = ExtResource("4_wind")
 visibility_mode = 1
+script = ExtResource("8_magic")
+aim_prefix = "wind_aim"
+aim_color = Color(0.7, 0.95, 1, 1)
+
+[node name="Ring" type="Node2D" parent="Jump"]
+visible = false
+show_behind_parent = true
+
+[node name="Crosshair" type="Node2D" parent="Jump"]
+visible = false
+z_index = 1
 
 [node name="Pause" type="TouchScreenButton" parent="."]
 texture_filter = 2

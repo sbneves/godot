@@ -6,7 +6,7 @@ extends Node2D
 ## `_on_death()`). Hurting the knight is done by a HitBox child.
 ##
 ## Contract used by the rest of the game:
-## - spell.gd calls `take_hit(damage, source)` on the parent of the area it
+## - spell.gd calls `take_hit(damage, source, push)` on the parent of the area it
 ##   touches, so the HitBox must be a direct child of the enemy.
 ## - Enemies sit in the "enemies" group (handy for counting or for a future
 ##   "kill them all" goal).
@@ -37,6 +37,7 @@ const WORLD_MASK := 1  # physics layer of the ground, walls and platforms
 var health: int
 var is_dead := false
 var health_bar: HealthBar
+var _stunned := false
 var _hit_left := 0.0
 var _flash_left := 0.0
 var _flash_material: ShaderMaterial
@@ -72,35 +73,40 @@ func _physics_process(delta: float) -> void:
 	_update_knockback(delta)
 	if is_dead:
 		return
-	if is_stunned():
-		_hit_left -= delta
+	if _stunned:
+		_hit_left = maxf(_hit_left - delta, 0.0)
 		# Never walks in the air: the stun lasts at least until it lands.
 		if _hit_left <= 0.0 and not _knocked:
-			_hit_left = 0.0
+			_stunned = false
 			_on_hit_recovered()
 		return
 	_move(delta)
 
 
 func is_stunned() -> bool:
-	return _hit_left > 0.0 or _knocked
+	return _stunned
 
 
-func take_hit(dmg: int, source: Node = null) -> void:
+## `push` replaces the enemy's own `knockback` and is used as it is, without
+## looking at where `source` is. With no damage, it is only pushed: no hurt reaction, red flash or health bar.
+func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 	if is_dead:
 		return
 	var new_health: int = max(health - dmg, 0)
 	Debug.event(debug_category, "%s took %d damage from %s hp %d -> %d" % [
 		name, dmg, source.name if source else "?", health, new_health])
-	health = new_health
-	health_bar.set_health(health, max_health)
-	_flash_left = FLASH_TIME
+	if dmg > 0:
+		health = new_health
+		health_bar.set_health(health, max_health)
+		_flash_left = FLASH_TIME
 	if health <= 0:
 		die()
 		return
+	_stunned = true
 	_hit_left = hit_time
-	_knock_back(source)
-	_on_hit()
+	_knock_back(source, push)
+	if dmg > 0:
+		_on_hit()
 
 
 func die() -> void:
@@ -128,8 +134,8 @@ func _update_flash(delta: float) -> void:
 		"amount", FLASH_AMOUNT if is_red and _flash_left > 0.0 else 0.0)
 
 
-## Pushes the enemy up and away from what hit it.
-func _knock_back(source: Node) -> void:
+## Pushes the enemy up and away from what hit it, or exactly by `push` if given.
+func _knock_back(source: Node, push: Vector2) -> void:
 	if knockback == Vector2.ZERO:
 		return
 	var away := 0.0
@@ -143,7 +149,7 @@ func _knock_back(source: Node) -> void:
 		_ground_y = global_position.y
 		_has_ground = _is_ground_at(global_position.x)
 	_knocked = true
-	_knock_velocity = Vector2(knockback.x * away, knockback.y)
+	_knock_velocity = Vector2(knockback.x * away, knockback.y) if push == Vector2.ZERO else push
 	Debug.event(debug_category, "%s knocked back %s" % [name, _knock_velocity])
 
 
@@ -198,7 +204,7 @@ func _on_hit() -> void:
 	pass
 
 
-## The stun after a hit is over.
+## The stun after a hit or a push is over.
 func _on_hit_recovered() -> void:
 	pass
 

@@ -34,7 +34,11 @@ player/      o cavaleiro
   player_stats.gd  PlayerStats: números e aparência do personagem
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
-  spell_caster.gd, spell.gd/.tscn   a magia
+  spell_caster.gd  mira e dispara uma magia (um nó por elemento no Player)
+  spell.gd         Spell: base dos projéteis
+  fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
+  wind_gust.gd/.tscn   a rajada sob os pés ao pular
+  spell_blast.gd, fire_blast.gd   as explosões das magias (só o visual)
 ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
 tests/       testes headless (fora da exportação)
 ```
@@ -65,10 +69,10 @@ tests/       testes headless (fora da exportação)
 - **Vida na tela**: o `game.gd` liga `Player.health_changed` à `ui/hud.tscn`,
   que desenha um coração por ponto de `max_health`. Todo `Enemy` cria sozinho a
   sua `HealthBar`, escondida até o primeiro dano.
-- **Dano em inimigos**: a magia chama `take_hit(dano, origem)` no pai da área
-  que acertou. Todo `Enemy` tem esse método, que já dá o
+- **Dano em inimigos**: a explosão da magia (`Spell`) chama
+  `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
   knockback e pisca o sprite em vermelho.
-- **Habilidades**: ficam em nós filhos do Player (como o `SpellCaster`) e
+- **Habilidades**: ficam em nós filhos do Player (como o `FireCaster`) e
   perguntam `player.can_act()` antes de agir.
 
 ## Receitas
@@ -107,8 +111,12 @@ tests/       testes headless (fora da exportação)
   animações `idle`, `run`, `jump`, `damage` e `death` (copie
   `knight_frames.tres` trocando a textura) e ponha em `sprite_frames` do
   PlayerStats.
-- Nova magia: copie `player/spell.tscn`, mude `speed`, `damage`, cores... e
-  ponha em `spell_scene` do `SpellCaster`.
+- Nova magia: copie `player/fire_spell.tscn` e `fire_spell.gd` (que estende
+  `Spell`), mude `speed`, `radius`, `charged_radius`, o desenho
+  (`_draw_bolt()`) e o efeito (`_affect_enemy()`, `_affect_player()`, que usam
+  `charge` de 0 a 1), e crie no Player outro nó com `spell_caster.gd`, com a
+  cena em `spell_scene` e ações próprias em `aim_prefix` e `cast_action`
+  (declaradas no `project.godot`).
 
 ### Novo perigo (espinhos, lava...)
 Uma Area2D com `components/hitbox.gd`, `collision_mask = 2`, um
