@@ -1,12 +1,13 @@
 extends Node
 ## Player preferences (autoload `Settings`): music and effects volume, the
 ## position and size of each on-screen touch control, and the Developer menu's
-## movement and spell changes. Saved to
+## movement and spell changes and FPS counter. Saved to
 ## user://settings.cfg (on the Web the browser keeps it in IndexedDB), so they
 ## survive reloads.
 
 signal touch_layout_changed
 signal tuning_changed
+signal show_fps_changed
 
 const PATH := "user://settings.cfg"
 ## Saved offsets are relative to the default spots in touch_controls.gd. Rename
@@ -26,6 +27,8 @@ var touch_layout := {}
 ## "<spell>/<property>" (such as "fire/radius") -> number, which Spell applies
 ## over its scene.
 var tuning := {}
+## The FPS counter on the HUD, also set in Pause > Developer.
+var show_fps := false
 ## Tests turn this off so they neither read nor overwrite the real file.
 var persist := true
 
@@ -91,6 +94,12 @@ func reset_tuning(properties: Array[String]) -> void:
 	tuning_changed.emit()
 
 
+func set_show_fps(value: bool) -> void:
+	show_fps = value
+	Debug.event("settings", "fps counter %s" % ("on" if value else "off"))
+	show_fps_changed.emit()
+
+
 func save() -> void:
 	Debug.event("settings", "saved music %.2f sfx %.2f touch %s" % [
 		music_volume, sfx_volume, touch_layout])
@@ -101,6 +110,7 @@ func save() -> void:
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
 	cfg.set_value("developer", "tuning", tuning)
+	cfg.set_value("developer", "show_fps", show_fps)
 	cfg.save(PATH)
 
 
@@ -113,13 +123,16 @@ func load_settings() -> void:
 		touch_layout = layout if layout is Dictionary else {}
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
 		tuning = saved_tuning if saved_tuning is Dictionary else {}
+		show_fps = cfg.get_value("developer", "show_fps", false)
 	else:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
 		touch_layout = {}
 		tuning = {}
+		show_fps = false
 	touch_layout_changed.emit()
 	tuning_changed.emit()
+	show_fps_changed.emit()
 
 
 func _apply_volume(bus: String, value: float) -> void:

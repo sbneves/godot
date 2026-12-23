@@ -5,6 +5,7 @@ extends VBoxContainer
 ## player/knight.tres and of the spell scenes, and are saved with the other
 ## settings; those files never change. A changed value is shown in yellow and listed at the bottom,
 ## so one screenshot is enough to pass the numbers on.
+## The FPS button switches the counter of the HUD (fps_counter.gd) on and off.
 ## To expose another PlayerStats number, add a line to ROWS; for a number of a
 ## spell, add one to COMBAT_ROWS, as "<tuning_name of the spell>/<property>".
 
@@ -77,6 +78,7 @@ var _combat_nodes: Array[Control] = []
 @onready var _section_template: Label = %SectionTemplate
 @onready var _movement_tab: Button = %MovementTab
 @onready var _combat_tab: Button = %CombatTab
+@onready var _fps_button: Button = %FpsButton
 @onready var _scroll: ScrollContainer = $Scroll
 @onready var _jump_info: Label = %JumpInfo
 @onready var _changed_info: Label = %ChangedInfo
@@ -92,6 +94,14 @@ func _ready() -> void:
 	%BackButton.pressed.connect(back_pressed.emit)
 	%ResetButton.pressed.connect(_reset_tab)
 	Settings.tuning_changed.connect(refresh)
+	_fps_button.toggled.connect(Settings.set_show_fps)
+	Settings.show_fps_changed.connect(_show_fps_state)
+	_show_fps_state()
+
+
+func _show_fps_state() -> void:
+	_fps_button.set_pressed_no_signal(Settings.show_fps)
+	_fps_button.text = "FPS: On" if Settings.show_fps else "FPS: Off"
 
 
 func _add_rows(rows: Array, nodes: Array[Control]) -> void:

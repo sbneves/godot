@@ -64,6 +64,18 @@ text = "Combat"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="FpsButton" type="Button" parent="Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 48)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 0.85, 0.2, 1)
+theme_override_fonts/font = ExtResource("3_regular")
+theme_override_font_sizes/font_size = 20
+toggle_mode = true
+text = "FPS: Off"
+
 [node name="ResetButton" type="Button" parent="Header"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 48)
