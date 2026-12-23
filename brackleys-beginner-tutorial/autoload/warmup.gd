@@ -7,15 +7,10 @@ extends Node
 
 const FLASH_SHADER := preload("res://components/flash.gdshader")
 const SLIME := preload("res://assets/sprites/slime_green.png")
-## Their Trail and Burst particles are drawn.
+## Their Trail and Burst particles are drawn, and the frames of their bursts.
 const SPELLS: Array[PackedScene] = [
 	preload("res://player/fire_spell.tscn"),
 	preload("res://player/wind_spell.tscn"),
-]
-## Scripts and scenes of effects that only draw and free themselves.
-const BLASTS: Array[Script] = [
-	preload("res://player/spell_blast.gd"),
-	preload("res://player/fire_blast.gd"),
 ]
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 ## Kept here, they stay loaded and so stay decoded. The music is not in the
@@ -63,9 +58,10 @@ func draw_effects() -> CanvasLayer:
 			var particles: CPUParticles2D = spell.get_node(part).duplicate()
 			particles.emitting = true
 			layer.add_child(particles)
+		var blast := SpellBlast.new()
+		blast.sheet = spell.blast_sheet
+		layer.add_child(blast)
 		spell.free()
-	for script in BLASTS:
-		layer.add_child(script.new())
 	layer.add_child(WIND_GUST.instantiate())
 	# An enemy, whose flash shader is its own from the start.
 	var enemy := Sprite2D.new()

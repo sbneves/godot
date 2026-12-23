@@ -66,6 +66,7 @@ func _run() -> void:
 	await _scenario("developer menu changes the spells live", _test_developer_combat)
 	await _scenario("developer menu shows the fps counter", _test_developer_fps)
 	await _scenario("warmup covers every sound effect in use", _test_warmup)
+	await _scenario("the drawing of a burst fills its area and no more", _test_burst_drawing)
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
@@ -719,6 +720,40 @@ func _test_warmup() -> void:
 	_check(effects.get_child_count() == 8, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
+
+
+## The sheets come from tools/spell_fx/render.mjs, with the sizes of spell_blast.gd.
+func _test_burst_drawing() -> void:
+	var blast_script: Script = load("res://player/spell_blast.gd")
+	var radii: Array = blast_script.RADII
+	var margin: int = blast_script.MARGIN
+	var column: int = 2 * (radii[-1] + margin)
+	for element in ["fire", "wind"]:
+		var image: Image = load("res://assets/sprites/%s_burst.png" % element).get_image()
+		var top := 0
+		for radius: int in radii:
+			var side := 2 * (radius + margin)
+			var farthest := 0.0
+			for frame in image.get_width() / column:
+				for y in side:
+					for x in side:
+						if image.get_pixel(frame * column + x, top + y).a > 0.0:
+							farthest = maxf(farthest, (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(Vector2(side, side) / 2.0))
+			_check(farthest <= radius and farthest > radius - 1.5, "%s %d px reaches %.1f" % [element, radius, farthest])
+			top += side
+		_check(image.get_height() == top and image.get_width() % column == 0, "%s sheet size %s" % [element, image.get_size()])
+	# Between two of the drawn sizes, the nearest one is resized.
+	for spell in ["fire", "wind"]:
+		var blast: Node2D = blast_script.new()
+		var scene: Node = load("res://player/%s_spell.tscn" % spell).instantiate()
+		blast.sheet = scene.blast_sheet
+		scene.free()
+		for case in [[4.0, 18], [18.0, 18], [35.0, 36], [52.0, 52], [120.0, 52]]:
+			blast.radius = case[0]
+			_check(radii[blast.nearest_row()] == case[1], "%s %.0f px drawn from %d" % [spell, case[0], radii[blast.nearest_row()]])
+		root.add_child(blast)
+		await _frames(ceili(blast.frame_count() * 60.0 / blast_script.FPS) + 2)
+		_check(not is_instance_valid(blast), spell + " burst goes away")
 
 
 func _test_developer_fps() -> void:

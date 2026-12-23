@@ -37,8 +37,8 @@ const SOUND_PITCH_VARIATION := 0.06
 @export var charge_time := 0.8
 ## Its name in the Developer menu's changes ("fire" -> "fire/radius"...).
 @export var tuning_name := ""
-## The script (a SpellBlast) that draws the burst.
-@export var blast_script: Script
+## The frames of the burst (see spell_blast.gd).
+@export var blast_sheet: Texture2D
 
 ## Optional sounds of the cast and of the burst. Charged, they are lower and
 ## louder.
@@ -67,7 +67,7 @@ func _physics_process(delta: float) -> void:
 	if path.hit:
 		var target: Node = path.target
 		_burst_at(global_position, target)
-		_fizzle("hit %s" % (target.name if target else &"the level"))
+		_fizzle("hit %s" % (target.name if target else &"the level"), false)
 		return
 	_age += delta
 	if _age >= lifetime:
@@ -158,7 +158,8 @@ func blast_radius(at_charge: float) -> float:
 ## thrown the way the spell was flying.
 func _burst_at(center: Vector2, direct: Node) -> void:
 	var size := blast_radius(charge)
-	var blast: SpellBlast = blast_script.new()
+	var blast := SpellBlast.new()
+	blast.sheet = blast_sheet
 	blast.radius = size
 	blast.position = center
 	blast.z_index = z_index
@@ -215,7 +216,9 @@ func _ray(from: Vector2, to: Vector2) -> Dictionary:
 	return get_world_2d().direct_space_state.intersect_ray(query)
 
 
-func _fizzle(reason: String) -> void:
+## `sparks`: the loose sparks of a spell that ends without a burst. A burst has its
+## own, which stay inside the area.
+func _fizzle(reason: String, sparks := true) -> void:
 	if _done:
 		return
 	_done = true
@@ -223,8 +226,8 @@ func _fizzle(reason: String) -> void:
 		Debug.event("spell", "fizzled (%s) at %s" % [reason, global_position.round()])
 	queue_redraw()
 	trail.emitting = false
-	burst.emitting = true
-	# Let the sparks finish before freeing the node.
+	burst.emitting = sparks
+	# Let the trail and the sparks finish before freeing the node.
 	get_tree().create_timer(burst.lifetime, false).timeout.connect(queue_free)
 
 

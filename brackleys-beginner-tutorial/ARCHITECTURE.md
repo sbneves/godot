@@ -45,7 +45,7 @@ player/      o cavaleiro
   spell.gd         Spell: base dos projéteis
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
-  spell_blast.gd, fire_blast.gd   as explosões das magias (só o visual)
+  spell_blast.gd   a explosão das magias (só o visual): toca os quadros de assets/sprites/*_burst.png
 ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
 tests/       testes headless (fora da exportação)
 ```
@@ -143,7 +143,8 @@ acertar os inimigos mirando: sem tela de toque ele começa aberto.
 - Nova magia: copie `player/fire_spell.tscn` e `fire_spell.gd` (que estende
   `Spell`), mude `speed`, `radius`, `charged_radius`, o desenho
   (`_draw_bolt()`) e o efeito (`_affect_enemy()`, `_affect_player()`, que usam
-  `charge` de 0 a 1), e crie no Player outro nó com `spell_caster.gd`, com a
+  `charge` de 0 a 1), ponha os quadros da explosão em `blast_sheet` (gere-os com
+  `tools/spell_fx/render.mjs`), e crie no Player outro nó com `spell_caster.gd`, com a
   cena em `spell_scene` e ações próprias em `aim_prefix` e `cast_action`
   (declaradas no `project.godot`). Sons são opcionais: `cast_sound` e
   `burst_sound` na cena da magia, `charge_sound` no nó do Player.
