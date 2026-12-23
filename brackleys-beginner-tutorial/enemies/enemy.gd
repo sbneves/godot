@@ -86,8 +86,8 @@ func is_stunned() -> bool:
 	return _hit_left > 0.0 or _knocked
 
 
-## `push` replaces the enemy's own `knockback`. With no damage, it is only
-## pushed: no red flash and no health bar.
+## `push` replaces the enemy's own `knockback` and is used as it is, without
+## looking at where `source` is. With no damage, it is only pushed: no red flash and no health bar.
 func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 	if is_dead:
 		return
@@ -102,7 +102,7 @@ func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 		die()
 		return
 	_hit_left = hit_time
-	_knock_back(source, knockback if push == Vector2.ZERO else push)
+	_knock_back(source, push)
 	_on_hit()
 
 
@@ -131,7 +131,7 @@ func _update_flash(delta: float) -> void:
 		"amount", FLASH_AMOUNT if is_red and _flash_left > 0.0 else 0.0)
 
 
-## Pushes the enemy up and away from what hit it.
+## Pushes the enemy up and away from what hit it, or exactly by `push` if given.
 func _knock_back(source: Node, push: Vector2) -> void:
 	if knockback == Vector2.ZERO:
 		return
@@ -146,7 +146,7 @@ func _knock_back(source: Node, push: Vector2) -> void:
 		_ground_y = global_position.y
 		_has_ground = _is_ground_at(global_position.x)
 	_knocked = true
-	_knock_velocity = Vector2(push.x * away, push.y)
+	_knock_velocity = Vector2(knockback.x * away, knockback.y) if push == Vector2.ZERO else push
 	Debug.event(debug_category, "%s knocked back %s" % [name, _knock_velocity])
 
 

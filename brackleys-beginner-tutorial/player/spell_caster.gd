@@ -31,6 +31,9 @@ var _aim_dir := Vector2.RIGHT
 var _line_end := Vector2.ZERO
 ## How far a bolt flies before it fizzles (read from spell_scene).
 var _spell_range := 0.0
+## Area the spell affects where it hits (0 = only what it touches).
+var _blast_radius := 0.0
+var _line_hits := false
 
 @onready var player: Player = get_parent()
 @onready var sprite: AnimatedSprite2D = player.get_node("AnimatedSprite2D")
@@ -41,6 +44,8 @@ func _ready() -> void:
 	z_index = 10
 	var probe: Spell = spell_scene.instantiate()
 	_spell_range = probe.speed * probe.lifetime
+	if "blast_radius" in probe:
+		_blast_radius = probe.blast_radius
 	probe.free()
 
 
@@ -111,6 +116,7 @@ func _update_line() -> void:
 	# Stop the line at the first wall or floor, where the bolt would fizzle.
 	var query := PhysicsRayQueryParameters2D.create(from, to, 1, [player.get_rid()])
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	_line_hits = not hit.is_empty()
 	if hit:
 		to = hit.position
 	_line_end = to_local(to)
@@ -128,6 +134,9 @@ func _draw() -> void:
 		draw_circle(start + _aim_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
 		d += DOT_GAP
 	draw_arc(_line_end, 2.5, 0.0, TAU, 12, line_color, 1.0)
+	if _blast_radius > 0.0 and _line_hits:
+		draw_circle(_line_end, _blast_radius, Color(line_color, 0.08))
+		draw_arc(_line_end, _blast_radius, 0.0, TAU, 40, Color(line_color, 0.4), 1.0)
 
 
 func _face(direction: Vector2) -> void:

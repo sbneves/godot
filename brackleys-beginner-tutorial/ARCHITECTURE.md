@@ -38,6 +38,7 @@ player/      o cavaleiro
   spell.gd         Spell: base dos projéteis
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
+  wind_blast.gd/.tscn  a explosão da magia de vento (só o visual)
 ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
 tests/       testes headless (fora da exportação)
 ```
@@ -111,7 +112,8 @@ tests/       testes headless (fora da exportação)
   `knight_frames.tres` trocando a textura) e ponha em `sprite_frames` do
   PlayerStats.
 - Nova magia: copie `player/fire_spell.tscn` e `fire_spell.gd` (que estende
-  `Spell`), mude `speed`, `damage`, `push` e o desenho em `_draw_bolt()`, e
+  `Spell`), mude `speed`, `damage` e o desenho em `_draw_bolt()` (e, para um efeito
+  próprio no impacto, `_hit_enemy()` e `_hit_world()`), e
   crie no Player outro nó com `spell_caster.gd`, com a cena em `spell_scene` e
   ações próprias em `aim_prefix` e `cast_action` (declaradas no
   `project.godot`).

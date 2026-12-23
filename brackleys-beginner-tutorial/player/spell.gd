@@ -10,11 +10,7 @@ extends Area2D
 
 @export var speed := 220.0
 @export var lifetime := 0.9
-## 0 = only pushes, without hurting.
 @export var damage := 1
-## Push on the enemy: the way the spell flies (x) and up (y, negative).
-## Zero = the enemy's own knockback.
-@export var push := Vector2.ZERO
 
 var direction := Vector2.RIGHT
 var _age := 0.0
@@ -55,13 +51,14 @@ func _on_area_entered(area: Area2D) -> void:
 	if _done or not target.has_method("take_hit"):
 		return  # coins, killzone and other areas let the bolt through
 	Debug.event("spell", "hit %s at %s" % [target.name, global_position.round()])
-	target.take_hit(damage, self, push)
+	_hit_enemy(target)
 	_fizzle("")
 
 
 func _on_body_entered(body: Node2D) -> void:
 	if _done or body is CharacterBody2D:
 		return  # never the knight himself
+	_hit_world()
 	_fizzle("hit %s" % body.name)
 
 
@@ -83,4 +80,14 @@ func _fizzle(reason: String) -> void:
 
 ## Draws the projectile around the origin, pointing right. Called every frame.
 func _draw_bolt() -> void:
+	pass
+
+
+## What touching an enemy does, right before the spell fizzles.
+func _hit_enemy(enemy: Node) -> void:
+	enemy.take_hit(damage, self)
+
+
+## What touching a wall, the ground or a platform does.
+func _hit_world() -> void:
 	pass

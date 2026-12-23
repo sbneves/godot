@@ -66,6 +66,8 @@ func _run() -> void:
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
 	await _scenario("wind button: tap jumps, dragging out aims the wind", _test_wind_button)
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
+	await _scenario("wind burst pushes every slime near the impact", _test_wind_area)
+	await _scenario("wind burst throws the knight too", _test_wind_player)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
@@ -136,6 +138,10 @@ func _test_sandbox_combat() -> void:
 	await _frames(2)
 	spawner.spawn()
 	_check(get_nodes_in_group("enemies").size() == 4, "room for another one")
+	# The spots are random, so a slime could walk into him from here on.
+	spawner.get_node("Timer").stop()
+	for slime in get_nodes_in_group("enemies"):
+		slime.queue_free()
 	# The platforms let him jump through from below: up to the highest one.
 	for step: Array in [[256, 0, -40], [208, -40, -72], [216, -72, -104]]:
 		player.global_position = Vector2(step[0], step[1] - 1)
@@ -767,6 +773,83 @@ func _test_wind_push() -> void:
 	var dx := slime.global_position.x - start.x
 	_check(dx > 120.0, "thrown far away (dx=%.1f)" % dx)
 	_check(slime.health == slime.max_health and not slime.health_bar.visible, "not hurt")
+
+
+func _test_wind_area() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	# A row of slimes: 0 is hit, 1 and 2 are near it, 3 is too far; 4 is near,
+	# but behind a wall (over the ledge of a block below).
+	var slimes: Array[Node2D] = []
+	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
+	for x: float in [60, 72, 86, 130]:
+		var slime: Node2D = scene.instantiate()
+		slime.speed = 0.0
+		_level().add_child(slime)
+		slime.global_position = start + Vector2(x, 0)
+		slimes.append(slime)
+	var below: Node2D = scene.instantiate()
+	below.speed = 0.0
+	_level().add_child(below)
+	below.global_position = start + Vector2(60, 34)
+	player.global_position = start + Vector2(-60, 0)
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(5)
+	await _tap_action("attack_wind")
+	_check(await _wait_event("spell", "wind burst"), "burst")
+	var x := player.global_position.x
+	await _frames(40)
+	var moved: Array = slimes.map(func(s): return s.global_position.x - start.x)
+	_check(moved[0] > 60 + 100, "the one hit flies (x=%.0f)" % moved[0])
+	_check(moved[1] > 72 + 60 and moved[2] > 86 + 60, "so do the ones near it (%.0f, %.0f)" % [moved[1], moved[2]])
+	_check(moved[3] == 130.0, "the far one stays")
+	_check(below.global_position.x == start.x + 60, "not through the ground")
+	_check(slimes.all(func(s): return s.health == s.max_health), "nobody hurt")
+	_check(player.global_position.x == x, "the knight is too far to be pushed")
+	# Missing on purpose: the burst on the ground still pushes both ways.
+	for i in 2:
+		slimes[i].global_position = start + Vector2(-20 + 50 * i, 0)
+	slimes[2].global_position = start + Vector2(400, 0)
+	player.global_position = start + Vector2(5, -70)
+	Input.action_press("wind_aim_down")
+	await _frames(2)
+	Input.action_release("wind_aim_down")
+	_check(await _wait_event("spell", "pushed 2"), "ground burst reaches both")
+	await _frames(40)
+	_check(slimes[0].global_position.x < start.x - 60 and slimes[1].global_position.x > start.x + 70, "thrown apart")
+
+
+func _test_wind_player() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	player.global_position = start
+	await _wait_until(func(): return player.is_on_floor())
+	# Down: straight up, higher than a jump.
+	Input.action_press("wind_aim_down")
+	await _frames(3)
+	Input.action_release("wind_aim_down")
+	_check(await _wait_event("player", "pushed"), "pushed by the ground burst")
+	var top := await _jump_top(start.y, 60)
+	_check(top > 65.0 and top < 100.0, "flies higher than a jump (%.1f)" % top)
+	_check(absf(player.global_position.x - start.x) < 1.0, "straight up")
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(20)
+	# Point-blank at a slime: both thrown apart, even while running at it.
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	slime.global_position = start + Vector2(28, 0)
+	Input.action_press("move_right")
+	await _tap_action("attack_wind")
+	_check(await _wait_event("player", "pushed (-"), "pushed back")
+	await _frames(18)
+	Input.action_release("move_right")
+	await _wait_until(func(): return player.is_on_floor())
+	var dx := player.global_position.x - start.x
+	_check(dx < -40.0, "thrown back (dx=%.1f)" % dx)
+	_check(slime.global_position.x > start.x + 100, "slime thrown the other way")
+	_check(player.health == player.stats.max_health and player.can_act(), "unhurt and in control")
 
 
 func _cast_count() -> int:
