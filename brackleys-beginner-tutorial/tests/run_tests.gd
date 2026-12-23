@@ -67,6 +67,10 @@ func _run() -> void:
 	await _scenario("wind button: tap casts ahead, dragging out aims, no jump", _test_wind_button)
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
+	await _scenario("fire has sounds: charging, cast and burst",
+		_test_spell_sounds.bind("fire", "FireCaster", "aim", "attack"))
+	await _scenario("wind has sounds: charging, cast and burst",
+		_test_spell_sounds.bind("wind", "WindCaster", "wind_aim", "attack_wind"))
 	await _scenario("wind burst throws the knight too", _test_wind_player)
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
 	await _scenario("spells burst where the aim line ends, with any charge", _test_aim_matches)
@@ -1002,6 +1006,47 @@ func _test_wind_player() -> void:
 	_check(await _wait_event("player", "pushed (-"), "thrown back by the step")
 	await _frames(60)
 	_check(player.is_on_floor() and player.global_position.y < 40.0, "still on the ground")
+
+
+func _test_spell_sounds(element: String, caster: String, aim: String, cast: String) -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	var charging: AudioStreamPlayer = player.get_node(caster + "/ChargeSound")
+	var heard: Array[String] = []
+	# Spells and their sounds go next to the knight.
+	player.get_parent().child_entered_tree.connect(func(node: Node):
+		if node is AudioStreamPlayer2D:
+			heard.append(node.stream.resource_path.get_file())
+			_check(node.bus == &"SFX", "follows the effects volume"))
+	# A quick cast into the open: no charging sound, no burst.
+	await _tap_action(cast)
+	_check(not charging.playing, "a quick cast has no charging sound")
+	_check(await _wait_event("spell", "fizzled (out of range)"), "flies away")
+	_check(heard == [element + "_cast.wav"], "only the cast sounds: %s" % [heard])
+	# Charged, at the ground.
+	heard.clear()
+	Input.action_press(aim + "_down")
+	await _frames(30)
+	_check(charging.playing, "sounds while charging")
+	var pitch := charging.pitch_scale
+	await _frames(40)
+	_check(charging.pitch_scale > pitch, "the pitch rises with the charge")
+	Input.action_release(aim + "_down")
+	_check(await _wait_until(func(): return heard.size() == 2), "cast and burst sound")
+	_check(heard == [element + "_cast.wav", element + "_burst.wav"], "in order: %s" % [heard])
+	_check(await _wait_until(func(): return not charging.playing), "charging sound stops")
+	# Losing the charge to a hit stops it too (fire at his feet has just hurt him).
+	_check(await _wait_until(func(): return player.can_act() and not player.is_invulnerable()), "recovers")
+	_check(await _wait_until(func(): return player.is_on_floor()), "lands")
+	Input.action_press(cast)
+	await _frames(40)
+	_check(charging.playing, "charging again")
+	player.take_damage(1)
+	_check(await _wait_until(func(): return not charging.playing), "a hit stops it")
+	Input.action_release(cast)
+	await _frames(2)
 
 
 ## Holds the key until the charge is full and lets go.

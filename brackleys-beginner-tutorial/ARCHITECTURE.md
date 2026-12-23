@@ -119,7 +119,8 @@ tests/       testes headless (fora da exportação)
   (`_draw_bolt()`) e o efeito (`_affect_enemy()`, `_affect_player()`, que usam
   `charge` de 0 a 1), e crie no Player outro nó com `spell_caster.gd`, com a
   cena em `spell_scene` e ações próprias em `aim_prefix` e `cast_action`
-  (declaradas no `project.godot`).
+  (declaradas no `project.godot`). Sons são opcionais: `cast_sound` e
+  `burst_sound` na cena da magia, `charge_sound` no nó do Player.
 
 ### Novo perigo (espinhos, lava...)
 Uma Area2D com `components/hitbox.gd`, `collision_mask = 2`, um

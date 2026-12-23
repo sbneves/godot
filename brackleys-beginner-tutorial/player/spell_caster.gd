@@ -20,6 +20,8 @@ extends Node2D
 @export var cast_action := "attack"
 ## Trajectory line.
 @export var line_color := Color(1.0, 0.7, 0.35, 0.9)
+## Optional sound while charging, a loop: pitch and volume rise with the charge.
+@export var charge_sound: AudioStream
 
 ## How strong the aim_* input must be (0..1) to count as aiming.
 const AIM_THRESHOLD := 0.5
@@ -34,6 +36,12 @@ const DOT_RADIUS := 1.0
 const CHARGE_DELAY := 0.25
 const CHARGE_TIME := 0.8
 
+## Pitch and volume of the charge sound when it starts and when it is full.
+const CHARGE_PITCH := Vector2(0.7, 1.5)
+const CHARGE_VOLUME_DB := Vector2(-24.0, -7.0)
+## Fade when it stops, so it doesn't click.
+const CHARGE_FADE := 0.08
+
 var _cooldown := 0.0
 var _holding := false
 var _hold_time := 0.0
@@ -43,6 +51,8 @@ var _aim_dir := Vector2.RIGHT
 ## Where the line ends, in local coordinates (range end, first wall or enemy).
 var _line_end := Vector2.ZERO
 var _line_hits := false
+var _charge_player: AudioStreamPlayer
+var _charge_fade: Tween
 ## Only to read the spell's values (range, burst radius).
 @onready var _probe: Spell = spell_scene.instantiate()
 
@@ -53,6 +63,12 @@ var _line_hits := false
 func _ready() -> void:
 	add_to_group("spell_caster")
 	z_index = 10
+	if charge_sound:
+		_charge_player = AudioStreamPlayer.new()
+		_charge_player.name = "ChargeSound"
+		_charge_player.stream = charge_sound
+		_charge_player.bus = &"SFX"
+		add_child(_charge_player)
 
 
 func _notification(what: int) -> void:
@@ -115,6 +131,7 @@ func cancel() -> void:
 		_set_aiming(false)
 	if _holding:
 		_holding = false
+		_stop_charge_sound()
 		Debug.event("spell", "canceled")
 		queue_redraw()
 
@@ -156,12 +173,34 @@ func _charge(delta: float) -> void:
 	_hold_time += delta
 	if charge() == 1.0 and before < 1.0:
 		Debug.event("spell", "%s fully charged" % name)
+	_update_charge_sound()
 	queue_redraw()
+
+
+func _update_charge_sound() -> void:
+	if _charge_player == null or charge() == 0.0:
+		return
+	if _charge_fade:
+		_charge_fade.kill()
+		_charge_fade = null
+	_charge_player.pitch_scale = lerpf(CHARGE_PITCH.x, CHARGE_PITCH.y, charge())
+	_charge_player.volume_db = lerpf(CHARGE_VOLUME_DB.x, CHARGE_VOLUME_DB.y, sqrt(charge()))
+	if not _charge_player.playing:
+		_charge_player.play()
+
+
+func _stop_charge_sound() -> void:
+	if _charge_player == null or not _charge_player.playing:
+		return
+	_charge_fade = create_tween()
+	_charge_fade.tween_property(_charge_player, "volume_db", -60.0, CHARGE_FADE)
+	_charge_fade.tween_callback(_charge_player.stop)
 
 
 func _finish(direction: Vector2) -> void:
 	var with_charge := charge()
 	_holding = false
+	_stop_charge_sound()
 	if _aiming:
 		_set_aiming(false)
 	queue_redraw()
