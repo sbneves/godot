@@ -2,10 +2,15 @@ extends Node2D
 ## Lets the knight cast one kind of spell. Lives as a child of the Player; it
 ## only asks the player `can_act()`. The Player has one per element: FireCaster
 ## and WindCaster, each with its own spell, actions and cooldown.
-## - Touch (ui/magic_button.gd): dragging out of the element's button (actions
-##   <aim_prefix>_left/right/up/down) aims: only a dotted line shows the
-##   bolt's path. Lift the finger to cast in that direction.
-## - `cast_action` (keyboard, or a tap on the element's button) casts straight ahead.
+## Both work the same way:
+## - A quick press and release casts a small projectile straight ahead.
+## - Holding charges it (a ball of energy grows in front of him), aiming or not:
+##   released, it has a bigger burst and a stronger effect (see Spell.charge).
+## - Aiming (actions <aim_prefix>_left/right/up/down) shows a dotted line with
+##   the path and, where it ends on a wall or on the ground, the area it
+##   affects. Released, it goes in that direction.
+## Input: `cast_action` and the aim actions, or press()/release() from the
+## element's button on touch (ui/magic_button.gd).
 ## No aiming or casting while hurt or dead.
 
 ## The projectile to cast: a scene whose script extends Spell.
@@ -24,16 +29,22 @@ const MUZZLE := 8.0
 const DOT_GAP := 6.0
 const DOT_RADIUS := 1.0
 
+## Held for less than this is a quick cast; the charge is full after CHARGE_TIME
+## more.
+const CHARGE_DELAY := 0.25
+const CHARGE_TIME := 0.8
+
 var _cooldown := 0.0
+var _holding := false
+var _hold_time := 0.0
+var _button_held := false  # by the touch button
 var _aiming := false
 var _aim_dir := Vector2.RIGHT
 ## Where the line ends, in local coordinates (range end or first wall).
 var _line_end := Vector2.ZERO
-## How far a bolt flies before it fizzles (read from spell_scene).
-var _spell_range := 0.0
-## Area the spell affects where it hits (0 = only what it touches).
-var _blast_radius := 0.0
 var _line_hits := false
+## Only to read the spell's values (range, burst radius).
+@onready var _probe: Spell = spell_scene.instantiate()
 
 @onready var player: Player = get_parent()
 @onready var sprite: AnimatedSprite2D = player.get_node("AnimatedSprite2D")
@@ -42,66 +53,117 @@ var _line_hits := false
 func _ready() -> void:
 	add_to_group("spell_caster")
 	z_index = 10
-	var probe: Spell = spell_scene.instantiate()
-	_spell_range = probe.speed * probe.lifetime
-	if "blast_radius" in probe:
-		_blast_radius = probe.blast_radius
-	probe.free()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _probe:
+		_probe.free()
 
 
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if not player.can_act():
-		if _aiming:
-			_set_aiming(false)
-			Debug.event("spell", "aim canceled")
+		cancel()
 		return
 
 	var aim := Input.get_vector(
 		aim_prefix + "_left", aim_prefix + "_right", aim_prefix + "_up", aim_prefix + "_down")
+	var held := _button_held or Input.is_action_pressed(cast_action)
 	if aim.length() >= AIM_THRESHOLD:
+		held = true
 		_aim_dir = aim.normalized()
 		if not _aiming:
 			_set_aiming(true)
+	elif aim == Vector2.ZERO and held and _aiming:
+		_set_aiming(false)  # back onto the button: keeps charging, ahead
+
+	if not _holding and (held or Input.is_action_just_pressed(cast_action)):
+		_start_hold()
+	elif _holding and not held:
+		_finish(_aim_dir if _aiming else _facing())
+	elif _holding:
+		_charge(delta)
+	if _aiming:
 		_update_line()
 		_face(_aim_dir)
-	elif _aiming and aim == Vector2.ZERO:
-		# The finger was lifted: cast where it was pointing.
+
+
+## The touch button went down.
+func press() -> void:
+	_button_held = true
+	if player.can_act() and not _holding:
+		_start_hold()
+
+
+## The touch button went up: casts toward `direction` (zero = straight ahead).
+## Works even if no physics frame saw the press or the aim.
+func release(direction: Vector2) -> void:
+	_button_held = false
+	if _holding:
+		_finish(direction.normalized() if direction else _facing())
+
+
+## The touch was lost (paused, hidden...): nothing is cast.
+func drop_button() -> void:
+	_button_held = false
+	cancel()
+
+
+## Drops the charge and the aim without casting.
+func cancel() -> void:
+	if _aiming:
 		_set_aiming(false)
-		cast(_aim_dir)
-	elif Input.is_action_just_pressed(cast_action):
-		cast(_facing())
+	if _holding:
+		_holding = false
+		Debug.event("spell", "canceled")
+		queue_redraw()
 
 
-## Casts for a drag and release so fast that no physics frame saw the aim.
-func cast_flick(direction: Vector2) -> void:
-	if player.can_act() and not _aiming:
-		cast(direction.normalized())
+## 0 = quick cast, 1 = full.
+func charge() -> float:
+	return clampf((_hold_time - CHARGE_DELAY) / CHARGE_TIME, 0.0, 1.0) if _holding else 0.0
 
 
-func cast(direction: Vector2) -> bool:
+func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	if _cooldown > 0.0 or direction == Vector2.ZERO:
 		return false
 	_cooldown = cooldown
 	_face(direction)
 	var spell: Spell = spell_scene.instantiate()
 	spell.direction = direction
+	spell.charge = with_charge
 	spell.global_position = global_position + direction * MUZZLE
 	# In the level, not under the knight, so it doesn't follow him.
 	player.get_parent().add_child(spell, true)
-	Debug.event("spell", "cast dir (%.2f, %.2f) %s from %s" % [
-		direction.x, direction.y, spell.name, spell.global_position.round()])
+	Debug.event("spell", "cast dir (%.2f, %.2f) %s charge %.2f from %s" % [
+		direction.x, direction.y, spell.name, with_charge, spell.global_position.round()])
 	return true
-
-
-## Stops aiming without casting.
-func cancel_aim() -> void:
-	if _aiming:
-		_set_aiming(false)
 
 
 func is_aiming() -> bool:
 	return _aiming
+
+
+func _start_hold() -> void:
+	_holding = true
+	_hold_time = 0.0
+
+
+func _charge(delta: float) -> void:
+	var before := charge()
+	_hold_time += delta
+	if charge() == 1.0 and before < 1.0:
+		Debug.event("spell", "%s fully charged" % name)
+	queue_redraw()
+
+
+func _finish(direction: Vector2) -> void:
+	var with_charge := charge()
+	_holding = false
+	if _aiming:
+		_set_aiming(false)
+	queue_redraw()
+	cast(direction, with_charge)
 
 
 func _set_aiming(on: bool) -> void:
@@ -112,8 +174,8 @@ func _set_aiming(on: bool) -> void:
 
 func _update_line() -> void:
 	var from := global_position + _aim_dir * MUZZLE
-	var to := from + _aim_dir * _spell_range
-	# Stop the line at the first wall or floor, where the bolt would fizzle.
+	var to := from + _aim_dir * _probe.speed * _probe.lifetime
+	# Stop the line at the first wall or floor, where the bolt would burst.
 	var query := PhysicsRayQueryParameters2D.create(from, to, 1, [player.get_rid()])
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	_line_hits = not hit.is_empty()
@@ -124,8 +186,31 @@ func _update_line() -> void:
 
 
 func _draw() -> void:
-	if not _aiming:
-		return
+	if charge() > 0.0:
+		_draw_charge()
+	if _aiming:
+		_draw_line()
+
+
+## A ball that grows ahead of him, with sparks flying into it. When full, a
+## white ring blinks around it.
+func _draw_charge() -> void:
+	var amount := charge()
+	var center := (_aim_dir if _aiming else _facing()) * (MUZZLE + 3.0)
+	var size := lerpf(1.5, 5.5, amount) * (1.0 + 0.12 * sin(_hold_time * 30.0))
+	draw_circle(center, size * 1.7, Color(line_color, 0.25))
+	draw_circle(center, size, Color(line_color, 0.85))
+	draw_circle(center, size * 0.5, Color.WHITE)
+	if amount < 1.0:
+		for i in 6:
+			var t := fmod(_hold_time * 2.5 + i * 0.37, 1.0)
+			var out := Vector2.from_angle(TAU * i / 6.0 + i) * lerpf(15.0, size, t)
+			draw_circle(center + out, 0.8, Color(line_color, t))
+	else:
+		draw_arc(center, size * 1.7, 0.0, TAU, 20, Color(1, 1, 1, 0.5 + 0.4 * sin(_hold_time * 25.0)), 1.0)
+
+
+func _draw_line() -> void:
 	var start := _aim_dir * MUZZLE
 	var length := start.distance_to(_line_end)
 	var d := 0.0
@@ -134,9 +219,11 @@ func _draw() -> void:
 		draw_circle(start + _aim_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
 		d += DOT_GAP
 	draw_arc(_line_end, 2.5, 0.0, TAU, 12, line_color, 1.0)
-	if _blast_radius > 0.0 and _line_hits:
-		draw_circle(_line_end, _blast_radius, Color(line_color, 0.08))
-		draw_arc(_line_end, _blast_radius, 0.0, TAU, 40, Color(line_color, 0.4), 1.0)
+	if _line_hits:
+		# The area it affects, growing with the charge.
+		var area := _probe.blast_radius(charge())
+		draw_circle(_line_end, area, Color(line_color, 0.08))
+		draw_arc(_line_end, area, 0.0, TAU, 40, Color(line_color, 0.4), 1.0)
 
 
 func _face(direction: Vector2) -> void:

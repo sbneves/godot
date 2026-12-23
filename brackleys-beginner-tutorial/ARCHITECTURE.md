@@ -38,7 +38,7 @@ player/      o cavaleiro
   spell.gd         Spell: base dos projéteis
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
-  wind_blast.gd/.tscn  a explosão da magia de vento (só o visual)
+  spell_blast.gd, fire_blast.gd   as explosões das magias (só o visual)
 ui/          HUD (corações), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento ao vivo)
 tests/       testes headless (fora da exportação)
 ```
@@ -69,8 +69,8 @@ tests/       testes headless (fora da exportação)
 - **Vida na tela**: o `game.gd` liga `Player.health_changed` à `ui/hud.tscn`,
   que desenha um coração por ponto de `max_health`. Todo `Enemy` cria sozinho a
   sua `HealthBar`, escondida até o primeiro dano.
-- **Dano em inimigos**: a magia chama `take_hit(dano, origem, empurrão)` no pai
-  da área que acertou. Todo `Enemy` tem esse método, que já dá o
+- **Dano em inimigos**: a explosão da magia (`Spell`) chama
+  `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
   knockback e pisca o sprite em vermelho.
 - **Habilidades**: ficam em nós filhos do Player (como o `FireCaster`) e
   perguntam `player.can_act()` antes de agir.
@@ -112,11 +112,11 @@ tests/       testes headless (fora da exportação)
   `knight_frames.tres` trocando a textura) e ponha em `sprite_frames` do
   PlayerStats.
 - Nova magia: copie `player/fire_spell.tscn` e `fire_spell.gd` (que estende
-  `Spell`), mude `speed`, `damage` e o desenho em `_draw_bolt()` (e, para um efeito
-  próprio no impacto, `_hit_enemy()` e `_hit_world()`), e
-  crie no Player outro nó com `spell_caster.gd`, com a cena em `spell_scene` e
-  ações próprias em `aim_prefix` e `cast_action` (declaradas no
-  `project.godot`).
+  `Spell`), mude `speed`, `radius`, `charged_radius`, o desenho
+  (`_draw_bolt()`) e o efeito (`_affect_enemy()`, `_affect_player()`, que usam
+  `charge` de 0 a 1), e crie no Player outro nó com `spell_caster.gd`, com a
+  cena em `spell_scene` e ações próprias em `aim_prefix` e `cast_action`
+  (declaradas no `project.godot`).
 
 ### Novo perigo (espinhos, lava...)
 Uma Area2D com `components/hitbox.gd`, `collision_mask = 2`, um

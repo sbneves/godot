@@ -1,9 +1,27 @@
 extends Spell
-## Fire: a small flame that hurts the enemy it hits.
+## Fire: hurts every enemy in the burst, and also the knight if he is in it.
+
+## Damage to enemies: 1 on a quick cast, one more for each part of the charge,
+## up to this when full.
+@export var charged_damage := 3
+## How much stronger a full charge throws the enemies.
+@export var charged_knockback := 1.6
+## Damage to the knight, whatever the charge (he has very few hearts).
+@export var self_damage := 1
 
 const OUTER := Color(1.0, 0.3, 0.08)
 const MIDDLE := Color(1.0, 0.66, 0.15)
 const CORE := Color(1.0, 0.96, 0.75)
+
+
+func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
+	var damage := 1 + floori((charged_damage - 1) * charge)
+	var push := Vector2(enemy.knockback.x * side, enemy.knockback.y)
+	enemy.take_hit(damage, self, push * lerpf(1.0, charged_knockback, charge))
+
+
+func _affect_player(player: Player, _away: Vector2) -> void:
+	player.take_damage(self_damage, self)
 
 
 func _draw_bolt() -> void:

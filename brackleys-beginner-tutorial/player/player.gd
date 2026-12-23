@@ -187,7 +187,9 @@ func push(push_velocity: Vector2) -> void:
 	# Thrown up, he keeps his run, so it works as a long jump.
 	velocity.y = push_velocity.y
 	if absf(push_velocity.x) > PUSH_MIN_SPEED:
-		velocity.x = push_velocity.x
+		# Along with his run, the faster of the two; against it, only the push.
+		if push_velocity.x * velocity.x < 0.0 or absf(push_velocity.x) > absf(velocity.x):
+			velocity.x = push_velocity.x
 		_push_left = PUSH_TIME
 		if push_velocity.y < push_velocity.length() * 0.5:  # not when pushed down
 			velocity.y = minf(velocity.y, PUSH_LIFT)

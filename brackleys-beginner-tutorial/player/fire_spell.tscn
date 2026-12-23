@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://player/fire_spell.gd" id="1_spell"]
+[ext_resource type="Script" path="res://player/fire_blast.gd" id="2_blast"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_spell"]
 radius = 3.5
@@ -16,6 +17,7 @@ z_index = 6
 collision_layer = 0
 collision_mask = 1
 script = ExtResource("1_spell")
+blast_script = ExtResource("2_blast")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_spell")

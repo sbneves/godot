@@ -1,9 +1,10 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://player/wind_spell.gd" id="1_spell"]
+[ext_resource type="Script" path="res://player/spell_blast.gd" id="2_blast"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_spell"]
-radius = 5.0
+radius = 4.0
 
 [sub_resource type="Gradient" id="Gradient_trail"]
 colors = PackedColorArray(0.85, 1, 1, 0.7, 0.5, 0.85, 1, 0)
@@ -16,7 +17,7 @@ z_index = 6
 collision_layer = 0
 collision_mask = 1
 script = ExtResource("1_spell")
-damage = 0
+blast_script = ExtResource("2_blast")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_spell")

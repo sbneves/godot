@@ -1,18 +1,18 @@
 extends TouchScreenButton
 ## A magic button: one for fire (Aim) and one for wind (Jump, which is no longer
 ## a jump button but keeps the name because saved layouts use it).
-## - Tap: casts straight ahead (`tap_action`) when the finger lifts.
-## - Hold and drag out of the button: aims from the button's center to the
-##   finger (actions <aim_prefix>_*); spell_caster.gd shows the line and casts
-##   when the finger lifts. Dragging back onto the button drops the aim.
+## - Quick tap: casts a small spell straight ahead when the finger lifts.
+## - Hold: charges it; an arc around the button fills up meanwhile.
+## - Drag out of the button, quickly or while charging: aims from the button's
+##   center to the finger (actions <aim_prefix>_*); lifting the finger casts
+##   there. Dragging back onto the button goes back to casting straight ahead.
 ##   Meanwhile a see-through disc shows around the button, with a small
 ##   crosshair where the finger points (kept inside the disc).
+## The charge, the line and the cast are in spell_caster.gd.
 ## The touch is tracked here because TouchScreenButton doesn't report drags.
 
 ## Which SpellCaster this button aims (the one with the same prefix).
 @export var aim_prefix := "aim"
-## Action pressed for a moment by a tap, when the finger lifts.
-@export var tap_action := "attack"
 ## Aim disc; matches the spell's trajectory line.
 @export var aim_color := Color(1.0, 0.7, 0.35)
 
@@ -25,6 +25,9 @@ const CORNER_SLACK := 12.0
 const RING_RADIUS := 156.0
 const RING_WIDTH := 4.0
 const CROSSHAIR_RADIUS := 17.0
+## The arc that fills up with the charge, just inside the button's border.
+const CHARGE_RADIUS := 64.0
+const CHARGE_WIDTH := 8.0
 ## The button fades a little while aiming, so the disc stands out.
 const AIMING_ALPHA := 0.6
 
@@ -51,12 +54,30 @@ func _exit_tree() -> void:
 	_reset()
 
 
+func _process(_delta: float) -> void:
+	if _finger != -1:
+		queue_redraw()  # the charge
+
+
+func _draw() -> void:
+	var caster := _caster() if _finger != -1 else null
+	if caster == null or caster.charge() == 0.0:
+		return
+	var amount: float = caster.charge()
+	draw_arc(texture_normal.get_size() / 2.0, CHARGE_RADIUS, -PI / 2.0, -PI / 2.0 + TAU * amount, 64,
+		Color.WHITE if amount == 1.0 else aim_color, CHARGE_WIDTH, true)
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			if _finger == -1 and is_visible_in_tree() and _rect().has_point(event.position):
 				_finger = event.index
 				_exit_radius = maxf(_radius(), _from_center(event.position).length() + CORNER_SLACK)
+				Debug.event("touch", "%s button pressed" % aim_prefix)
+				var caster := _caster()
+				if caster:
+					caster.press()
 		elif event.index == _finger:
 			if event.canceled:
 				_reset()
@@ -75,45 +96,37 @@ func _drag(offset: Vector2) -> void:
 		# The parts are children, so they already scale with the button.
 		crosshair.position = ring.position + (offset / scale).limit_length(RING_RADIUS)
 	elif _aiming:
-		_drop_aim()
+		_stop_aiming()
 		_exit_radius = _radius()
 
 
 func _release() -> void:
+	var direction := _direction if _aiming else Vector2.ZERO
 	_finger = -1
-	if not _aiming:
-		Debug.event("touch", "%s tapped" % tap_action)
-		_tap()
-		return
-	_aiming = false
-	_show_aim(false)
-	# A flick too fast for any physics frame to see it still casts.
+	_stop_aiming()
+	queue_redraw()
 	var caster := _caster()
-	if caster and not caster.is_aiming():
-		caster.cast_flick(_direction)
-	_press_aim(Vector2.ZERO)
-
-
-func _tap() -> void:
-	Input.action_press(tap_action)
-	await get_tree().create_timer(0.05, true, true).timeout
-	Input.action_release(tap_action)
+	if caster:
+		caster.release(direction)
 
 
 ## Forgets the current touch without casting.
 func _reset() -> void:
+	if _finger == -1:
+		return
 	_finger = -1
-	if _aiming:
-		_drop_aim()
-
-
-func _drop_aim() -> void:
-	_aiming = false
-	_show_aim(false)
+	_stop_aiming()
+	queue_redraw()
 	var caster := _caster()
 	if caster:
-		caster.cancel_aim()
-	_press_aim(Vector2.ZERO)
+		caster.drop_button()
+
+
+func _stop_aiming() -> void:
+	if _aiming:
+		_aiming = false
+		_show_aim(false)
+		_press_aim(Vector2.ZERO)
 
 
 func _press_aim(direction: Vector2) -> void:
