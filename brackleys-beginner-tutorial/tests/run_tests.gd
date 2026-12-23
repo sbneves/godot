@@ -65,6 +65,7 @@ func _run() -> void:
 	await _scenario("developer menu changes the movement live", _test_developer)
 	await _scenario("developer menu changes the spells live", _test_developer_combat)
 	await _scenario("developer menu shows the fps counter", _test_developer_fps)
+	await _scenario("warmup covers every sound effect in use", _test_warmup)
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
@@ -696,6 +697,24 @@ func _test_developer_combat() -> void:
 	_check(settings.tuning.is_empty(), "everything back to the defaults")
 	dev.get_node("Header/BackButton").pressed.emit()
 	await _tap_action("pause")
+
+
+## What it leaves out would freeze the Web version on first use.
+func _test_warmup() -> void:
+	var warmup := root.get_node("Warmup")
+	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
+			"objects/coin", "objects/gate", "objects/goal"]:
+		var scene: Node = load("res://%s.tscn" % path).instantiate()
+		for node: Node in [scene] + scene.find_children("*", "", true, false):
+			for property in ["stream", "cast_sound", "burst_sound", "charge_sound"]:
+				var sound = node.get(property)
+				_check(sound == null or sound in warmup.SOUNDS,
+					"%s: %s" % [path, sound.resource_path if sound else "-"])
+		scene.free()
+	var effects: CanvasLayer = warmup.draw_effects()
+	_check(effects.get_child_count() == 8, "%d effects" % effects.get_child_count())
+	await _frames(60)
+	effects.free()
 
 
 func _test_developer_fps() -> void:
