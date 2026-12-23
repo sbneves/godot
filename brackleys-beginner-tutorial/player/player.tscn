@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://player/spell_caster.gd" id="2_caster"]
 [ext_resource type="PackedScene" path="res://player/fire_spell.tscn" id="4_fire"]
 [ext_resource type="PackedScene" path="res://player/wind_spell.tscn" id="5_wind"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_charge.wav" id="6_charge"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_li2ur"]
 radius = 6.0
@@ -42,3 +43,4 @@ spell_scene = ExtResource("5_wind")
 aim_prefix = "wind_aim"
 cast_action = "attack_wind"
 line_color = Color(0.7, 0.95, 1, 0.9)
+charge_sound = ExtResource("6_charge")
