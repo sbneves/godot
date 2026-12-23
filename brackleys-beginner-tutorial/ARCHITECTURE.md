@@ -30,7 +30,6 @@ levels/      as fases
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
   world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
-  keyboard_only.gd  o que está sob este nó só existe sem tela de toque
 objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
   goal.gd/.tscn    a chegada: encostar nela completa a fase
   one_way_platform.tscn  bloco parado que se atravessa por baixo
@@ -103,8 +102,7 @@ tests/       testes headless (fora da exportação)
 ### Portão que depende de inimigos
 Uma `objects/gate.tscn` com a origem no chão e, em `enemies`, os caminhos dos
 inimigos. Precisa de algo sólido em cima (3 tiles ou mais) e de vir antes do
-`TileMapLayer` do chão na cena, porque sobe e some atrás dele. `needs_aim = true` se só dá para
-acertar os inimigos mirando: sem tela de toque ele começa aberto.
+`TileMapLayer` do chão na cena, porque sobe e some atrás dele.
 
 ### Novo inimigo
 1. Crie `enemies/<nome>/<nome>.gd` com `extends Enemy`. Escreva só `_move()`

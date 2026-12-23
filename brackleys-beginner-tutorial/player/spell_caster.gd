@@ -11,8 +11,11 @@ extends Node2D
 ## - Aiming or charging shows a dotted line with the path and, where it ends on a
 ##   wall, on the ground or on an enemy, the area it affects. A quick press shows
 ##   nothing.
-## Input: `cast_action` and the aim actions, or press()/release() from the
-## element's button on touch (ui/magic_button.gd).
+## Input: `cast_action` and the aim actions, press()/release() from the
+## element's button on touch (ui/magic_button.gd), or `mouse_button` on desktop:
+## pressing it is like pressing the touch button, dragging the mouse away from
+## where it was pressed aims (as dragging out of the button does), letting go
+## casts. A click without dragging casts without aiming.
 ## No aiming or casting while hurt or dead.
 
 ## The projectile to cast: a scene whose script extends Spell.
@@ -24,6 +27,8 @@ extends Node2D
 @export var default_direction := Vector2.ZERO
 ## Trajectory line.
 @export var line_color := Color(1.0, 0.7, 0.35, 0.9)
+## The mouse button that works like this element's touch button (none = no mouse).
+@export var mouse_button := MOUSE_BUTTON_NONE
 ## Optional sound while charging, a loop: pitch and volume rise with the charge.
 @export var charge_sound: AudioStream
 
@@ -34,6 +39,11 @@ const MUZZLE := 8.0
 ## Trajectory line: dots every DOT_GAP px up to the bolt's range or a wall.
 const DOT_GAP := 6.0
 const DOT_RADIUS := 1.0
+
+## Mouse: how far (viewport pixels) it must be dragged from where it was pressed
+## to aim, and how close it must come back to stop aiming.
+const MOUSE_AIM_START := 40.0
+const MOUSE_AIM_RETURN := 28.0
 
 ## Held for less than this is a quick cast; the charge is full after the spell's
 ## `charge_time` more.
@@ -55,6 +65,12 @@ var _line_dir := Vector2.RIGHT
 ## Where the line ends, in local coordinates (range end, first wall or enemy).
 var _line_end := Vector2.ZERO
 var _line_hits := false
+## Mouse: held on the game (not on a menu), where it went down (viewport
+## coordinates), where it is now and the aim it gives (zero = not aimed).
+var _mouse_held := false
+var _mouse_origin := Vector2.ZERO
+var _mouse_pos := Vector2.ZERO
+var _mouse_aim := Vector2.ZERO
 var _charge_player: AudioStreamPlayer
 var _charge_fade: Tween
 ## Never cast, only to read the values: the spell as it is now (range, burst
@@ -84,6 +100,51 @@ func _notification(what: int) -> void:
 			_probe.free()
 		if base_spell:
 			base_spell.free()
+	elif what == NOTIFICATION_PAUSED and _mouse_held:
+		# Let go on the pause menu or not: nothing is cast.
+		_drop_mouse()
+		drop_button()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Touches also arrive as emulated mouse events: those are the touch
+	# buttons' business.
+	if mouse_button == MOUSE_BUTTON_NONE or not event is InputEventMouse \
+			or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	var click := event as InputEventMouseButton
+	if click and click.button_index == mouse_button:
+		if click.pressed and not _mouse_held and player.can_act():
+			_mouse_held = true
+			_mouse_origin = click.position
+			_mouse_pos = click.position
+			_mouse_aim = Vector2.ZERO
+			Debug.event("input", "%s mouse pressed" % name)
+			press()
+			get_viewport().set_input_as_handled()
+		elif not click.pressed and _mouse_held:
+			_release_mouse()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and _mouse_held:
+		_mouse_pos = event.position
+		var offset := _mouse_pos - _mouse_origin
+		if offset.length() > (MOUSE_AIM_RETURN if _mouse_aim else MOUSE_AIM_START):
+			_mouse_aim = offset.normalized()
+		else:
+			_mouse_aim = Vector2.ZERO
+		queue_redraw()
+
+
+func _release_mouse() -> void:
+	var direction := _mouse_aim
+	_drop_mouse()
+	release(direction)
+
+
+func _drop_mouse() -> void:
+	_mouse_held = false
+	_mouse_aim = Vector2.ZERO
+	queue_redraw()
 
 
 func _physics_process(delta: float) -> void:
@@ -92,7 +153,10 @@ func _physics_process(delta: float) -> void:
 		cancel()
 		return
 
-	var aim := Input.get_vector(
+	if _mouse_held and not Input.is_mouse_button_pressed(mouse_button):
+		_release_mouse()  # let go where no event reached the game
+		return
+	var aim := _mouse_aim if _mouse_aim else Input.get_vector(
 		aim_prefix + "_left", aim_prefix + "_right", aim_prefix + "_up", aim_prefix + "_down")
 	var held := _button_held or Input.is_action_pressed(cast_action)
 	if aim.length() >= AIM_THRESHOLD:
@@ -271,6 +335,20 @@ func _draw() -> void:
 		_draw_charge()
 	if shows_line():
 		_draw_line()
+	if _mouse_aim:
+		_draw_mouse_aim()
+
+
+## Mouse aim: a faint ring where the button went down and a small crosshair at
+## the cursor, like the touch button's disc.
+func _draw_mouse_aim() -> void:
+	var to_local_xform := get_global_transform_with_canvas().affine_inverse()
+	var px := to_local_xform.get_scale().x  # one viewport pixel, here
+	var origin := to_local_xform * _mouse_origin
+	var cursor := to_local_xform * _mouse_pos
+	draw_arc(origin, MOUSE_AIM_START * px, 0.0, TAU, 32, Color(line_color, 0.35), px)
+	draw_line(origin, cursor, Color(line_color, 0.25), px)
+	draw_arc(cursor, 6.0 * px, 0.0, TAU, 16, line_color, 1.5 * px)
 
 
 ## A ball that grows next to him, on the side it will be cast, with sparks flying into it. When full, a

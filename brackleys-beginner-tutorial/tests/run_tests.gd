@@ -90,6 +90,10 @@ func _run() -> void:
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
+	await _scenario("W jumps too", _test_w_jumps)
+	await _scenario("mouse: a click casts without aiming, left wind, right fire", _test_mouse_click)
+	await _scenario("mouse: dragging aims, letting go casts there", _test_mouse_drag)
+	await _scenario("mouse: touches' emulated clicks and the pause don't cast", _test_mouse_ignored)
 	await _scenario("slime turns back at a ledge", _test_slime_ledge)
 	await _scenario("goal opens the level complete screen", _test_goal)
 	await _scenario("play again restarts the level with no coins", _test_play_again)
@@ -102,7 +106,7 @@ func _run() -> void:
 	await _scenario("tutorial: only aimed fire opens the third gate", _test_tutorial_aim)
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
-	await _scenario("tutorial: without a touchscreen nothing needs aiming", _test_tutorial_keyboard)
+	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
 	await _scenario("the level can be played from start to goal", _test_playthrough.bind(false))
 	await _scenario("the level can be played with quick wind instead of jumps", _test_playthrough.bind(true))
 
@@ -1532,6 +1536,85 @@ func _test_no_cast_when_hurt() -> void:
 	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell while hurt")
 
 
+func _test_w_jumps() -> void:
+	var w := InputEventKey.new()
+	w.physical_keycode = KEY_W
+	_check(InputMap.action_has_event(&"jump", w), "W is bound to jump")
+
+
+## Mouse tests stand still on the level 1 floor, facing right.
+func _mouse_ready() -> CharacterBody2D:
+	await _load(GAME)
+	var player := _player()
+	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
+	return player
+
+
+func _test_mouse_click() -> void:
+	var player := await _mouse_ready()
+	var at := root.get_canvas_transform() * player.global_position + Vector2(100, -50)
+	_mouse_move(at)
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+	await _frames(3)
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+	_check(await _wait_event("spell", "cast dir (1.00, 0.00) Fire"), "right click: fire straight ahead")
+	await _frames(20)
+	_mouse_button(at, MOUSE_BUTTON_LEFT, true)
+	await _frames(3)
+	_mouse_button(at, MOUSE_BUTTON_LEFT, false)
+	_check(await _wait_event("spell", "cast dir (0.00, 1.00) Wind"), "left click: wind down")
+
+
+func _test_mouse_drag() -> void:
+	var player := await _mouse_ready()
+	var fire: Node2D = player.get_node("FireCaster")
+	var start := Vector2(500, 300)
+	_mouse_move(start)
+	_mouse_button(start, MOUSE_BUTTON_RIGHT, true)
+	await _frames(2)
+	_mouse_move(start + Vector2(20, 0))
+	await _frames(2)
+	_check(not fire.is_aiming(), "a small drag doesn't aim")
+	# Up and to the left.
+	_mouse_move(start + Vector2(-60, -60))
+	await _frames(20)
+	_check(fire.is_aiming(), "a long drag aims")
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no cast while held")
+	_mouse_button(start + Vector2(-60, -60), MOUSE_BUTTON_RIGHT, false)
+	_check(await _wait_event("spell", "cast dir (-0.71, -0.71) Fire"), "cast where it was dragged")
+	await _frames(3)
+	_check(not fire.is_aiming(), "aim gone after letting go")
+	# Dragging back near the start drops the aim.
+	await _frames(20)
+	_mouse_button(start, MOUSE_BUTTON_LEFT, true)
+	_mouse_move(start + Vector2(0, -80))
+	await _frames(5)
+	_mouse_move(start + Vector2(5, 0))
+	await _frames(5)
+	_mouse_button(start + Vector2(5, 0), MOUSE_BUTTON_LEFT, false)
+	_check(await _wait_event("spell", "cast dir (0.00, 1.00) Wind"), "back at the start: wind down")
+
+
+func _test_mouse_ignored() -> void:
+	var player := await _mouse_ready()
+	var at := Vector2(500, 300)
+	_mouse_button(at, MOUSE_BUTTON_LEFT, true, InputEvent.DEVICE_ID_EMULATION)
+	await _frames(10)
+	_mouse_button(at, MOUSE_BUTTON_LEFT, false, InputEvent.DEVICE_ID_EMULATION)
+	await _frames(10)
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell"), "no spell from emulated clicks")
+	# Held when the game pauses: let go during the pause, nothing is cast.
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+	await _frames(5)
+	await _tap_action("pause")
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+	await _tap_action("pause")
+	await _frames(20)
+	_check(not paused, "resumed")
+	_check(not events.slice(cursor).any(func(e): return e[0] == "spell" and "cast" in e[1]), "no spell after the pause")
+	_check(player.get_node("FireCaster").charge() == 0.0, "not charging")
+
+
 func _test_slime_ledge() -> void:
 	await _load(GAME)
 	# Slime2 walks on a hill with no walls, only ledges.
@@ -1841,12 +1924,9 @@ func _test_tutorial_end() -> void:
 
 func _test_tutorial_keyboard() -> void:
 	await _start_tutorial(false)
-	_check(_tutorial_gate("AimGate").is_open, "third gate starts open")
-	_check(not _tutorial_gate("FireGate").is_open, "the first one doesn't")
+	_check(not _tutorial_gate("AimGate").is_open, "third gate closed: the mouse aims")
 	_check("setas" in _level().get_node("Labels/WalkHint").text, "keyboard text")
-	_check(_level().has_node("KeyboardHelp/Platform"), "platforms over the gaps")
-	await _start_tutorial(true)
-	_check(not _level().has_node("KeyboardHelp"), "not on touch")
+	_check("arraste" in _level().get_node("Labels/AimHint").text, "mouse aim text")
 	await _end_tutorial()
 
 
@@ -2133,5 +2213,26 @@ func _screen_touch(pos: Vector2, pressed: bool) -> void:
 func _screen_drag(pos: Vector2) -> void:
 	var ev := InputEventScreenDrag.new()
 	ev.position = _to_window(pos)
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+## Mouse events take window coordinates, like touches.
+func _mouse_move(pos: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = _to_window(pos)
+	ev.global_position = ev.position
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _mouse_button(pos: Vector2, button: MouseButton, pressed: bool, device := 0) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	ev.position = _to_window(pos)
+	ev.global_position = ev.position
+	ev.pressed = pressed
+	ev.button_mask = (1 << (button - 1)) if pressed else 0
+	ev.device = device
 	Input.parse_input_event(ev)
 	Input.flush_buffered_events()
