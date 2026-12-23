@@ -24,12 +24,15 @@ game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
   level.gd         Level: raiz de toda fase (spawn, limites da câmera, música)
-  level_01.tscn    a primeira fase
+  tutorial.tscn    o tutorial, a primeira fase do jogo
+  level_01.tscn    a fase 1
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
   world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
+  keyboard_only.gd  o que está sob este nó só existe sem tela de toque
 objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
   goal.gd/.tscn    a chegada: encostar nela completa a fase
+  gate.gd/.tscn    portão que abre quando os inimigos ligados a ele morrem
 player/      o cavaleiro
   player.gd/.tscn  movimento, pulo, dano, morte
   player_stats.gd  PlayerStats: números e aparência do personagem
@@ -86,7 +89,7 @@ tests/       testes headless (fora da exportação)
    do nó raiz (ex.: `Level02`).
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão).
-3. Acrescente o caminho em `GameState.LEVELS` (o botão no menu aparece
+3. Acrescente o caminho e o título em `GameState.LEVELS` (o botão no menu aparece
    sozinho). Fase só de teste vai em `GameState.SANDBOXES`, com o título do
    botão, e não precisa de chegada.
 4. Ponha uma `objects/goal.tscn` no fim (origem no chão). A tela de fase
@@ -94,6 +97,12 @@ tests/       testes headless (fora da exportação)
 5. Medidas do pulo do cavaleiro: sobe até 2 tiles com folga e atravessa vãos de
    até 3 tiles (4 se cair pelo menos 2). O teste "the level can be played from
    start to goal" joga a fase 1 inteira com um robô e avisa onde ele travou.
+
+### Portão que depende de inimigos
+Uma `objects/gate.tscn` com a origem no chão e, em `enemies`, os caminhos dos
+inimigos. Precisa de algo sólido em cima (3 tiles ou mais) e de vir antes do
+`TileMapLayer` do chão na cena, porque sobe e some atrás dele. `needs_aim = true` se só dá para
+acertar os inimigos mirando: sem tela de toque ele começa aberto.
 
 ### Novo inimigo
 1. Crie `enemies/<nome>/<nome>.gd` com `extends Enemy`. Escreva só `_move()`

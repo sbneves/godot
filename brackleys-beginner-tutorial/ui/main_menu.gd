@@ -16,8 +16,8 @@ const BUTTON_FONT_SIZE := 24
 func _ready() -> void:
 	# Coming back from the pause menu must never leave the tree paused.
 	get_tree().paused = false
-	for i in GameState.LEVELS.size():
-		_add_button(level_buttons, "Level %d" % (i + 1), GameState.LEVELS[i])
+	for path in GameState.LEVELS:
+		_add_button(level_buttons, GameState.LEVELS[path], path)
 	for path in GameState.SANDBOXES:
 		_add_button(sandbox_buttons, GameState.SANDBOXES[path], path)
 	quit_button.visible = GameState.can_quit()

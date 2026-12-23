@@ -4,11 +4,13 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd
 ## Prints PASS/FAIL per scenario and exits with code 1 if any failed.
 ## Add `-- --verbose-events` to also print every Debug event.
+## Add `-- --only=<text>` to run just the scenarios with that text in the title.
 ## Events are matched by frame order; with --fixed-fps the run is fast and
 ## deterministic (the "t=" wall-clock time in the lines is then meaningless).
 ## (tests/ is left out of the Web export by export_presets.cfg.)
 
 const GAME := "res://game/game.tscn"
+const LEVEL_1 := "res://levels/level_01.tscn"
 const MAIN_MENU := "res://ui/main_menu.tscn"
 ## Most waits are short; the death timer needs ~2 s (120 frames).
 const DEFAULT_TIMEOUT := 180
@@ -36,6 +38,8 @@ func _run() -> void:
 	settings.persist = false
 	settings.load_settings()
 
+	game_state.start_level(LEVEL_1)
+	await _wait_event("scene", "game.tscn")
 	await _scenario("menu level buttons open each level", _test_menu_levels)
 	await _scenario("game scene loads the level and spawns the knight", _test_level_loaded)
 	await _scenario("jump leaves the floor and lands", _test_jump)
@@ -90,6 +94,12 @@ func _run() -> void:
 	await _scenario("goal doesn't count for a dead knight", _test_goal_dead)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
+	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
+	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
+	await _scenario("tutorial: only aimed fire opens the third gate", _test_tutorial_aim)
+	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
+	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
+	await _scenario("tutorial: without a touchscreen nothing needs aiming", _test_tutorial_keyboard)
 	await _scenario("the level can be played from start to goal", _test_playthrough.bind(false))
 	await _scenario("the level can be played with quick wind instead of jumps", _test_playthrough.bind(true))
 
@@ -102,7 +112,7 @@ func _run() -> void:
 # --- scenarios ---------------------------------------------------------------
 
 func _test_menu_levels() -> void:
-	var paths: Array = game_state.SANDBOXES.keys() + game_state.LEVELS
+	var paths: Array = game_state.SANDBOXES.keys() + game_state.LEVELS.keys()
 	for path: String in paths:
 		await _load(MAIN_MENU)
 		var buttons := current_scene.get_node("%LevelButtons").get_children() \
@@ -214,9 +224,9 @@ func _test_sandbox_movement() -> void:
 	await _back_to_level_1()
 
 
-## The scenarios that load GAME directly expect the first level.
+## The scenarios that load GAME directly expect level 1.
 func _back_to_level_1() -> void:
-	game_state.start_level(game_state.LEVELS[0])
+	game_state.start_level(LEVEL_1)
 	await _wait_event("scene", "game.tscn")
 
 
@@ -500,7 +510,7 @@ func _test_death_music() -> void:
 
 
 func _test_score_reset() -> void:
-	game_state.start_level(game_state.LEVELS[0])
+	game_state.start_level(LEVEL_1)
 	await _wait_event("scene", "game.tscn")
 	await _frames(2)
 	var coin: Node2D = _level().get_node("Coins/Coin")
@@ -1530,6 +1540,235 @@ func _test_goal_dead() -> void:
 	_check(not events.slice(cursor).any(func(e): return e[0] == "goal"), "goal ignored")
 
 
+# The tutorial. Positions are in tiles, heights in tiles above its first ground.
+
+const TUTORIAL := "res://levels/tutorial.tscn"
+## Height of the ground from the first enemy on.
+const TUTORIAL_TOP := 9
+
+
+## `touch`: as on a phone (gates that need aiming closed, touch texts).
+func _start_tutorial(touch := true) -> void:
+	Input.emulate_touch_from_mouse = touch  # is_touchscreen_available() follows it
+	game_state.start_level(TUTORIAL)
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+
+
+func _end_tutorial() -> void:
+	_bot_move(0.0)
+	Input.emulate_touch_from_mouse = false
+	await _back_to_level_1()
+
+
+## Puts the knight on the ground at a tile and height.
+func _stand(x: float, level: int) -> void:
+	_bot_move(0.0)
+	_player().velocity = Vector2.ZERO
+	_player().global_position = Vector2(x * 16.0, -level * 16.0 - 1.0)
+	await _frames(20)
+
+
+func _height() -> float:
+	return -_player().global_position.y / 16.0
+
+
+func _tutorial_gate(gate_name: String) -> Node2D:
+	return _level().get_node("Tiles/Gates/" + gate_name)
+
+
+## Holds the aim (or `action`, not aimed) and lets go.
+func _shoot(prefix: String, direction: Vector2, frames: int) -> void:
+	for a: Array in [["_left", -direction.x], ["_right", direction.x], ["_up", -direction.y], ["_down", direction.y]]:
+		if a[1] > 0.0:
+			Input.action_press(prefix + a[0], a[1])
+	await _frames(frames)
+	for side in ["_left", "_right", "_up", "_down"]:
+		Input.action_release(prefix + side)
+
+
+## Casts wind without aiming, runs right and waits to land; returns his height.
+func _wind_hop(frames: int) -> float:
+	Input.action_press("attack_wind")
+	await _frames(frames)
+	Input.action_release("attack_wind")
+	_bot_move(1.0)
+	await _frames(20)
+	await _wait_until(func(): return _player().is_on_floor())
+	_bot_move(0.0)
+	await _frames(20)
+	return _height()
+
+
+func _test_tutorial_climb() -> void:
+	await _start_tutorial()
+	var player := _player()
+	var hint: Label = _level().get_node("Labels/WalkHint")
+	_check("analógico" in hint.text, "touch text")
+	for label: Label in _level().get_node("Labels").get_children():
+		var font := label.get_theme_font("font")
+		for c in label.text + label.touch_text:
+			_check(font.has_char(c.unicode_at(0)), "the font has '%s'" % c)
+	_bot_move(1.0)
+	await _frames(240)
+	_check(absf(player.global_position.x - (24 * 16 - 6)) < 2.0 and _height() < 0.1, "walks up to the first step")
+	_bot_move(0.0)
+	_check(absf(await _wind_hop(3) - 2.0) < 0.1, "quick wind climbs the first step")
+	await _stand(31.5, 2)
+	_check(absf(await _wind_hop(3) - 4.0) < 0.1, "quick wind climbs the second step")
+	await _stand(43.5, 4)
+	_check(await _wind_hop(3) < 4.1, "quick wind doesn't climb the wall")
+	await _stand(43.5, 4)
+	_check(absf(await _wind_hop(90) - TUTORIAL_TOP) < 0.1, "charged wind does (%.1f)" % _height())
+	await _end_tutorial()
+
+
+func _test_tutorial_fire() -> void:
+	await _start_tutorial()
+	var player := _player()
+	var enemies := _level().get_node("Enemies")
+	# One enemy: it never gets to him, three quick shots kill it.
+	await _stand(57.5, TUTORIAL_TOP)
+	await _frames(60 * 10)
+	_check(player.health == player.stats.max_health, "the enemy doesn't reach him")
+	var gate := _tutorial_gate("FireGate")
+	for i in 3:
+		_check(not gate.is_open, "closed after %d hits" % i)
+		await _tap_action("attack")
+		await _frames(70)
+	_check(gate.is_open, "three quick shots open the gate")
+	_check(await _wind_hop(3) > 8.9, "over the ditch")
+	_bot_move(1.0)
+	_check(await _wait_until(func(): return player.global_position.x > 74 * 16, 300), "through the gate")
+	# The group: one full charge kills them all, wherever they are walking.
+	for wait in [0, 25, 50, 75, 100, 125]:
+		await _start_tutorial()
+		player = _player()
+		enemies = _level().get_node("Enemies")
+		await _stand(85.5, TUTORIAL_TOP)
+		await _frames(wait)
+		await _charged_cast("attack")
+		await _frames(70)
+		var alive := range(1, 5).filter(func(i): 
+			var slime := enemies.get_node_or_null("Group%d" % i)
+			return slime != null and not slime.is_dead)
+		_check(alive.is_empty(), "one charged shot kills the group (wait %d: %s left)" % [wait, alive])
+		_check(_tutorial_gate("ChargeGate").is_open, "second gate open")
+		_check(player.health == player.stats.max_health, "unhurt")
+	await _end_tutorial()
+
+
+func _test_tutorial_aim() -> void:
+	await _start_tutorial()
+	var player := _player()
+	var gate := _tutorial_gate("AimGate")
+	var high: Node2D = _level().get_node("Enemies/HighSlime")
+	var low: Node2D = _level().get_node("Enemies/LowSlime")
+	await _stand(113.7, TUTORIAL_TOP)
+	for i in 3:
+		await _tap_action("attack")
+		await _frames(30)
+	await _charged_cast("attack")
+	await _frames(60)
+	_check(high.health == high.max_health and low.health == low.max_health, "shots straight ahead miss both")
+	for slime: Node2D in [high, low]:
+		for i in 8:
+			if not is_instance_valid(slime) or slime.is_dead:
+				break
+			# As the aim line shows, the ledge hides it when it comes close.
+			await _wait_until(func(): return slime.global_position.x > 115.7 * 16.0, 400)
+			await _cast_at(slime)
+			await _frames(60)
+		_check(not is_instance_valid(slime) or slime.is_dead, "aimed shots from the edge kill it")
+	_check(player.health == player.stats.max_health, "unhurt")
+	_check(gate.is_open, "third gate open")
+	await _end_tutorial()
+
+
+## Where he ends up from the edge of a ledge: "over" or in the pit.
+func _crosses(edge: float, back: float, direction: Vector2, frames: int) -> bool:
+	await _stand(edge - back, TUTORIAL_TOP)
+	await _shoot("wind_aim", direction, frames)
+	_bot_move(1.0)
+	await _frames(20)
+	await _wait_until(func(): return _player().is_on_floor())
+	_bot_move(0.0)
+	return _height() > 8.9 and _player().global_position.x > (edge + 7.5) * 16.0
+
+
+func _test_tutorial_diagonal() -> void:
+	await _start_tutorial()
+	var player := _player()
+	for edge: float in [145.0, 157.0]:
+		for back: float in [0.0, 0.5, 1.0]:
+			for degrees: int in [40, 45, 50, 55]:  # from straight down, backwards
+				var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
+				_check(await _crosses(edge, back, way, 90), "charged at %d degrees, %.1f from edge %d (x %.1f)" % [
+					degrees, back, edge, player.global_position.x / 16.0])
+		for degrees: int in range(0, 90, 10):
+			var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
+			_check(not await _crosses(edge, -0.2, way, 3), "not quick at %d degrees" % degrees)
+		for degrees: int in [0, 10, 90]:
+			var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
+			_check(not await _crosses(edge, -0.2, way, 90), "not charged at %d degrees" % degrees)
+		# Running and charged straight down.
+		await _stand(edge - 3.0, TUTORIAL_TOP)
+		Input.action_press("attack_wind")
+		await _frames(90)
+		_bot_move(1.0)
+		await _wait_until(func(): return player.global_position.x > edge * 16.0 - 2.0)
+		Input.action_release("attack_wind")
+		await _frames(20)
+		await _wait_until(func(): return player.is_on_floor())
+		_check(_height() < 8.9, "not running with a charge straight down")
+	await _end_tutorial()
+
+
+func _test_tutorial_end() -> void:
+	await _start_tutorial()
+	var player := _player()
+	# From the bottom of the pit, back up the steps on the left.
+	await _stand(160.0, 2)
+	for step: Array in [[140.6, 4], [138.6, 6], [136.6, 8]]:
+		_bot_move(-1.0)
+		await _wait_until(func(): return player.global_position.x < step[0] * 16.0, 400)
+		_bot_move(0.0)
+		await _frames(15)
+		Input.action_press("attack_wind")
+		await _frames(3)
+		Input.action_release("attack_wind")
+		_bot_move(-1.0)
+		await _frames(20)
+		await _wait_until(func(): return player.is_on_floor())
+		_check(absf(_height() - step[1]) < 0.1, "up to the step at %d (%.1f)" % [step[1], _height()])
+	# And from the step to the first ledge.
+	await _stand(135.7, 8)
+	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 140 * 16, "onto the ledge")
+	await _stand(170.0, TUTORIAL_TOP)
+	_bot_move(1.0)
+	_check(await _wait_event("menu", "level complete"), "goal reached")
+	_bot_move(0.0)
+	var next: Button = current_scene.get_node("LevelComplete/%NextButton")
+	_check(next.visible, "there is a next level")
+	next.pressed.emit()
+	_check(await _wait_event("scene", "next level: level_01"), "level 1 comes next")
+	_check(await _wait_event("scene", "game.tscn"), "loaded")
+	await _frames(2)
+	_check(_level().scene_file_path == LEVEL_1, "in level 1")
+	await _end_tutorial()
+
+
+func _test_tutorial_keyboard() -> void:
+	await _start_tutorial(false)
+	_check(_tutorial_gate("AimGate").is_open, "third gate starts open")
+	_check(not _tutorial_gate("FireGate").is_open, "the first one doesn't")
+	_check("setas" in _level().get_node("Labels/WalkHint").text, "keyboard text")
+	_check(_level().has_node("KeyboardHelp/Platform"), "platforms over the gaps")
+	await _start_tutorial(true)
+	_check(not _level().has_node("KeyboardHelp"), "not on touch")
+	await _end_tutorial()
+
+
 ## A simple bot plays the real level with the real controls: it runs right,
 ## jumps walls and gaps, waits for moving platforms and shoots the slimes in
 ## its way. If this fails after a level change, some jump is probably
@@ -1591,6 +1830,9 @@ func _test_playthrough(wind: bool) -> void:
 # --- helpers -----------------------------------------------------------------
 
 func _scenario(title: String, body: Callable) -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only=") and not arg.trim_prefix("--only=") in title:
+			return
 	current = title
 	var before := failures.size()
 	await body.call()

@@ -59,10 +59,10 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 ## Debug e testes automáticos
 
 - `autoload/debug_log.gd` é o autoload `Debug`: um log de eventos **desligado por padrão** (o jogo normal não imprime nada). Liga com `-- --debug` na linha de comando ou `?debug=1` na URL da Web (as linhas vão para o console do navegador, que o Playwright lê com `page.on('console')`).
-- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `spawner`, `goal`, `killzone`, `pause`, `menu`, `scene`, `touch`.
+- Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `spawner`, `goal`, `gate`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
-- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
+- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos e `-- --only=<texto>` para rodar só os cenários com esse texto no título). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
 
 ## Movimento do cavaleiro
 
@@ -95,6 +95,14 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - A bandeira (`objects/goal.tscn`) completa a fase; o fluxo está no `ARCHITECTURE.md`.
 - Slimes viram em paredes e também em beiradas, então podem ficar em qualquer plataforma.
 - Ao despausar, o Godot loga `p_elem->_root` uma vez por plataforma móvel. É do motor, já acontecia antes e não afeta o jogo.
+
+## Tutorial
+
+- `levels/tutorial.tscn` é a primeira fase de `LEVELS` (pedido do dono), com os textos **em português** e um trecho por mecânica: andar; vento rápido (degraus de 2 tiles); vento carregado (parede de 5 tiles); fogo rápido (um inimigo do outro lado de uma vala, que não alcança o cavaleiro); fogo carregado (grupo de 4); mira (um inimigo no alto e um na vala); vento carregado na diagonal para baixo (vãos de 8 tiles).
+- Portões (`objects/gate.tscn`) só abrem quando os inimigos do trecho morrem. Não há morte por queda: toda vala tem saída.
+- Os 8 tiles dos vãos finais e o teto 5 tiles acima deles são calculados: o vento carregado reto para baixo, o rápido e o pulo do teclado não atravessam. Ao mudar os valores do vento, rode os testes "tutorial: ...".
+- O teclado não mira: sem tela de toque, o terceiro portão começa aberto e há plataformas móveis nos vãos (`KeyboardHelp`).
+- Os textos usam fonte 32 com escala 0,25, para ficarem nítidos com o zoom 4 da câmera, e no máximo 3 linhas, para não passarem por baixo dos corações.
 
 ## Seleção de fases e sandboxes
 
