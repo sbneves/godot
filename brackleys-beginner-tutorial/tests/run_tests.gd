@@ -1660,7 +1660,7 @@ func _test_tutorial_fire() -> void:
 	await _end_tutorial()
 
 
-## From the edge of each ledge even a 16:9 screen shows it all, and a phone
+## From the edge of each ledge (or the middle of the third stretch) even a 16:9 screen shows it all, and a phone
 ## already from two tiles behind it (the camera is centered on the knight).
 func _test_tutorial_view() -> void:
 	await _start_tutorial()
@@ -1668,7 +1668,7 @@ func _test_tutorial_view() -> void:
 	for part: Array in [
 			[48.0, "FireGate", "FireHint", ["FireSlime"]],
 			[61.0, "ChargeGate", "ChargedFireHint", ["Group1", "Group2", "Group3", "Group4"]],
-			[75.0, "AimGate", "AimHint", ["HighSlime", "LowSlime"]]]:
+			[78.3, "AimGate", "AimHint", ["LeftSlime", "RightSlime"]]]:
 		for view: Array in [[0.3, 648.0 * 16 / 9 / 8], [2.0, 648.0 * 19.5 / 9 / 8]]:
 			var x: float = (part[0] - view[0]) * 16.0
 			var half: float = view[1]
@@ -1683,29 +1683,32 @@ func _test_tutorial_view() -> void:
 
 
 func _test_tutorial_aim() -> void:
-	await _start_tutorial()
-	var player := _player()
-	var gate := _tutorial_gate("AimGate")
-	var high: Node2D = _level().get_node("Enemies/HighSlime")
-	var low: Node2D = _level().get_node("Enemies/LowSlime")
-	await _stand(74.7, TUTORIAL_TOP)
-	for i in 3:
-		await _tap_action("attack")
-		await _frames(30)
-	await _charged_cast("attack")
-	await _frames(60)
-	_check(high.health == high.max_health and low.health == low.max_health, "shots straight ahead miss both")
-	for slime: Node2D in [high, low]:
-		for i in 8:
-			if not is_instance_valid(slime) or slime.is_dead:
-				break
-			# As the aim line shows, the ledge hides it when it comes close.
-			await _wait_until(func(): return slime.global_position.x > 76.7 * 16.0, 400)
-			await _cast_at(slime)
+	# From the middle and from closer to either side.
+	for x: float in [78.0, 75.5, 79.5]:
+		await _start_tutorial()
+		var player := _player()
+		var gate := _tutorial_gate("AimGate")
+		var left: Node2D = _level().get_node("Enemies/LeftSlime")
+		var right: Node2D = _level().get_node("Enemies/RightSlime")
+		_check(absf(left.global_position.y - right.global_position.y) >= 16.0, "at different heights")
+		await _stand(x, TUTORIAL_TOP)
+		for side: String in ["move_left", "move_right"]:
+			await _tap_action(side)  # Turns that way.
+			await _tap_action("attack")
 			await _frames(60)
-		_check(not is_instance_valid(slime) or slime.is_dead, "aimed shots from the edge kill it")
-	_check(player.health == player.stats.max_health, "unhurt")
-	_check(gate.is_open, "third gate open")
+			await _charged_cast("attack")
+			await _frames(60)
+		_check(left.health == left.max_health and right.health == right.max_health,
+			"shots straight ahead miss both from %.1f" % x)
+		for slime: Node2D in [left, right]:
+			for i in 3:
+				if not is_instance_valid(slime) or slime.is_dead:
+					break
+				await _cast_at(slime)
+				await _frames(60)
+			_check(not is_instance_valid(slime) or slime.is_dead, "three aimed shots from %.1f kill it" % x)
+		_check(player.health == player.stats.max_health, "unhurt")
+		_check(gate.is_open, "third gate open")
 	await _end_tutorial()
 
 
@@ -1723,7 +1726,7 @@ func _crosses(edge: float, back: float, direction: Vector2, frames: int) -> bool
 func _test_tutorial_diagonal() -> void:
 	await _start_tutorial()
 	var player := _player()
-	for edge: float in [106.0, 118.0]:
+	for edge: float in [108.0, 120.0]:
 		for back: float in [0.0, 0.5, 1.0]:
 			for degrees: int in [40, 45, 50, 55]:  # from straight down, backwards
 				var way := Vector2(-sin(deg_to_rad(degrees)), cos(deg_to_rad(degrees)))
@@ -1752,8 +1755,8 @@ func _test_tutorial_end() -> void:
 	await _start_tutorial()
 	var player := _player()
 	# From the bottom of the pit, back up the steps on the left.
-	await _stand(121.0, 2)
-	for step: Array in [[101.6, 4], [99.6, 6], [97.6, 8]]:
+	await _stand(123.0, 2)
+	for step: Array in [[103.6, 4], [101.6, 6], [99.6, 8]]:
 		_bot_move(-1.0)
 		await _wait_until(func(): return player.global_position.x < step[0] * 16.0, 400)
 		_bot_move(0.0)
@@ -1766,9 +1769,9 @@ func _test_tutorial_end() -> void:
 		await _wait_until(func(): return player.is_on_floor())
 		_check(absf(_height() - step[1]) < 0.1, "up to the step at %d (%.1f)" % [step[1], _height()])
 	# And from the step to the first ledge.
-	await _stand(96.7, 8)
-	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 101 * 16, "onto the ledge")
-	await _stand(131.0, TUTORIAL_TOP)
+	await _stand(98.7, 8)
+	_check(absf(await _wind_hop(3) - TUTORIAL_TOP) < 0.1 and player.global_position.x > 103 * 16, "onto the ledge")
+	await _stand(133.0, TUTORIAL_TOP)
 	_bot_move(1.0)
 	_check(await _wait_event("menu", "level complete"), "goal reached")
 	_bot_move(0.0)
