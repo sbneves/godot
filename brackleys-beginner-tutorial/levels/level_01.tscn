@@ -251,7 +251,7 @@ theme_override_colors/font_color = Color(0.07450981, 0.59607846, 0.8627451, 1)
 theme_override_fonts/font = ExtResource("7_u5sy4")
 theme_override_font_sizes/font_size = 8
 text = "Hold Space to jump higher"
-touch_text = "Aim wind down to fly"
+touch_text = "Tap wind to fly"
 
 [node name="ScoreLabel" type="Label" parent="Labels" unique_id=1394761091]
 script = ExtResource("0_score")

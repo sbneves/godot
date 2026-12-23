@@ -3,7 +3,8 @@ extends Node2D
 ## only asks the player `can_act()`. The Player has one per element: FireCaster
 ## and WindCaster, each with its own spell, actions and cooldown.
 ## Both work the same way:
-## - A quick press and release casts a small projectile straight ahead.
+## - A quick press and release casts a small projectile to where it goes without
+##   aiming: straight ahead, or `default_direction` (the wind goes down).
 ## - Holding charges it (a ball of energy grows in front of him), aiming or not:
 ##   released, it has a bigger burst and a stronger effect (see Spell.charge).
 ## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
@@ -19,6 +20,8 @@ extends Node2D
 @export var cooldown := 0.25
 @export var aim_prefix := "aim"
 @export var cast_action := "attack"
+## Where it goes without aiming, quick or charged. Zero = the way he faces.
+@export var default_direction := Vector2.ZERO
 ## Trajectory line.
 @export var line_color := Color(1.0, 0.7, 0.35, 0.9)
 ## Optional sound while charging, a loop: pitch and volume rise with the charge.
@@ -98,7 +101,7 @@ func _physics_process(delta: float) -> void:
 		if not _aiming:
 			_set_aiming(true)
 	elif aim == Vector2.ZERO and held and _aiming:
-		_set_aiming(false)  # back onto the button: keeps charging, ahead
+		_set_aiming(false)  # back onto the button: keeps charging, not aimed
 
 	if not _holding and (held or Input.is_action_just_pressed(cast_action)):
 		_start_hold()
@@ -119,12 +122,12 @@ func press() -> void:
 		_start_hold()
 
 
-## The touch button went up: casts toward `direction` (zero = straight ahead).
+## The touch button went up: casts toward `direction` (zero = not aimed).
 ## Works even if no physics frame saw the press or the aim.
 func release(direction: Vector2) -> void:
 	_button_held = false
 	if _holding:
-		_finish(direction.normalized() if direction else _facing())
+		_finish(direction.normalized() if direction else _default_dir())
 
 
 ## The touch was lost (paused, hidden...): nothing is cast.
@@ -187,15 +190,19 @@ func is_aiming() -> bool:
 	return _aiming
 
 
-## The line shows while aiming, and while charging straight ahead (so not on a
-## quick press).
+## The line shows while aiming, and while charging without aiming (so not on
+## a quick press).
 func shows_line() -> bool:
 	return _aiming or charge() > 0.0
 
 
 ## Where it goes if released now.
 func _cast_dir() -> Vector2:
-	return _aim_dir if _aiming else _facing()
+	return _aim_dir if _aiming else _default_dir()
+
+
+func _default_dir() -> Vector2:
+	return default_direction.normalized() if default_direction else _facing()
 
 
 func _start_hold() -> void:
@@ -266,7 +273,7 @@ func _draw() -> void:
 		_draw_line()
 
 
-## A ball that grows ahead of him, with sparks flying into it. When full, a
+## A ball that grows next to him, on the side it will be cast, with sparks flying into it. When full, a
 ## white ring blinks around it.
 func _draw_charge() -> void:
 	var amount := charge()

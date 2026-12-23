@@ -44,5 +44,6 @@ script = ExtResource("2_caster")
 spell_scene = ExtResource("5_wind")
 aim_prefix = "wind_aim"
 cast_action = "attack_wind"
+default_direction = Vector2(0, 1)
 line_color = Color(0.7, 0.95, 1, 0.9)
 charge_sound = ExtResource("6_charge")
