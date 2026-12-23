@@ -240,11 +240,11 @@ theme_override_constants/line_spacing = 8
 theme_override_fonts/font = ExtResource("4_font")
 theme_override_font_sizes/font_size = 32
 theme_override_styles/normal = SubResource("StyleBoxFlat_hint")
-text = "Aperte F para atirar. Acerte 3 vezes para abrir o portão"
+text = "Aperte F para atirar. Derrote o inimigo para continuar"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
-touch_text = "Toque no fogo para atirar. Acerte 3 vezes para abrir o portão"
+touch_text = "Toque no fogo para atirar. Derrote o inimigo para continuar"
 
 [node name="ChargedFireHint" type="Label" parent="Labels"]
 script = ExtResource("3_hint")
