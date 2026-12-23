@@ -69,6 +69,7 @@ func _run() -> void:
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
 	await _scenario("wind burst throws the knight too", _test_wind_player)
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
+	await _scenario("spells burst where the aim line ends, with any charge", _test_aim_matches)
 	await _scenario("the fire burst hurts the knight too", _test_fire_self)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
@@ -890,6 +891,54 @@ func _test_charge() -> void:
 	_screen_touch(center, false)
 	await _frames(5)
 	_check(_cast_count() == before, "nothing cast while hurt")
+
+
+func _test_aim_matches() -> void:
+	await _load(GAME)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	# A corner over his head, a block on the floor and a slime past them.
+	_add_block(start + Vector2(50, -34), Vector2(16, 28))
+	_add_block(start + Vector2(-60, -8), Vector2(16, 16))
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	var worst := 0.0
+	var kinds := {}
+	for degrees: float in [0, -8, -11, -14, -17, -20, -25, -40, 4, 10, 30, 90, 180, 184, 194, 200, 215]:
+		for charged: bool in [false, true]:
+			slime.global_position = start + Vector2(120, 0)
+			player.global_position = start
+			player.velocity = Vector2.ZERO
+			player._invulnerable_left = 99.0  # the slime and he can be thrown together
+			await _frames(35)
+			_press_vector("wind_aim", Vector2.from_angle(deg_to_rad(degrees)))
+			await _frames(70 if charged else 3)
+			var line_end: Vector2 = caster.to_global(caster._line_end)
+			var line_hits: bool = caster._line_hits
+			_press_vector("wind_aim", Vector2.ZERO)
+			var from := events.size()
+			await _frames(60)
+			var bursts := events.slice(from).filter(func(e): return e[0] == "spell" and "burst at" in e[1])
+			_check(bursts.size() == (1 if line_hits else 0), "%d degrees: bursts only if the line hits" % degrees)
+			if bursts.is_empty():
+				kinds["nothing"] = true
+				continue
+			kinds["slime" if "hit 0" not in bursts[0][1] else "level"] = true
+			var text: String = bursts[0][1].get_slice("(", 1).get_slice(")", 0)
+			var burst := Vector2(text.get_slice(",", 0).to_float(), text.get_slice(",", 1).to_float())
+			worst = maxf(worst, burst.distance_to(line_end))
+	_check(kinds.size() == 3, "hits the level, the slime and nothing (%s)" % [kinds.keys()])
+	# The event rounds the position to whole pixels.
+	_check(worst < 2.0, "bursts where the line ended (off by %.1f px at most)" % worst)
+
+
+func _press_vector(prefix: String, v: Vector2) -> void:
+	for a: Array in [["_left", -v.x], ["_right", v.x], ["_up", -v.y], ["_down", v.y]]:
+		if a[1] > 0.0:
+			Input.action_press(prefix + a[0], a[1])
+		else:
+			Input.action_release(prefix + a[0])
 
 
 func _test_fire_self() -> void:

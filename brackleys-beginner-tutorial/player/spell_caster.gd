@@ -7,8 +7,8 @@ extends Node2D
 ## - Holding charges it (a ball of energy grows in front of him), aiming or not:
 ##   released, it has a bigger burst and a stronger effect (see Spell.charge).
 ## - Aiming (actions <aim_prefix>_left/right/up/down) shows a dotted line with
-##   the path and, where it ends on a wall or on the ground, the area it
-##   affects. Released, it goes in that direction.
+##   the path and, where it ends on a wall, on the ground or on an
+##   enemy, the area it affects. Released, it goes in that direction.
 ## Input: `cast_action` and the aim actions, or press()/release() from the
 ## element's button on touch (ui/magic_button.gd).
 ## No aiming or casting while hurt or dead.
@@ -40,7 +40,7 @@ var _hold_time := 0.0
 var _button_held := false  # by the touch button
 var _aiming := false
 var _aim_dir := Vector2.RIGHT
-## Where the line ends, in local coordinates (range end or first wall).
+## Where the line ends, in local coordinates (range end, first wall or enemy).
 var _line_end := Vector2.ZERO
 var _line_hits := false
 ## Only to read the spell's values (range, burst radius).
@@ -132,7 +132,9 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	var spell: Spell = spell_scene.instantiate()
 	spell.direction = direction
 	spell.charge = with_charge
-	spell.global_position = global_position + direction * MUZZLE
+	# Traced from inside the knight, so it never starts inside or beyond a wall.
+	spell.global_position = Spell.trace(
+		get_world_2d(), global_position, direction, MUZZLE, spell.hit_radius).position
 	# In the level, not under the knight, so it doesn't follow him.
 	player.get_parent().add_child(spell, true)
 	Debug.event("spell", "cast dir (%.2f, %.2f) %s charge %.2f from %s" % [
@@ -173,15 +175,12 @@ func _set_aiming(on: bool) -> void:
 
 
 func _update_line() -> void:
-	var from := global_position + _aim_dir * MUZZLE
-	var to := from + _aim_dir * _probe.speed * _probe.lifetime
-	# Stop the line at the first wall or floor, where the bolt would burst.
-	var query := PhysicsRayQueryParameters2D.create(from, to, 1, [player.get_rid()])
-	var hit := get_world_2d().direct_space_state.intersect_ray(query)
-	_line_hits = not hit.is_empty()
-	if hit:
-		to = hit.position
-	_line_end = to_local(to)
+	# The same steps as the spell itself (see cast()), so it bursts right there
+	# unless something moves in the meantime.
+	var path := Spell.trace(get_world_2d(), global_position, _aim_dir,
+		MUZZLE + _probe.speed * _probe.lifetime, _probe.hit_radius)
+	_line_hits = path.hit
+	_line_end = to_local(path.position)
 	queue_redraw()
 
 
@@ -212,13 +211,13 @@ func _draw_charge() -> void:
 
 func _draw_line() -> void:
 	var start := _aim_dir * MUZZLE
-	var length := start.distance_to(_line_end)
+	var length := _line_end.length() - MUZZLE
 	var d := 0.0
 	while d <= length:
 		var t := d / maxf(length, 1.0)
 		draw_circle(start + _aim_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
 		d += DOT_GAP
-	draw_arc(_line_end, 2.5, 0.0, TAU, 12, line_color, 1.0)
+	draw_arc(_line_end, _probe.hit_radius, 0.0, TAU, 12, line_color, 1.0)
 	if _line_hits:
 		# The area it affects, growing with the charge.
 		var area := _probe.blast_radius(charge())

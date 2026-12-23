@@ -1,29 +1,29 @@
 class_name Spell
-extends Area2D
+extends Node2D
 ## Base for every projectile the knight casts (see spell_caster.gd). It flies
-## straight and bursts on the first thing it touches: an enemy (any node whose
-## area it enters and whose parent has take_hit()), a wall, the ground or a
-## platform. The burst affects everything around the point of impact, the
+## straight and bursts on the first thing it touches: an enemy (the parent of an
+## area, with take_hit()), a wall, the ground or a platform. The burst affects everything around the point of impact, the
 ## knight included. Out of range it fizzles without a burst.
-## Holding the button charges the spell (`charge`, 0 to 1): the projectile, the
-## area and the effect grow.
+## Holding the button charges the spell (`charge`, 0 to 1): the drawing of the
+## projectile, the area and the effect grow, but never what it can bump into
+## (`hit_radius`).
+## Both the flight and the aim line of spell_caster.gd use trace(), so the line
+## shows exactly where the spell will burst.
 ## A new spell extends this script and overrides the functions at the end, with
-## a scene that has a CollisionShape2D and the Trail and Burst particles (see
+## a scene that has the Trail and Burst particles (see
 ## fire_spell.gd/.tscn and wind_spell.gd/.tscn).
 
 const WORLD_MASK := 1
 ## From an enemy's origin (its feet) to its middle.
 const ENEMY_MIDDLE := Vector2(0.0, -6.0)
-## How far back and ahead to look for the surface that was hit, and how far in
-## front of it the burst is.
-const SURFACE_REACH := 8.0
-const SURFACE_GAP := 1.5
-## Size of the projectile without charge and fully charged.
+## Drawn size of the projectile without charge and fully charged.
 const SMALL_SCALE := 0.8
 const CHARGED_SCALE := 1.6
 
 @export var speed := 220.0
 @export var lifetime := 0.9
+## Size of the projectile for walls and enemies, the same with any charge.
+@export var hit_radius := 3.0
 ## Radius of the burst: a quick cast gets one or two enemies, a charged one a
 ## whole group.
 @export var radius := 18.0
@@ -42,14 +42,18 @@ var _done := false
 
 func _ready() -> void:
 	scale = Vector2.ONE * lerpf(SMALL_SCALE, CHARGED_SCALE, charge)
-	body_entered.connect(_on_body_entered)
-	area_entered.connect(_on_area_entered)
 
 
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
-	position += direction * speed * delta
+	var path := trace(get_world_2d(), global_position, direction, speed * delta, hit_radius)
+	global_position = path.position
+	if path.hit:
+		var target: Node = path.target
+		_burst_at(global_position, target)
+		_fizzle("hit %s" % (target.name if target else &"the level"))
+		return
 	_age += delta
 	if _age >= lifetime:
 		_fizzle("out of range")
@@ -67,33 +71,56 @@ func _draw() -> void:
 	_draw_bolt()
 
 
+## Slides a circle of `size` along the way of a spell and stops it at the first
+## wall or living enemy. Returns `position` (where it stops), `hit` (false = got
+## to the end) and `target` (the enemy hit, or null for the level).
+static func trace(world: World2D, from: Vector2, way: Vector2, distance: float, size: float) -> Dictionary:
+	var space := world.direct_space_state
+	var motion := way * distance
+	var query := PhysicsShapeQueryParameters2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = size
+	query.shape = circle
+	query.collision_mask = WORLD_MASK
+	query.collide_with_areas = true
+	var ignored: Array[RID] = []
+	# Each round finds one obstacle, or adds things that spells fly through
+	# (coins, killzone, dead enemies) to `ignored` and looks again.
+	for i in 32:
+		query.exclude = ignored
+		query.transform = Transform2D(0.0, from)
+		query.motion = Vector2.ZERO
+		var stop := from
+		var touched := space.intersect_shape(query)
+		if touched.is_empty():
+			query.motion = motion
+			var reach := space.cast_motion(query)
+			if reach[1] >= 1.0:
+				break
+			stop = from + motion * reach[0]
+			# A hair further, to touch whatever stopped it.
+			query.transform = Transform2D(0.0, from + motion * reach[1] + way * 0.1)
+			query.motion = Vector2.ZERO
+			touched = space.intersect_shape(query)
+			if touched.is_empty():
+				return {position = stop, hit = true, target = null}
+		var hit_level := false
+		for touch in touched:
+			if touch.collider is Area2D:
+				var target: Node = touch.collider.get_parent()
+				if target.has_method("take_hit") and not target.get("is_dead"):
+					return {position = stop, hit = true, target = target}
+				ignored.append(touch.rid)
+			else:
+				hit_level = true
+		if hit_level:
+			return {position = stop, hit = true, target = null}
+	return {position = from + motion, hit = false, target = null}
+
+
 ## Radius of the burst for a given charge.
 func blast_radius(at_charge: float) -> float:
 	return lerpf(radius, charged_radius, at_charge)
-
-
-func _on_area_entered(area: Area2D) -> void:
-	var target := area.get_parent()
-	if _done or not target.has_method("take_hit"):
-		return  # coins, killzone and other areas let the bolt through
-	Debug.event("spell", "hit %s at %s" % [target.name, global_position.round()])
-	_burst_at(global_position, target)
-	_fizzle("")
-
-
-func _on_body_entered(body: Node2D) -> void:
-	if _done or body is CharacterBody2D:
-		return  # never the knight himself
-	_burst_at(_surface_point(), null)
-	_fizzle("hit %s" % body.name)
-
-
-## The bolt sinks a little into what it hits; this is the point just outside.
-func _surface_point() -> Vector2:
-	var reach := direction * SURFACE_REACH
-	var hit := _ray(global_position - reach, global_position + reach)
-	var surface: Vector2 = hit.position if hit else global_position
-	return surface - direction * SURFACE_GAP
 
 
 ## `direct`: the enemy that was hit, if any. It is always affected in full, and
@@ -145,7 +172,6 @@ func _fizzle(reason: String) -> void:
 	_done = true
 	if reason:
 		Debug.event("spell", "fizzled (%s) at %s" % [reason, global_position.round()])
-	set_deferred("monitoring", false)
 	queue_redraw()
 	trail.emitting = false
 	burst.emitting = true

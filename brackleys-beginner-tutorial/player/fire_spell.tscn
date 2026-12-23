@@ -3,24 +3,16 @@
 [ext_resource type="Script" path="res://player/fire_spell.gd" id="1_spell"]
 [ext_resource type="Script" path="res://player/fire_blast.gd" id="2_blast"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_spell"]
-radius = 3.5
-
 [sub_resource type="Gradient" id="Gradient_trail"]
 colors = PackedColorArray(1, 0.75, 0.2, 0.9, 1, 0.15, 0.05, 0)
 
 [sub_resource type="Gradient" id="Gradient_burst"]
 colors = PackedColorArray(1, 0.9, 0.5, 1, 1, 0.2, 0.05, 0)
 
-[node name="FireSpell" type="Area2D"]
+[node name="FireSpell" type="Node2D"]
 z_index = 6
-collision_layer = 0
-collision_mask = 1
 script = ExtResource("1_spell")
 blast_script = ExtResource("2_blast")
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
-shape = SubResource("CircleShape2D_spell")
 
 [node name="Trail" type="CPUParticles2D" parent="."]
 show_behind_parent = true
