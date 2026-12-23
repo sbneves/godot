@@ -74,14 +74,16 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 ## Dano, morte e música
 
 - Valores do cavaleiro (velocidade, pulo, vida, knockback, stun, invulnerabilidade, aparência) ficam em `player/knight.tres` (`PlayerStats`), não em constantes.
-- Dano não mortal (`player/player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Quem fere é sempre um `HitBox` (`components/hitbox.gd`); a killzone é um HitBox com `is_fall = true`, que chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop (`Engine.time_scale` curto), tremor da câmera e som `hurt.wav`.
+- Dano não mortal (`player/player.gd`): knockback para longe da fonte, estado `DAMAGE` por `STUN_TIME`, depois pisca e fica invulnerável até `INVULNERABLE_TIME` (contado do golpe). Quem fere é sempre um `HitBox` (`components/hitbox.gd`); a killzone é um HitBox com `is_fall = true`, que chama `take_damage(..., is_fall = true)` e mata mesmo invulnerável. Há hit stop, tremor da câmera e som `hurt.wav`. Hit stop e tremor passam sempre pelo autoload `Impact` (`autoload/impact.gd`), do cavaleiro e dos inimigos; não mexa em `Engine.time_scale` direto.
 - Morte: hit stop maior, pulinho (não na queda), o Player emite `died` (o `game/game.gd` chama `Music.play_death()`) e depois `death_finished` (o `game.gd` chama `GameState.restart_level()`, que usa `Transition.reload_scene()`, fade para preto do autoload `autoload/transition.gd`).
 - `Music` (autoload `autoload/music.tscn` + `autoload/music.gd`, `AudioStreamPlayer` não posicional): `play_level(level.music)` é chamado pelo `game.gd` ao carregar a fase (fase sem música própria usa a padrão); `death_music` está vazio de propósito (morte em silêncio) até o dono ter o asset.
 
 ## Vida na tela
 
 - **Cavaleiro**: `ui/hud.tscn` (`ui/hud.gd` + `ui/hearts.gd`), no canto superior esquerdo: um coração por ponto de `max_health`, que esvazia de cima para baixo ao perder vida. O `game.gd` o liga ao sinal `health_changed` do Player. A arte é `assets/ui/heart.png` (dois quadros: cheio e vazio).
-- **Inimigos**: a classe base `Enemy` cria uma `HealthBar` (`components/health_bar.gd`) para cada um, escondida até o primeiro dano. A altura é `health_bar_height`; ajuste-a em inimigos mais altos que o slime.
+- **Inimigos**: a classe base `Enemy` cria uma `HealthBar` (`components/health_bar.gd`) para cada um, escondida até o primeiro dano. A altura é `health_bar_height`; ajuste-a em inimigos mais altos que o slime. Na morte a barra pisca em branco e quebra em pedaços, que ficam onde ela estava.
+- **Morte do slime** (pedido do dono: mais "juice" e knockback também no golpe fatal): o golpe fatal joga o slime mais forte (`death_knockback`), com clarão branco, hit stop e tremor leves; ele gira no ar e, ao cair, achata e estoura em gotas (`enemies/slime/slime_splat.gd`).
+- O cavaleiro tem 5 de vida (pedido do dono).
 
 ## Fase 1 e chegada
 

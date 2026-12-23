@@ -26,6 +26,7 @@ Music="*uid://bg02itik5kkxf"
 Transition="*res://autoload/transition.gd"
 GameState="*res://autoload/game_state.gd"
 Settings="*res://autoload/settings.gd"
+Impact="*res://autoload/impact.gd"
 
 [display]
 

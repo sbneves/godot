@@ -41,7 +41,7 @@ extends Resource
 @export var corner_correction := 4
 
 @export_group("Health")
-@export var max_health := 2
+@export var max_health := 5
 ## Non-lethal hit: push away from the source (x) and up (y, negative).
 @export var knockback := Vector2(120.0, -160.0)
 ## How fast the push loses speed, px/s².

@@ -40,7 +40,6 @@ const DEATH_HOP := -200.0
 const DEATH_TIME := 1.6
 const SHAKE_HIT := 2.0  # camera shake strength in world pixels
 const SHAKE_DEATH := 3.5
-const SHAKE_DECAY := 12.0
 ## Squash and stretch of the sprite on jumping and landing (the collision shape
 ## never changes). A landing slower than SQUASH_MIN_SPEED doesn't squash.
 const STRETCH_JUMP := Vector2(0.85, 1.15)
@@ -66,7 +65,6 @@ var player_state := PlayerState.NORMAL
 var _was_on_floor := true
 var _stun_left := 0.0
 var _invulnerable_left := 0.0
-var _shake := 0.0
 var _push_left := 0.0
 var _coyote_left := 0.0
 var _jump_buffer_left := 0.0
@@ -90,14 +88,11 @@ func _ready() -> void:
 	if stats.sprite_frames:
 		animated_sprite.sprite_frames = stats.sprite_frames
 	health = stats.max_health
-	# A hit stop cut short by a scene change must not leave the game slowed.
-	Engine.time_scale = 1.0
 	Debug.event("player", "ready at %s hp %d" % [position, health])
 
 
 func _process(delta: float) -> void:
 	_update_blink()
-	_update_shake(delta)
 	_update_squash(delta)
 
 
@@ -175,8 +170,8 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	_invulnerable_left = stats.invulnerable_time
 	Debug.event("player", "invulnerable for %.1f s" % stats.invulnerable_time)
 	_knock_back(source)
-	_shake = SHAKE_HIT
-	_hit_stop(HIT_STOP)
+	Impact.shake(SHAKE_HIT)
+	Impact.freeze(HIT_STOP)
 
 
 ## Throws him at `push_velocity` without hurting him or taking the control away
@@ -221,8 +216,8 @@ func die(is_fall := false) -> void:
 	velocity.x = 0
 	if not is_fall:
 		velocity.y = DEATH_HOP
-	_shake = SHAKE_DEATH
-	_hit_stop(DEATH_HIT_STOP)
+	Impact.shake(SHAKE_DEATH)
+	Impact.freeze(DEATH_HIT_STOP)
 	died.emit()
 	get_tree().create_timer(DEATH_TIME, false).timeout.connect(_on_death_timer_timeout)
 
@@ -382,17 +377,6 @@ func _update_blink() -> void:
 	animated_sprite.modulate = Color(stats.tint, alpha)
 
 
-func _update_shake(delta: float) -> void:
-	var camera := get_viewport().get_camera_2d()
-	if camera == null:
-		return
-	if _shake > 0.0:
-		_shake = move_toward(_shake, 0.0, SHAKE_DECAY * delta)
-		camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
-	else:
-		camera.offset = Vector2.ZERO
-
-
 func _squash(shape: Vector2) -> void:
 	animated_sprite.scale = Vector2.ONE.lerp(shape, stats.squash)
 
@@ -414,13 +398,6 @@ func _knock_back(source: Node) -> void:
 	animated_sprite.flip_h = away > 0.0
 	velocity = Vector2(stats.knockback.x * away, stats.knockback.y)
 	Debug.event("player", "knocked back %s" % velocity)
-
-
-## Freezes the action for a moment (real time, so slow motion doesn't stretch it).
-func _hit_stop(duration: float) -> void:
-	Engine.time_scale = 0.05
-	await get_tree().create_timer(duration, true, false, true).timeout
-	Engine.time_scale = 1.0
 
 
 func _on_death_timer_timeout() -> void:

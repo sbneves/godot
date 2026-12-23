@@ -71,6 +71,7 @@ func _run() -> void:
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
 	await _scenario("spells burst where the aim line ends, with any charge", _test_aim_matches)
 	await _scenario("the fire burst hurts the knight too", _test_fire_self)
+	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
 	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
@@ -344,12 +345,12 @@ func _test_coin() -> void:
 func _test_slime() -> void:
 	await _load(GAME)
 	_touch_slime()
-	_check(await _wait_event("player", "took 1 damage from Slime hp 2 -> 1"), "damage event")
+	_check(await _wait_event("player", "took 1 damage from Slime hp 5 -> 4"), "damage event")
 	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
 	_check(await _wait_event("player", "invulnerable for"), "invulnerable event")
 	_check(await _wait_event("player", "knocked back"), "knockback event")
 	_check(await _wait_event("player", "state DAMAGE -> NORMAL"), "back to NORMAL")
-	_check(_player().health == 1, "health == 1")
+	_check(_player().health == 4, "health == 4")
 
 
 func _test_knockback() -> void:
@@ -371,6 +372,7 @@ func _test_knockback() -> void:
 func _test_invulnerable() -> void:
 	await _load(GAME)
 	var player := _player()
+	player.health = 2
 	_touch_slime()
 	_check(await _wait_event("player", "state DAMAGE -> NORMAL"), "first hit wears off")
 	_check(player.is_invulnerable(), "still invulnerable after the stun")
@@ -398,6 +400,7 @@ func _test_invulnerable() -> void:
 func _test_rehit_inside() -> void:
 	await _load(GAME)
 	var player := _player()
+	player.health = 2
 	_touch_slime()
 	_check(await _wait_event("player", "hp 2 -> 1"), "first hit")
 	# Keep him inside the slime: once invulnerability ends, he is hit again
@@ -951,7 +954,7 @@ func _test_fire_self() -> void:
 	Input.action_press("aim_down")
 	await _frames(80)
 	Input.action_release("aim_down")
-	_check(await _wait_event("player", "took 1 damage from FireSpell hp 2 -> 1"), "hurt by his own fire")
+	_check(await _wait_event("player", "took 1 damage from FireSpell hp 5 -> 4"), "hurt by his own fire")
 	_check(await _wait_event("player", "knocked back"), "knocked")
 	_check(await _jump_top(start.y, 20) > 5.0, "thrown up")
 
@@ -1070,6 +1073,41 @@ func _test_slime_knockback() -> void:
 	_check(await _wait_until(func(): return absf(slime.global_position.x - x) > 3.0, 30), "walks again")
 
 
+func _test_slime_death() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	var start := _add_block(Vector2(0, -2000), Vector2(800, 16))
+	slime.global_position = start
+	await _frames(2)
+	slime.health = 1
+	var source := Node2D.new()
+	_level().add_child(source)
+	source.global_position = start - Vector2(10, 0)
+	slime.take_hit(1, source)
+	_check(slime.is_dead and Engine.time_scale < 1.0, "dead, with a freeze")
+	await _frames(10)
+	_check(Engine.time_scale == 1.0, "the freeze is over")
+	_check(slime.global_position.y < start.y - 5.0, "thrown up (%.1f)" % (start.y - slime.global_position.y))
+	_check(slime.global_position.x > start.x + 5.0, "and away (%.1f)" % (slime.global_position.x - start.x))
+	_check(await _wait_event("slime", "Slime landed"), "lands")
+	_check(await _wait_event("slime", "Slime popped"), "pops")
+	var nodes := _level().get_node("Enemies").get_children().size()
+	_check(await _wait_until(func():
+		return _level().get_node("Enemies").get_children().size() == nodes - 2, 120),
+		"slime and drops are gone")
+	# Freezes that overlap: the short one must not end the long one.
+	var impact := root.get_node("Impact")
+	impact.freeze(0.25)
+	impact.freeze(0.05)
+	for i in 8:
+		await process_frame
+	_check(Engine.time_scale < 1.0, "still frozen by the longer one")
+	for i in 12:
+		await process_frame
+	_check(Engine.time_scale == 1.0, "back to normal speed")
+
+
 func _test_slime_knockback_limits() -> void:
 	await _load(GAME)
 	var slime: Node2D = _level().get_node("Enemies/Slime")
@@ -1109,7 +1147,8 @@ func _test_enemy_health_bar() -> void:
 	slime.take_hit(1)
 	_check(bar.ratio == 0.0, "empty when it dies")
 	var bar_id := bar.get_instance_id()
-	_check(await _wait_until(func(): return not is_instance_id_valid(bar_id)), "bar leaves with the slime")
+	_check(bar.get_parent() == slime.get_parent(), "its pieces stay behind")
+	_check(await _wait_until(func(): return not is_instance_id_valid(bar_id)), "and disappear")
 
 
 func _test_hearts() -> void:
@@ -1119,18 +1158,18 @@ func _test_hearts() -> void:
 	# Wide ground, so the knockback doesn't throw him into a pit.
 	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
 	_check(hearts.fills.size() == player.stats.max_health, "one heart per hp")
-	_check(hearts.fills == [1.0, 1.0], "starts full (%s)" % [hearts.fills])
+	_check(hearts.fills == [1.0, 1.0, 1.0, 1.0, 1.0], "starts full (%s)" % [hearts.fills])
 	player.take_damage(1)
 	await _frames(12)
-	_check(hearts.fills[1] > 0.0 and hearts.fills[1] < 1.0, "last heart draining (%s)" % [hearts.fills])
-	_check(await _wait_until(func(): return hearts.fills == [1.0, 0.0]), "one heart empty")
+	_check(hearts.fills[4] > 0.0 and hearts.fills[4] < 1.0, "last heart draining (%s)" % [hearts.fills])
+	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0, 1.0, 1.0, 0.0]), "one heart empty")
 	player.heal(1)
-	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0]), "healing fills it back")
+	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0, 1.0, 1.0, 1.0]), "healing fills it back")
 	player.take_damage(99, null, true)
-	_check(await _wait_until(func(): return hearts.fills == [0.0, 0.0]), "all empty when dead")
+	_check(await _wait_until(func(): return hearts.fills == [0.0, 0.0, 0.0, 0.0, 0.0]), "all empty when dead")
 	_check(await _wait_event("player", "reloading level", 240), "level restarts")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
-	_check(current_scene.get_node("HUD/Hearts").fills == [1.0, 1.0], "full again after the restart")
+	_check(current_scene.get_node("HUD/Hearts").fills == [1.0, 1.0, 1.0, 1.0, 1.0], "full again after the restart")
 
 
 func _test_no_cast_when_hurt() -> void:
@@ -1241,7 +1280,8 @@ func _test_playthrough() -> void:
 				Input.action_press("jump")
 			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 60)):
 				var landing := _find_landing(pos)
-				if landing and not _slime_near(landing.position):
+				if landing and not _slime_near(landing.position) \
+						and not await _is_leaving(landing.collider, pos):
 					jump_target = landing.collider
 					jump_offset = landing.position - jump_target.global_position
 					Input.action_press("jump")
@@ -1406,6 +1446,13 @@ func _find_landing(pos: Vector2) -> Dictionary:
 				hit.position.x += 5.0  # not right on the edge
 				return hit
 	return {}
+
+
+## A platform moving away from `pos` could get out of reach during the jump.
+func _is_leaving(platform: Node2D, pos: Vector2) -> bool:
+	var before := platform.global_position
+	await physics_frame
+	return (platform.global_position.x - before.x) * (before.x - pos.x) > 0.0
 
 
 ## A slime close ahead that a spell can reach.

@@ -17,14 +17,20 @@ const FLASH_SHADER := preload("res://components/flash.gdshader")
 const FLASH_PERIOD := 0.12  # one red/normal cycle, same rhythm as the knight's blink
 const FLASH_TIME := 0.36  # three red flashes
 const FLASH_AMOUNT := 0.8  # 1 = solid red
+## The killing blow: white flashes, a short freeze and a light camera shake.
+const DEATH_FLASH_COLOR := Color.WHITE
+const DEATH_FREEZE := 0.07  # real seconds
+const DEATH_SHAKE := 1.5
 const WORLD_MASK := 1  # physics layer of the ground, walls and platforms
 
 @export var max_health := 3
 ## How long the enemy stops after a hit (the "hurt" reaction).
 @export var hit_time := 0.35
-## Push of a non-lethal hit: away from the spell (x) and up (y, negative).
+## Push of a hit: away from the spell (x) and up (y, negative).
 ## Starts out like the knight's (PlayerStats). Zero = never pushed.
 @export var knockback := Vector2(120.0, -160.0)
+## How much stronger the killing blow throws it.
+@export var death_knockback := 1.25
 ## How fast the push loses speed, px/s².
 @export var knockback_drag := 300.0
 ## Distance from the center at which walls and ledges stop the push.
@@ -69,7 +75,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_flash(delta)
-	# Also when dead: killed in the air, it still falls to the ground.
+	# Also when dead: the killing blow throws it too.
 	_update_knockback(delta)
 	if is_dead:
 		return
@@ -100,6 +106,7 @@ func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 		health_bar.set_health(health, max_health)
 		_flash_left = FLASH_TIME
 	if health <= 0:
+		_knock_back(source, push, death_knockback)
 		die()
 		return
 	_stunned = true
@@ -118,6 +125,10 @@ func die() -> void:
 	for child in get_children():
 		if child is HitBox:
 			child.set_deferred("monitoring", false)
+	if _flash_material:
+		_flash_material.set_shader_parameter("flash_color", DEATH_FLASH_COLOR)
+	Impact.freeze(DEATH_FREEZE)
+	Impact.shake(DEATH_SHAKE)
 	died.emit(self)
 	_on_death()
 
@@ -135,7 +146,7 @@ func _update_flash(delta: float) -> void:
 
 
 ## Pushes the enemy up and away from what hit it, or exactly by `push` if given.
-func _knock_back(source: Node, push: Vector2) -> void:
+func _knock_back(source: Node, push: Vector2, strength := 1.0) -> void:
 	if knockback == Vector2.ZERO:
 		return
 	var away := 0.0
@@ -150,6 +161,7 @@ func _knock_back(source: Node, push: Vector2) -> void:
 		_has_ground = _is_ground_at(global_position.x)
 	_knocked = true
 	_knock_velocity = Vector2(knockback.x * away, knockback.y) if push == Vector2.ZERO else push
+	_knock_velocity *= strength
 	Debug.event(debug_category, "%s knocked back %s" % [name, _knock_velocity])
 
 
@@ -171,6 +183,7 @@ func _update_knockback(delta: float) -> void:
 		global_position.y = _ground_y
 		_knocked = false
 		Debug.event(debug_category, "%s landed at x=%.0f" % [name, position.x])
+		_on_landed()
 
 
 func _is_push_blocked(step: float) -> bool:
@@ -209,6 +222,12 @@ func _on_hit_recovered() -> void:
 	pass
 
 
-## Death effect. Must free the enemy at the end (default: right away).
+## Back on the ground after being thrown, also when dead.
+func _on_landed() -> void:
+	pass
+
+
+## Death effect, at the moment of the killing blow. It is still thrown by it:
+## to wait for the ground, use _on_landed() if `_knocked`. Must free the enemy at the end (default: right away).
 func _on_death() -> void:
 	queue_free()
