@@ -66,7 +66,7 @@ func _run() -> void:
 	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
 	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
-	await _scenario("wind button: tap casts ahead, dragging out aims, no jump", _test_wind_button)
+	await _scenario("wind button: tap casts down, dragging out aims, no jump", _test_wind_button)
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
 	await _scenario("fire has sounds: charging, cast and burst",
@@ -837,13 +837,16 @@ func _test_wind_button() -> void:
 	var center: Vector2 = button.position + touch.control_size(button) / 2.0
 	_check(await _wait_until(func(): return player.is_on_floor()), "starts on the floor")
 	await _frames(5)
-	# A tap casts ahead when the finger lifts; it never jumps.
+	# A tap casts at the ground when the finger lifts; the press does nothing.
 	_screen_touch(center, true)
 	_check(await _jump_top(ground, 20) < 1.0, "no jump on the press")
 	_check(_cast_count() == before, "nothing cast while held")
 	_screen_touch(center, false)
-	_check(await _wait_event("spell", "cast dir (1.00, 0.00) WindSpell"), "tap casts wind ahead")
-	_check(await _jump_top(ground, 25) < 1.0, "no jump on the release")
+	_check(await _wait_event("spell", "cast dir (0.00, 1.00) WindSpell"), "tap casts wind down")
+	var lift := await _jump_top(ground, 30)
+	_check(lift > 42.0, "which lifts him like a jump (%.1f)" % lift)
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(5)
 	# Dragging out aims, with his feet on the ground.
 	_screen_touch(center, true)
 	_screen_drag(center + Vector2(-150, 0))
@@ -893,7 +896,7 @@ func _test_wind_push() -> void:
 	slime.global_position = start
 	player.global_position = start + Vector2(-40, 0)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
-	await _charged_cast("attack_wind")
+	await _charged_cast("wind_aim_right")
 	_check(await _wait_event("spell", "WindSpell"), "wind cast")
 	_check(await _wait_event("slime", "Slime knocked back (480"), "strong push")
 	_check(await _wait_event("slime", "Slime landed"), "lands")
@@ -928,7 +931,7 @@ func _test_burst_area() -> void:
 		slimes.append(slime)
 	var below: Node2D = slimes.pop_back()
 	var spots := [60, 82, 98, 150]
-	for action: String in ["attack", "attack_wind"]:
+	for action: String in ["attack", "wind_aim_right"]:
 		for charged: bool in [false, true]:
 			for i in 4:
 				slimes[i].global_position = start + Vector2(spots[i], 0)
@@ -1058,21 +1061,32 @@ func _test_aim_matches() -> void:
 			var text: String = bursts[0][1].get_slice("(", 1).get_slice(")", 0)
 			var burst := Vector2(text.get_slice(",", 0).to_float(), text.get_slice(",", 1).to_float())
 			worst = maxf(worst, burst.distance_to(line_end))
-	# Charging without aiming: the line is ahead of him, and turns with him.
-	for side: String in ["move_right", "move_left"]:
+	# Charging without aiming: the fire line is ahead of him and turns with him,
+	# the wind line goes down to the ground whichever way he faces. The fire to the
+	# right goes last because it kills the slime.
+	for test: Array in [["wind", "move_right"], ["wind", "move_left"], ["fire", "move_left"], ["fire", "move_right"]]:
+		var wind: bool = test[0] == "wind"
+		var side: String = test[1]
+		var action := "attack_wind" if wind else "attack"
+		caster = player.get_node("WindCaster" if wind else "FireCaster")
+		player._invulnerable_left = 99.0
 		slime.global_position = start + Vector2(120, 0)
 		player.global_position = start
 		player.velocity = Vector2.ZERO
 		await _frames(35)
-		Input.action_press("attack_wind")
+		Input.action_press(action)
 		await _frames(30)
 		await _tap_action(side)
 		await _frames(40)
 		var line_end: Vector2 = caster.to_global(caster._line_end)
 		_check(caster.shows_line() and caster._line_hits, side + ": line shown up to what it hits")
-		_check((line_end.x > player.global_position.x) == (side == "move_right"), side + ": line ahead of him")
+		if wind:
+			_check(absf(line_end.x - player.global_position.x) < 1.0 and line_end.y > caster.global_position.y,
+				side + ": wind line down to the ground")
+		else:
+			_check((line_end.x > player.global_position.x) == (side == "move_right"), side + ": fire line ahead of him")
 		var from := events.size()
-		Input.action_release("attack_wind")
+		Input.action_release(action)
 		await _frames(60)
 		var bursts := events.slice(from).filter(func(e): return e[0] == "spell" and "burst at" in e[1])
 		_check(bursts.size() == 1, side + ": one burst")
@@ -1114,11 +1128,13 @@ func _test_wind_player() -> void:
 	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
 	player.global_position = start
 	await _wait_until(func(): return player.is_on_floor())
-	# Down: straight up. A quick cast is like a jump, a full charge much higher.
-	for charged: bool in [false, true]:
-		Input.action_press("wind_aim_down")
+	# Down, aimed or not: straight up. A quick cast is like a jump, a full charge
+	# much higher.
+	for cast: Array in [["wind_aim_down", false], ["wind_aim_down", true], ["attack_wind", false], ["attack_wind", true]]:
+		var charged: bool = cast[1]
+		Input.action_press(cast[0])
 		await _frames(90 if charged else 3)
-		Input.action_release("wind_aim_down")
+		Input.action_release(cast[0])
 		_check(await _wait_event("player", "pushed"), "pushed by the ground burst")
 		var top := await _jump_top(start.y, 70)
 		if charged:
@@ -1133,7 +1149,7 @@ func _test_wind_player() -> void:
 	slime.speed = 0.0
 	slime.global_position = start + Vector2(22, 0)
 	Input.action_press("move_right")
-	await _tap_action("attack_wind")
+	await _tap_action("wind_aim_right")
 	_check(await _wait_event("player", "pushed (-"), "pushed back")
 	await _frames(18)
 	Input.action_release("move_right")
@@ -1147,7 +1163,7 @@ func _test_wind_player() -> void:
 	await _load(GAME)
 	player = _player()
 	await _wait_until(func(): return player.is_on_floor())
-	await _charged_cast("attack_wind")
+	await _charged_cast("wind_aim_right")
 	_check(await _wait_event("player", "pushed (-"), "thrown back by the step")
 	await _frames(60)
 	_check(player.is_on_floor() and player.global_position.y < 40.0, "still on the ground")
@@ -1166,7 +1182,7 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 			heard.append(node.stream.resource_path.get_file())
 			_check(node.bus == &"SFX", "follows the effects volume"))
 	# A quick cast into the open: no charging sound, no burst.
-	await _tap_action(cast)
+	await _tap_action(aim + "_right")
 	_check(not charging.playing, "a quick cast has no charging sound")
 	_check(await _wait_event("spell", "fizzled (out of range)"), "flies away")
 	_check(heard == [element + "_cast.wav"], "only the cast sounds: %s" % [heard])
@@ -1342,7 +1358,7 @@ func _test_wind_ledge() -> void:
 	slime.global_position = origin + Vector2(30, 0)
 	player.global_position = origin + Vector2(-20, 0)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
-	await _tap_action("attack_wind")
+	await _tap_action("wind_aim_right")
 	_check(await _wait_event("slime", "Slime landed"), "lands")
 	_check(slime.global_position.x > 50.0, "past the ledge (x=%.1f)" % slime.global_position.x)
 	_check(absf(slime.global_position.y - (origin.y + 60.0)) < 1.0, "on the floor below (y=%.1f)" % slime.global_position.y)
@@ -1710,9 +1726,9 @@ func _bot_jump(wind: bool) -> void:
 		return
 	var player := _player()
 	_bot_move(1.0)
-	Input.action_press("wind_aim_down")
+	Input.action_press("attack_wind")
 	await _frames(2)
-	Input.action_release("wind_aim_down")
+	Input.action_release("attack_wind")
 	for i in 15:
 		if player.velocity.y < -200.0:
 			break

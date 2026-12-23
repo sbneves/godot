@@ -1,11 +1,12 @@
 extends TouchScreenButton
 ## A magic button: one for fire (Aim) and one for wind (Jump, which is no longer
 ## a jump button but keeps the name because saved layouts use it).
-## - Quick tap: casts a small spell straight ahead when the finger lifts.
+## - Quick tap: casts a small spell when the finger lifts: fire straight ahead,
+##   wind down at the ground.
 ## - Hold: charges it; an arc around the button fills up meanwhile.
 ## - Drag out of the button, quickly or while charging: aims from the button's
 ##   center to the finger (actions <aim_prefix>_*); lifting the finger casts
-##   there. Dragging back onto the button goes back to casting straight ahead.
+##   there. Dragging back onto the button goes back to casting without aim.
 ##   Meanwhile a see-through disc shows around the button, with a small
 ##   crosshair where the finger points (kept inside the disc).
 ## The charge, the line and the cast are in spell_caster.gd.
