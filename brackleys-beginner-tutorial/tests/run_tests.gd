@@ -78,7 +78,9 @@ func _run() -> void:
 	await _scenario("spells burst where the aim line ends, with any charge", _test_aim_matches)
 	await _scenario("the fire burst hurts the knight too", _test_fire_self)
 	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
-	await _scenario("knockback stops at walls and ledges", _test_slime_knockback_limits)
+	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
+	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
+	await _scenario("a slime thrown onto a moving platform rides it", _test_slime_ride)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
@@ -1305,9 +1307,11 @@ func _test_slime_knockback_limits() -> void:
 	var origin := Vector2(0, -2000)
 	_add_block(origin + Vector2(0, 10), Vector2(100, 20))
 	_add_block(origin + Vector2(45, -20), Vector2(10, 40))
+	_add_block(origin + Vector2(-100, 70), Vector2(100, 20))
 	await _frames(2)
 	for side in [-1, 1]:
-		slime.global_position = origin + Vector2(25 * side, 0)
+		slime.global_position = origin + (Vector2(-44, 0) if side < 0 else Vector2(25, 0))
+		await _frames(2)
 		slime.health = 3
 		var source := Node2D.new()  # no `direction`: pushed away from its position
 		_level().add_child(source)
@@ -1315,10 +1319,93 @@ func _test_slime_knockback_limits() -> void:
 		slime.take_hit(1, source)
 		_check(await _wait_event("slime", "landed"), "lands (side %d)" % side)
 		var x: float = slime.global_position.x * side
-		var limit := 50.0 if side < 0 else 40.0
-		_check(x > 25.0 and x <= limit - 9.0 + 0.1, "stops before the %s (x=%.1f)" % [
-			"ledge" if side < 0 else "wall", x])
+		if side < 0:
+			_check(x > 50.0, "past the ledge (x=%.1f)" % x)
+			_check(absf(slime.global_position.y - origin.y - 60.0) < 1.0, "on the floor below")
+			_check(slime.health == 2, "only the hit hurts, not the fall")
+		else:
+			_check(x > 25.0 and x < 40.0, "stops before the wall (x=%.1f)" % x)
 		await _frames(20)
+
+
+func _test_wind_ledge() -> void:
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	# Two steps: a platform and a lower, longer floor with a wall at its end.
+	var origin := Vector2(0, -2000)
+	_add_block(origin + Vector2(0, 10), Vector2(100, 20))
+	_add_block(origin + Vector2(150, 70), Vector2(400, 20))
+	_add_block(origin + Vector2(300, 30), Vector2(20, 60))
+	# A real quick cast, from the platform.
+	slime.global_position = origin + Vector2(30, 0)
+	player.global_position = origin + Vector2(-20, 0)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
+	await _tap_action("attack_wind")
+	_check(await _wait_event("slime", "Slime landed"), "lands")
+	_check(slime.global_position.x > 50.0, "past the ledge (x=%.1f)" % slime.global_position.x)
+	_check(absf(slime.global_position.y - (origin.y + 60.0)) < 1.0, "on the floor below (y=%.1f)" % slime.global_position.y)
+	_check(slime.health == slime.max_health and not slime.is_dead, "not hurt by the fall")
+	# Walls still stop it.
+	slime.global_position = origin + Vector2(250, 60)
+	slime.take_hit(0, null, Vector2(480, -100))
+	_check(await _wait_event("slime", "Slime landed"), "lands by the wall")
+	_check(slime.global_position.x > 270.0 and slime.global_position.x < 290.0,
+		"stopped by the wall (x=%.1f)" % slime.global_position.x)
+	# It walks again where it fell.
+	slime.speed = 60.0
+	var x := slime.global_position.x
+	_check(await _wait_until(func(): return slime.global_position.x < x - 10.0, 60), "walks away from the wall")
+	slime.speed = 0.0
+	# Thrown off a platform with only the killzone below. The level's
+	# ground is far to the right of it.
+	var died := [0]
+	slime.died.connect(func(_enemy): died[0] += 1)
+	_add_block(Vector2(-1000, -200), Vector2(100, 20))
+	slime.global_position = Vector2(-1045, -210)
+	await _frames(2)
+	slime.take_hit(0, null, Vector2(-210, -160))
+	_check(await _wait_event("slime", "Slime fell out", 400), "falls out of the level")
+	_check(slime.is_dead and died[0] == 1, "dead, once")
+	var gone: WeakRef = weakref(slime)
+	_check(await _wait_until(func(): return gone.get_ref() == null, 60), "and gone")
+	# The same with real fire, which only hurts it a little: the fall kills it.
+	await _load(GAME)
+	player = _player()
+	slime = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	_add_block(Vector2(-1000, -200), Vector2(100, 20))
+	slime.global_position = Vector2(-1044, -210)
+	player.global_position = Vector2(-990, -210)
+	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the platform")
+	await _cast_at(slime)
+	_check(await _wait_event("slime", "Slime took 1 damage"), "hit by the fire")
+	_check(not slime.is_dead, "alive after the hit")
+	_check(await _wait_event("slime", "Slime fell out", 400), "the fire throws it into the pit")
+	_check(slime.is_dead, "and the fall kills it")
+
+
+func _test_slime_ride() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	var platform: Node2D = load("res://objects/platform.tscn").instantiate()
+	platform.position = Vector2(0, -2000)
+	platform.offset = Vector2(100, -40)
+	platform.pause = 0.1
+	current_scene.add_child(platform)
+	await _frames(2)
+	slime.speed = 0.0
+	slime.global_position = platform.global_position + Vector2(0, -30)
+	slime._has_ground = true
+	slime._knocked = true  # as if thrown there
+	_check(await _wait_event("slime", "Slime landed"), "lands on it")
+	slime.speed = 60.0
+	var worst := Vector2.ZERO
+	for i in 260:
+		await physics_frame
+		worst = worst.max((slime.global_position - platform.global_position - Vector2(0, -4)).abs())
+	_check(worst.x < 16.0 and worst.y < 2.0, "stays on it (worst %s)" % worst)
 
 
 func _test_enemy_health_bar() -> void:

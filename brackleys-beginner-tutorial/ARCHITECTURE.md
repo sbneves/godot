@@ -74,6 +74,8 @@ tests/       testes headless (fora da exportação)
   `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
   knockback e pisca o sprite em vermelho. O golpe fatal também empurra (mais
   forte, `death_knockback`), pisca em branco e usa o `Impact`.
+- **Queda dos inimigos**: o empurrão passa das beiradas. O inimigo cai no chão
+  de baixo ou, se tocar a killzone, morre (`died` também é emitido).
 - **Habilidades**: ficam em nós filhos do Player (como o `FireCaster`) e
   perguntam `player.can_act()` antes de agir.
 
