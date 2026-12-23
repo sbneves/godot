@@ -11,6 +11,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   transition.gd    Transition: fade para preto ao trocar de cena
   game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
   impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
+  warmup.gd        Warmup: na Web, prepara shaders e sons atrás do menu, para o jogo não travar no primeiro uso
   settings.gd      Settings: volumes e layout dos controles de toque (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta

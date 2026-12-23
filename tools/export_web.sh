@@ -59,4 +59,16 @@ if n != 1:
     sys.exit("export_web.sh: <title> not found in index.html, fetch shim not injected")
 open(p, "w", encoding="utf-8").write(html)
 PY
+# Godot copies a sound's whole buffer several times on every play (and the
+# music's, ~14 MB, on every loop), which can stall the game. The buffers are
+# never written to, so let all the players share the original.
+python3 - "$OUT/index.js" <<'PY'
+import sys
+p = sys.argv[1]
+js = open(p, encoding="utf-8").read()
+old = "getAudioBuffer(){return this._duplicateAudioBuffer()}"
+if js.count(old) != 1:
+    sys.exit("export_web.sh: getAudioBuffer not found in index.js, audio patch not applied")
+open(p, "w", encoding="utf-8").write(js.replace(old, "getAudioBuffer(){return this._audioBuffer}"))
+PY
 echo "Web build ready in $OUT"

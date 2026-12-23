@@ -37,6 +37,12 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O preset "Web" em `export_presets.cfg` é **single-threaded** (`variant/thread_support=false`): a hospedagem não envia os cabeçalhos de cross-origin isolation exigidos pela versão com threads.
 - O projeto usa o renderer Forward Plus no desktop; na Web o Godot usa Compatibility automaticamente.
 
+### Desempenho na Web
+
+- O primeiro uso de um shader ou de um som trava o jogo por um instante (medido: 100 a 165 ms). O autoload `Warmup` (`autoload/warmup.gd`) usa todos uma vez, escondido atrás do menu: **ao criar um shader, tipo de partícula ou som de efeito novo, acrescente-o lá**.
+- `tools/export_web.sh` também altera o `index.js`: o Godot copiava o áudio inteiro a cada play (a música, uns 14 MB, a cada volta), e agora todos usam o mesmo buffer. Se uma versão nova do Godot mudar esse trecho, o script para com erro.
+- O tamanho da fase não pesa: o tutorial custa o mesmo que a fase 1, e apagar o que está longe do cavaleiro quase não muda nada. Meça antes de carregar a fase por trechos.
+
 ## Controles de toque (`brackleys-beginner-tutorial`)
 
 - `ui/touch_controls.tscn` + `ui/touch_controls.gd`: um `CanvasLayer` com o **analógico fixo** (nó nativo `VirtualJoystick` do Godot 4.7, modo fixo) à esquerda e dois botões de magia à direita, ambos com `ui/magic_button.gd`: **fogo** (nó `Aim`) e, no canto, **vento** (nó `Jump`; não há botão de pulo no toque). A **pausa** fica no canto superior direito. Os nomes dos nós não mudam porque o layout salvo do jogador os usa. Só aparecem com touchscreen e se escondem durante a pausa.
