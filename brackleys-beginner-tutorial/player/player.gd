@@ -56,6 +56,8 @@ const PUSH_LIFT := -130.0
 ## The touch stick only gives a direction (see _run_direction()): dragged
 ## sideways less than this fraction of its up/down drag, he stands still.
 const STICK_MIN_SLOPE := 0.35
+## The longest flight predict_flight() looks at, in physics frames.
+const FLIGHT_FRAMES := 180
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
@@ -75,6 +77,8 @@ var _jump_buffer_left := 0.0
 var _jumping := false
 var _jump_time := 0.0
 var _jump_released := false
+## Makes the flights of predict_flight().
+var _ghost: CharacterBody2D
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var hurt_sound: AudioStreamPlayer = $HurtSound
@@ -88,10 +92,22 @@ func _ready() -> void:
 	base_stats = stats
 	Settings.tuning_changed.connect(_apply_tuning)
 	_apply_tuning()
+	_add_ghost()
 	if stats.sprite_frames:
 		animated_sprite.sprite_frames = stats.sprite_frames
 	health = stats.max_health
 	Debug.event("player", "ready at %s hp %d" % [position, health])
+
+
+## Same shape and collisions as him, but nothing sees it or bumps into it.
+func _add_ghost() -> void:
+	_ghost = CharacterBody2D.new()
+	_ghost.name = "FlightGhost"
+	_ghost.top_level = true
+	_ghost.collision_layer = 0
+	_ghost.collision_mask = collision_mask
+	_ghost.add_child($CollisionShape2D.duplicate())
+	add_child(_ghost)
 
 
 func _process(delta: float) -> void:
@@ -182,18 +198,42 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 func push(push_velocity: Vector2) -> void:
 	if not can_act():
 		return
-	# Thrown up, he keeps his run, so it works as a long jump.
-	velocity.y = push_velocity.y
+	velocity = _pushed_velocity(push_velocity)
 	if absf(push_velocity.x) > PUSH_MIN_SPEED:
-		# Along with his run, the faster of the two; against it, only the push.
-		if push_velocity.x * velocity.x < 0.0 or absf(push_velocity.x) > absf(velocity.x):
-			velocity.x = push_velocity.x
 		_push_left = PUSH_TIME
-		if push_velocity.y < push_velocity.length() * 0.5:  # not when pushed down
-			velocity.y = minf(velocity.y, PUSH_LIFT)
 	# Not a jump: letting go of the button must not cut it.
 	_reset_jump()
 	Debug.event("player", "pushed %s" % velocity.round())
+
+
+## Where a push() now would take him, one point per physics frame from where he
+## is until he lands (or FLIGHT_FRAMES). It takes the same steps as
+## _physics_process(), as if he kept running the way he is now (or not running).
+## Enemies are left out, and platforms stay where they are now. Call it from a
+## physics frame.
+func predict_flight(push_velocity: Vector2) -> PackedVector2Array:
+	var delta := get_physics_process_delta_time()
+	_ghost.global_transform = global_transform
+	_ghost.velocity = _pushed_velocity(push_velocity)
+	var push_left := PUSH_TIME if absf(push_velocity.x) > PUSH_MIN_SPEED else _push_left
+	var direction := _run_direction()
+	var on_floor := is_on_floor()
+	var points := PackedVector2Array([global_position])
+	for i in FLIGHT_FRAMES:
+		push_left = maxf(push_left - delta, 0.0)
+		if not on_floor:
+			_ghost.velocity = _fall(_ghost.velocity, false, delta)
+		_ghost.velocity.x = _run(_ghost.velocity.x, direction, on_floor, push_left > 0.0, delta)
+		if _ghost.velocity.y < 0.0:
+			_ghost.global_position += _corner_shift(_ghost.global_transform, _ghost.velocity, delta)
+		_ghost.move_and_slide()
+		points.append(_ghost.global_position)
+		if _ghost.is_on_floor():
+			break
+		if on_floor:
+			_ghost.velocity += get_platform_velocity()  # taking off from a moving one
+			on_floor = false
+	return points
 
 
 ## Where his spells come from.
@@ -255,8 +295,40 @@ func _apply_gravity(delta: float) -> void:
 		velocity += get_gravity() * delta
 		return
 	var floating := _jumping and not _jump_released
-	velocity += get_gravity() * stats.gravity_multiplier(velocity.y, floating) * delta
-	velocity.y = minf(velocity.y, stats.max_fall_speed)
+	velocity = _fall(velocity, floating, delta)
+
+
+## The steps shared by his real movement and predict_flight(): a speed in, the
+## new speed out.
+func _fall(speed: Vector2, floating: bool, delta: float) -> Vector2:
+	speed += get_gravity() * stats.gravity_multiplier(speed.y, floating) * delta
+	speed.y = minf(speed.y, stats.max_fall_speed)
+	return speed
+
+
+func _run(speed: float, direction: float, on_floor: bool, pushed: bool, delta: float) -> float:
+	var rate: float
+	if direction == 0.0:
+		rate = stats.ground_friction if on_floor else stats.air_friction
+	elif direction * speed < 0.0:
+		rate = stats.turn_acceleration
+	else:
+		rate = stats.ground_acceleration if on_floor else stats.air_acceleration
+	if pushed:
+		rate *= PUSH_CONTROL
+	return move_toward(speed, direction * stats.speed, rate * delta)
+
+
+func _pushed_velocity(push_velocity: Vector2) -> Vector2:
+	# Thrown up, he keeps his run, so it works as a long jump.
+	var result := Vector2(velocity.x, push_velocity.y)
+	if absf(push_velocity.x) > PUSH_MIN_SPEED:
+		# Along with his run, the faster of the two; against it, only the push.
+		if push_velocity.x * velocity.x < 0.0 or absf(push_velocity.x) > absf(velocity.x):
+			result.x = push_velocity.x
+		if push_velocity.y < push_velocity.length() * 0.5:  # not when pushed down
+			result.y = minf(result.y, PUSH_LIFT)
+	return result
 
 
 func _handle_jump(delta: float) -> void:
@@ -320,16 +392,7 @@ func _handle_run(delta: float) -> void:
 	elif direction < 0:
 		animated_sprite.flip_h = true
 
-	var rate: float
-	if direction == 0.0:
-		rate = stats.ground_friction if is_on_floor() else stats.air_friction
-	elif direction * velocity.x < 0.0:
-		rate = stats.turn_acceleration
-	else:
-		rate = stats.ground_acceleration if is_on_floor() else stats.air_acceleration
-	if _push_left > 0.0:
-		rate *= PUSH_CONTROL
-	velocity.x = move_toward(velocity.x, direction * stats.speed, rate * delta)
+	velocity.x = _run(velocity.x, direction, is_on_floor(), _push_left > 0.0, delta)
 
 
 ## -1, 0 or 1. He has a single running speed: how far the touch stick is pulled
@@ -345,19 +408,25 @@ func _run_direction() -> float:
 ## Rising into the corner of a ceiling: shift sideways just enough to pass
 ## instead of losing the jump.
 func _correct_corner(delta: float) -> void:
-	var up := Vector2(0.0, velocity.y * delta)
-	if not test_move(global_transform, up):
-		return
+	var shift := _corner_shift(global_transform, velocity, delta)
+	if shift:
+		global_position += shift
+		Debug.event("player", "corner corrected by %d" % shift.x)
+
+
+func _corner_shift(from: Transform2D, speed: Vector2, delta: float) -> Vector2:
+	var up := Vector2(0.0, speed.y * delta)
+	if not test_move(from, up):
+		return Vector2.ZERO
 	for distance in range(1, stats.corner_correction + 1):
 		for side: float in [1.0, -1.0]:
 			var shift := Vector2(distance * side, 0.0)
 			# Never against the way he is moving.
-			if shift.x * velocity.x < 0.0 or test_move(global_transform, shift):
+			if shift.x * speed.x < 0.0 or test_move(from, shift):
 				continue
-			if not test_move(global_transform.translated(shift), up):
-				global_position += shift
-				Debug.event("player", "corner corrected by %d" % shift.x)
-				return
+			if not test_move(from.translated(shift), up):
+				return shift
+	return Vector2.ZERO
 
 
 func _play_movement_animation() -> void:

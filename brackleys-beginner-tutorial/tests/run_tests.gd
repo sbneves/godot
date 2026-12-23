@@ -79,6 +79,7 @@ func _run() -> void:
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
 	await _scenario("the wind cone gets those in it, not behind him or a wall", _test_wind_cone)
 	await _scenario("the wind preview shows the cone and the recoil", _test_wind_preview)
+	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
 	await _scenario("wind in the air: only ground within reach throws him", _test_wind_air)
 	await _scenario("fire has sounds: charging, cast and burst",
 		_test_spell_sounds.bind("fire", "FireCaster", "aim", "attack"))
@@ -1199,7 +1200,7 @@ func _test_wind_preview() -> void:
 				_check(off < 1.0, "%d degrees: drawn where the preview was (off by %.1f)" % [degrees, off])
 			var pushes := events.slice(from).filter(func(e): return e[0] == "player" and "pushed" in e[1])
 			_check(pushes.size() == (1 if recoil else 0), "%d degrees: thrown only if the preview says so" % degrees)
-			_check(recoil == Vector2.ZERO or recoil.is_equal_approx(-way), "the opposite way")
+			_check(recoil == Vector2.ZERO or recoil.normalized().is_equal_approx(-way), "the opposite way")
 			recoils["%d %s" % [degrees, charged]] = recoil != Vector2.ZERO
 	# Grazing the ground doesn't throw him; the block 52 px behind him only does
 	# when the cone gets there.
@@ -1207,6 +1208,95 @@ func _test_wind_preview() -> void:
 		_check(not recoils[flat], flat + ": not thrown")
 	for hit in ["30 false", "45 false", "90 false", "90 true", "135 true", "180 true"]:
 		_check(recoils[hit], hit + ": thrown")
+
+
+## Flies for real and compares every frame with the preview: in the open, against
+## walls and ceilings, off ledges, running, and shot from the air.
+func _test_wind_flight() -> void:
+	await _load(GAME)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(400, 16))
+	_add_block(start + Vector2(130, -40), Vector2(16, 80))  # a wall
+	_add_block(start + Vector2(-110, -66), Vector2(60, 16))  # a ceiling, and a ledge over it
+	_add_block(start + Vector2(-400, 60), Vector2(300, 16))  # lower ground
+	var worst := 0.0
+	var landed := 0
+	for x: float in [0.0, -60.0, 95.0, -185.0]:
+		for degrees: float in [90, 60, 40, 125, 150, 270]:
+			for charged: bool in [false, true]:
+				for run: float in [0.0, 1.0, -1.0]:
+					_bot_move(0.0)
+					player.global_position = start + Vector2(x, 0)
+					player.velocity = Vector2.ZERO
+					await _frames(20)
+					_press_vector("wind_aim", Vector2.from_angle(deg_to_rad(degrees)))
+					# The charge is set, not waited for.
+					await _frames(2)
+					if charged:
+						caster._hold_time = 5.0
+					_bot_move(run)
+					await _frames(2)
+					var flight: PackedVector2Array = player.predict_flight(caster._line_recoil) if caster._line_recoil else PackedVector2Array()
+					var recoil: Vector2 = caster._line_recoil
+					caster.cancel()
+					_press_vector("wind_aim", Vector2.ZERO)
+					if flight.size() < 10:
+						await _frames(5)
+						continue
+					# Thrown right now: a real cast leaves a frame or two later, which near
+					# a corner can be the difference between clearing it and not.
+					player.push(recoil)
+					var off := 0.0
+					for i in range(1, flight.size()):
+						await process_frame  # after this frame's physics
+						off = maxf(off, player.global_position.distance_to(flight[i]))
+					if flight.size() < 180:
+						landed += 1
+						_check(player.is_on_floor(), "x %.0f, %.0f degrees, run %.0f: lands when predicted" % [x, degrees, run])
+					_check(off < 2.0, "x %.0f, %.0f degrees, charged %s, run %.0f: off by %.1f px" % [x, degrees, charged, run, off])
+					worst = maxf(worst, off)
+	_bot_move(0.0)
+	print("  %d flights, off by %.1f px at most" % [landed, worst])
+	_check(landed > 60, "%d flights" % landed)
+	# Off a moving platform he keeps its speed.
+	var platform: Node2D = load("res://objects/platform.tscn").instantiate()
+	current_scene.add_child(platform)
+	platform.set_script(null)
+	platform.position = start + Vector2(-20, -200)
+	player.global_position = platform.position + Vector2(0, -5)
+	player.velocity = Vector2.ZERO
+	for i in 40:
+		platform.position.x += 1.0
+		await physics_frame
+	_check(player.is_on_floor() and player.get_platform_velocity().x > 50.0, "rides it")
+	var ride: PackedVector2Array = player.predict_flight(Vector2(0, -300))
+	player.push(Vector2(0, -300))
+	for i in range(1, 12):
+		platform.position.x += 1.0
+		await process_frame
+		_check(player.global_position.distance_to(ride[i]) < 2.0, "off the platform, frame %d: %s, not %s" % [i, player.global_position, ride[i]])
+	platform.free()
+	# And a real cast, standing still, from letting go to landing.
+	for degrees: float in [90, 45, 135]:
+		player.global_position = start
+		player.velocity = Vector2.ZERO
+		await _frames(20)
+		_press_vector("wind_aim", Vector2.from_angle(deg_to_rad(degrees)))
+		await _frames(90)
+		var drawn: PackedVector2Array = caster.global_transform * caster._flight
+		_press_vector("wind_aim", Vector2.ZERO)
+		await _wait_event("player", "pushed")
+		await _frames(5)
+		await _wait_until(func(): return player.is_on_floor())
+		var miss := (player.global_position + Vector2(0, -6)).distance_to(drawn[-1])
+		_check(miss < 3.0, "%.0f degrees: lands in the ring (off by %.1f)" % [degrees, miss])
+	player.global_position = start
+	await _frames(5)
+	var from := Time.get_ticks_usec()
+	for i in 100:
+		player.predict_flight(Vector2(318, -318))
+	print("  prediction takes %.2f ms" % ((Time.get_ticks_usec() - from) / 100000.0))
 
 
 ## In the air only the ground within reach throws him, unless `air_recoil` is set

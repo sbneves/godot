@@ -70,11 +70,12 @@ func cone_half_angle(at_charge: float) -> float:
 func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dictionary:
 	var reach := cone_length(at_charge)
 	var surface := find_surface(world, from, way, reach)
+	var strength := 1.0 if surface else air_recoil
 	return {
 		position = surface.position if surface else from + way * reach,
 		hit = not surface.is_empty(),
 		area = cone(world, from, way, at_charge),
-		recoil = -way if surface or air_recoil > 0.0 else Vector2.ZERO,
+		recoil = -way * strength * lerpf(player_push, charged_player_push, at_charge),
 	}
 
 
