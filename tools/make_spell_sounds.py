@@ -97,34 +97,43 @@ def seamless(raw, length):
     return loop
 
 
+def breath(noise, freq, q):
+    """`band` twice: no hiss left above and no rumble below, just soft air."""
+    return band(band(noise, freq, q), freq, q)
+
+
+# The wind is also the jump, heard many times a minute, so its sounds have no
+# hard edges: slow attacks, no thump, no whistle, and low volumes (`save` with
+# little `drive`). The power comes from a full low-mid body, which phone
+# speakers can still play.
+
+
 def wind_cast(rng):
-    """A quick "fwip": the pitch goes up and comes back down."""
-    length = 0.32
+    """A light breath that leads into the gust."""
+    length = 0.3
     bump = lambda t: math.sin(math.pi * min(t / length, 1.0) ** 0.7)
-    air = band(noise(length, rng), lambda t: 600.0 + 1900.0 * bump(t), 2.2)
-    hiss = band(noise(length, rng), lambda t: 2500.0 + 2500.0 * bump(t), 1.0)
-    save("wind_cast.wav", shape(mix((1.0, air), (0.25, hiss)), swell(0.05, length, 1.8)), 0.7)
+    air = breath(noise(length, rng), lambda t: 450.0 + 500.0 * bump(t), 0.9)
+    save("wind_cast.wav", shape(air, swell(0.09, length, 2.0)), 0.2, 0.5)
 
 
 def wind_burst(rng):
-    """A gust: a soft thump and air that rushes out and settles."""
-    length = 0.75
-    air = band(noise(length, rng), lambda t: 350.0 + 1700.0 * math.exp(-t * 6.0), 1.3)
-    whistle = band(noise(length, rng), lambda t: 750.0 + 1100.0 * math.exp(-t * 4.0), 9.0)
-    body = shape(mix((1.0, air), (0.9, whistle)), swell(0.025, length, 2.2))
-    kick = thump(len(body), 70.0, 140.0, 16.0)
-    save("wind_burst.wav", mix((1.0, body), (0.35, kick)), 0.85)
+    """A soft gust: air that swells, opens up and settles, "fuuu"."""
+    length = 0.8
+    air = breath(noise(length, rng), lambda t: 320.0 + 480.0 * math.exp(-((t - 0.1) / 0.14) ** 2), 0.8)
+    body = breath(noise(length, rng), lambda t: 260.0 - 80.0 * t, 1.0)
+    gust = mix((1.0, shape(air, swell(0.08, length, 2.6))),
+        (0.8, shape(body, swell(0.12, length, 2.0))))
+    save("wind_burst.wav", gust, 0.36, 0.5)
 
 
 def wind_charge(rng):
     """Wind that whirls, in a seamless loop: the game raises pitch and volume."""
     length, overlap = 1.2, 0.2
-    turn = lambda t: math.sin(2.0 * math.pi * 5.0 * t / length)
+    turn = lambda t: math.sin(2.0 * math.pi * 3.0 * t / length)
     total = length + overlap
-    air = band(noise(total, rng), lambda t: 750.0 + 200.0 * turn(t), 2.5)
-    whistle = band(noise(total, rng), lambda t: 1250.0 + 250.0 * turn(t), 10.0)
-    raw = shape(mix((1.0, air), (0.8, whistle)), lambda t: 0.8 + 0.2 * turn(t))
-    save("wind_charge.wav", seamless(raw, length), 0.6)
+    air = breath(noise(total, rng), lambda t: 520.0 + 130.0 * turn(t), 1.3)
+    raw = shape(air, lambda t: 0.8 + 0.2 * turn(t))
+    save("wind_charge.wav", seamless(raw, length), 0.32, 0.5)
 
 
 def fire_cast(rng):
