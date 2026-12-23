@@ -52,13 +52,16 @@ const COMBAT_ROWS := [
 	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
 	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],
 	"Wind",
-	["wind/radius", "Min blast radius", "Quick tap", 4.0, 120.0, 1.0, "px"],
-	["wind/charged_radius", "Max blast radius", "Full charge", 4.0, 120.0, 1.0, "px"],
+	["wind/length", "Min cone length", "Quick tap", 12.0, 200.0, 1.0, "px"],
+	["wind/charged_length", "Max cone length", "Full charge", 12.0, 200.0, 1.0, "px"],
+	["wind/half_angle", "Min cone angle", "Quick tap, middle to side", 5.0, 80.0, 1.0, "deg"],
+	["wind/charged_half_angle", "Max cone angle", "Full charge, middle to side", 5.0, 80.0, 1.0, "deg"],
 	["wind/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
 	["wind/enemy_push", "Min enemy push", "Quick tap, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/charged_enemy_push", "Max enemy push", "Full charge, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/player_push", "Min knight push", "Quick tap, throws the knight", 0.0, 800.0, 5.0, "px/s"],
 	["wind/charged_player_push", "Max knight push", "Full charge, throws the knight", 0.0, 800.0, 5.0, "px/s"],
+	["wind/air_recoil", "Knight push in the air", "Without ground or wall: 0 = none", 0.0, 1.0, 0.05, "x"],
 ]
 
 ## Survives reloading the level, like the open page in pause_menu.gd.

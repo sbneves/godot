@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://csa4il71s6ap5"
-path="res://.godot/imported/wind_burst.png-c80a23cc0f5e474970da63e13d14577d.ctex"
+uid="uid://c28o2f4vgub60"
+path="res://.godot/imported/wind_cone.png-904ea6a9d33b37d9702a156beead5a83.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/wind_burst.png"
-dest_files=["res://.godot/imported/wind_burst.png-c80a23cc0f5e474970da63e13d14577d.ctex"]
+source_file="res://assets/sprites/wind_cone.png"
+dest_files=["res://.godot/imported/wind_cone.png-904ea6a9d33b37d9702a156beead5a83.ctex"]
 
 [params]
 

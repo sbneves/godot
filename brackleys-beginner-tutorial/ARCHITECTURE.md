@@ -41,10 +41,11 @@ player/      o cavaleiro
   knight.tres      os PlayerStats do cavaleiro padrão
   knight_frames.tres  as animações do cavaleiro (SpriteFrames)
   spell_caster.gd  mira e dispara uma magia (um nó por elemento no Player)
-  spell.gd         Spell: base dos projéteis
+  spell.gd         Spell: base das magias; por si, um projétil
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
-  spell_blast.gd   a explosão das magias (só o visual): toca os quadros de assets/sprites/*_burst.png
+  spell_blast.gd   a explosão do fogo (só o visual): toca os quadros de assets/sprites/fire_burst.png
+  wind_cone.gd, wind_splash.gd   o cone do vento e o ar que se espalha no chão ou na parede (só o visual)
 ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
 tests/       testes headless (fora da exportação)
 ```

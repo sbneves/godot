@@ -1,24 +1,30 @@
 #!/usr/bin/env node
-// Draws the bursts of the spells into sprite sheets, with pixelfx
+// Draws the burst of the fire and the cone of the wind into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
 //   (cd /some/where/pixelfx && git checkout 5294518ce7c72e48b6100a744596e0acf57f2826)
 //   node tools/spell_fx/render.mjs /some/where/pixelfx
 //
-// Each sheet has one row per radius of RADII and one column per frame. Every
-// cell is a square of 2 * (radius + MARGIN) px with the burst in the middle, in
-// a column as wide as the largest one. Nothing is drawn outside the radius,
-// because the drawing shows the area that the spell affects.
-// RADII, MARGIN and FPS are also in player/spell_blast.gd: change both.
+// Each sheet has one row per size and one column per frame, as wide as the
+// largest size. Nothing is drawn outside the burst's radius or the cone, because
+// the drawing shows the area that the spell affects. The splash is the exception:
+// it only shows the wind meeting the ground.
+// The sizes, MARGIN and FPS are also in the game, change both: RADII in
+// player/spell_blast.gd, LENGTHS and HALF_ANGLES in player/wind_cone.gd and
+// HALF_WIDTHS in player/wind_splash.gd.
 
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
-import * as wind from "./wind_burst.mjs";
+import * as windCone from "./wind_cone.mjs";
+import * as windSplash from "./wind_splash.mjs";
 
 const RADII = [18, 23, 29, 36, 44, 52];
+const LENGTHS = [36, 48, 60, 72, 84, 96];
+const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
+const HALF_WIDTHS = [14, 20, 26];
 const MARGIN = 1;
 const FPS = 30;
 
@@ -32,37 +38,59 @@ const out = process.argv[3] ?? join(here, "../../brackleys-beginner-tutorial/ass
 const fx = { ...(await load("src/core/index.js")), ...(await load("src/fx/explosions/_lib.js")) };
 const { encodePNG } = await load("tools/lib/png.mjs");
 
-function sheet(effect) {
-  const columns = Math.round(effect.duration * FPS), cell = 2 * (RADII.at(-1) + MARGIN);
-  const width = columns * cell, height = RADII.reduce((sum, r) => sum + 2 * (r + MARGIN), 0);
+// One row per size, one column per frame. A size has its cell (width, height),
+// the origin of the effect in it, `inside(x, y)` (from the origin) and `make()`.
+function sheet(duration, sizes) {
+  const columns = Math.round(duration * FPS), column = Math.max(...sizes.map((s) => s.width));
+  const width = columns * column, height = sizes.reduce((sum, s) => sum + s.height, 0);
   const image = new Uint8ClampedArray(width * height * 4);
   let top = 0;
-  for (const radius of RADII) {
-    const size = 2 * (radius + MARGIN), frame = fx.createFrame(size, size);
-    const burst = fx.createFx(
-      { meta: { duration: effect.duration, options: {} }, create: () => effect.create(fx, radius) },
-      { x: size / 2, y: size / 2 });
-    for (let column = 0; column < columns; column++) {
-      // The first frame is already a little into the burst.
-      burst.update(column ? 1 / FPS : 1 / 60);
+  for (const size of sizes) {
+    const frame = fx.createFrame(size.width, size.height);
+    const effect = fx.createFx(
+      { meta: { duration, options: {} }, create: size.make }, { x: size.x, y: size.y });
+    for (let i = 0; i < columns; i++) {
+      // The first frame is already a little into the effect.
+      effect.update(i ? 1 / FPS : 1 / 60);
       fx.clearFrame(frame);
-      burst.draw(frame);
-      const pixels = fx.composite(frame, new Uint8ClampedArray(size * size * 4), null);
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          if (Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) > radius) continue;
-          const from = (y * size + x) * 4;
-          image.set(pixels.subarray(from, from + 4), ((top + y) * width + column * cell + x) * 4);
+      effect.draw(frame);
+      const pixels = fx.composite(frame, new Uint8ClampedArray(size.width * size.height * 4), null);
+      for (let y = 0; y < size.height; y++) {
+        for (let x = 0; x < size.width; x++) {
+          if (!size.inside(x + 0.5 - size.x, y + 0.5 - size.y)) continue;
+          const from = (y * size.width + x) * 4;
+          image.set(pixels.subarray(from, from + 4), ((top + y) * width + i * column + x) * 4);
         }
       }
     }
-    top += size;
+    top += size.height;
   }
   return encodePNG(width, height, image);
 }
 
-for (const [name, effect] of [["fire_burst", fire], ["wind_burst", wind]]) {
-  const file = join(out, `${name}.png`), png = sheet(effect);
+const burst = (effect) => sheet(effect.duration, RADII.map((radius) => ({
+  width: 2 * (radius + MARGIN), height: 2 * (radius + MARGIN), x: radius + MARGIN, y: radius + MARGIN,
+  inside: (x, y) => Math.hypot(x, y) <= radius,
+  make: () => effect.create(fx, radius),
+})));
+
+const cone = (effect) => sheet(effect.duration, LENGTHS.map((length, i) => {
+  const angle = HALF_ANGLES[i] * Math.PI / 180, half = Math.ceil(length * Math.sin(angle));
+  return {
+    width: length + 2 * MARGIN, height: 2 * (half + MARGIN), x: MARGIN, y: half + MARGIN,
+    inside: (x, y) => Math.hypot(x, y) <= length && Math.abs(Math.atan2(y, x)) <= angle,
+    make: () => effect.create(fx, length, angle),
+  };
+}));
+
+const splash = (effect) => sheet(effect.duration, HALF_WIDTHS.map((half) => ({
+  width: 2 * half, height: half, x: half, y: half,
+  inside: () => true,
+  make: () => effect.create(fx, half),
+})));
+
+for (const [name, png] of [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)]]) {
+  const file = join(out, `${name}.png`);
   writeFileSync(file, png);
   console.log(`${file}  ${(png.length / 1024).toFixed(0)} KB`);
 }

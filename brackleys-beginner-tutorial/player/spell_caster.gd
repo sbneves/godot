@@ -3,14 +3,15 @@ extends Node2D
 ## only asks the player `can_act()`. The Player has one per element: FireCaster
 ## and WindCaster, each with its own spell, actions and cooldown.
 ## Both work the same way:
-## - A quick press and release casts a small projectile to where it goes without
+## - A quick press and release casts a small spell to where it goes without
 ##   aiming: straight ahead, or `default_direction` (the wind goes down).
 ## - Holding charges it (a ball of energy grows in front of him), aiming or not:
-##   released, it has a bigger burst and a stronger effect (see Spell.charge).
+##   released, it has a bigger area and a stronger effect (see Spell.charge).
 ## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
-## - Aiming or charging shows a dotted line with the path and, where it ends on a
-##   wall, on the ground or on an enemy, the area it affects. A quick press shows
-##   nothing.
+## - Aiming or charging shows a dotted line with the path and the area it affects:
+##   the circle of the burst where the fire ends on something, the cone of the
+##   wind. Arrows behind him show that it will throw him, and which way. A quick
+##   press shows nothing.
 ## Input: `cast_action` and the aim actions, press()/release() from the
 ## element's button on touch (ui/magic_button.gd), or `mouse_button` on desktop:
 ## pressing it is like pressing the touch button, dragging the mouse away from
@@ -19,7 +20,7 @@ extends Node2D
 ## `quick_click_at_cursor`, a quick click casts toward the cursor.
 ## No aiming or casting while hurt or dead.
 
-## The projectile to cast: a scene whose script extends Spell.
+## The spell to cast: a scene whose script extends Spell.
 @export var spell_scene: PackedScene
 @export var cooldown := 0.25
 @export var aim_prefix := "aim"
@@ -38,7 +39,7 @@ extends Node2D
 
 ## How strong the aim_* input must be (0..1) to count as aiming.
 const AIM_THRESHOLD := 0.5
-## The bolt starts this far ahead of the knight.
+## The ball of energy and the line start this far ahead of the knight.
 const MUZZLE := 8.0
 ## Trajectory line: dots every DOT_GAP px up to the bolt's range or a wall.
 const DOT_GAP := 6.0
@@ -69,6 +70,10 @@ var _line_dir := Vector2.RIGHT
 ## Where the line ends, in local coordinates (range end, first wall or enemy).
 var _line_end := Vector2.ZERO
 var _line_hits := false
+## Outline of a cone, in local coordinates (empty = a circle at the line's end),
+## and the way it would throw him (see Spell.aim()).
+var _line_area := PackedVector2Array()
+var _line_recoil := Vector2.ZERO
 ## Mouse: held on the game (not on a menu), where it went down (viewport
 ## coordinates), where it is now and the aim it gives (zero = not aimed).
 var _mouse_held := false
@@ -236,7 +241,7 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	spell.charge = with_charge
 	# Traced from inside the knight, so it never starts inside or beyond a wall.
 	spell.global_position = Spell.trace(
-		get_world_2d(), global_position, direction, MUZZLE, spell.hit_radius).position
+		get_world_2d(), global_position, direction, spell.muzzle, spell.hit_radius).position
 	# In the level, not under the knight, so it doesn't follow him.
 	player.get_parent().add_child(spell, true)
 	Debug.event("spell", "cast dir (%.2f, %.2f) %s charge %.2f from %s" % [
@@ -330,13 +335,14 @@ func _set_aiming(on: bool) -> void:
 
 
 func _update_line() -> void:
-	# The same steps as the spell itself (see cast()), so it bursts right there
+	# The same steps as the spell itself (see cast()), so it ends right there
 	# unless something moves in the meantime.
 	_line_dir = _cast_dir()
-	var path := Spell.trace(get_world_2d(), global_position, _line_dir,
-		MUZZLE + _probe.speed * _probe.lifetime, _probe.hit_radius)
+	var path := _probe.aim(get_world_2d(), global_position, _line_dir, charge())
 	_line_hits = path.hit
 	_line_end = to_local(path.position)
+	_line_area = global_transform.affine_inverse() * (path.area as PackedVector2Array)
+	_line_recoil = path.recoil
 	queue_redraw()
 
 
@@ -387,12 +393,27 @@ func _draw_line() -> void:
 		var t := d / maxf(length, 1.0)
 		draw_circle(start + _line_dir * d, DOT_RADIUS, Color(line_color, line_color.a * (1.0 - 0.6 * t)))
 		d += DOT_GAP
+	if _line_recoil:
+		_draw_recoil()
+	if _line_area:
+		WindCone.draw_fan(self, _line_area, Color(line_color, 0.14))
+		draw_polyline(_line_area + PackedVector2Array([_line_area[0]]), Color(line_color, 0.5), 1.0)
+		return
 	draw_arc(_line_end, _probe.hit_radius, 0.0, TAU, 12, line_color, 1.0)
 	if _line_hits:
 		# The area it affects, growing with the charge.
 		var area := _probe.blast_radius(charge())
 		draw_circle(_line_end, area, Color(line_color, 0.08))
 		draw_arc(_line_end, area, 0.0, TAU, 40, Color(line_color, 0.4), 1.0)
+
+
+## Arrowheads on the side he will be thrown to, moving that way.
+func _draw_recoil() -> void:
+	var side := _line_recoil.orthogonal() * 4.0
+	for i in 2:
+		var tip := _line_recoil * (17.0 + 5.0 * i + 2.0 * sin(_hold_time * 10.0))
+		var back := tip - _line_recoil * 4.0
+		draw_polyline(PackedVector2Array([back + side, tip, back - side]), line_color, 1.5)
 
 
 func _face(direction: Vector2) -> void:
