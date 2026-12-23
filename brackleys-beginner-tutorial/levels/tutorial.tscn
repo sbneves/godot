@@ -1,5 +1,6 @@
 [gd_scene format=4]
 
+[ext_resource type="PackedScene" path="res://objects/checkpoint.tscn" id="0_checkpoint"]
 [ext_resource type="Script" path="res://levels/level.gd" id="1_level"]
 [ext_resource type="TileSet" path="res://levels/world_tiles.tres" id="2_tiles"]
 [ext_resource type="Script" path="res://levels/tutorial_label.gd" id="3_hint"]
@@ -153,6 +154,17 @@ position = Vector2(1984, -190)
 
 [node name="Coin20" parent="Coins" instance=ExtResource("5_coin")]
 position = Vector2(2104, -154)
+
+[node name="Checkpoints" type="Node" parent="."]
+
+[node name="Checkpoint" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(712, -144)
+
+[node name="Checkpoint2" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(912, -144)
+
+[node name="Checkpoint3" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(1152, -144)
 
 [node name="Goal" parent="." instance=ExtResource("8_goal")]
 position = Vector2(2176, -144)

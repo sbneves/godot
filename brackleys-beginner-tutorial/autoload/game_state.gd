@@ -2,6 +2,8 @@ extends Node
 ## Session state and scene flow (autoload `GameState`).
 ## - Which level is being played, out of `LEVELS` and `SANDBOXES`, and how to move between
 ##   levels and menus. Scenes call these functions instead of using scene paths.
+## - The last checkpoint touched (objects/checkpoint.tscn) and what was already
+##   done in the level by then, so that a death only undoes what came after it.
 ## - The run's score (coins). Objects add to it with `add_coins()`, and anything
 ##   that shows it listens to `score_changed`; nobody needs a path to a node.
 ## To add a level: create a scene in levels/ (see ARCHITECTURE.md) and append
@@ -31,6 +33,13 @@ var score := 0
 ## Score when the current level started; a restart goes back to it, so coins
 ## picked up before dying don't count twice.
 var _score_at_level_start := 0
+## The last checkpoint touched in this level; empty = none.
+var _checkpoint := NodePath()
+## Coins picked up, enemies killed and gates opened in this try: scene tree path -> true.
+var _done: Dictionary[NodePath, bool] = {}
+## The same and the score, as they were at the checkpoint: a restart begins with these.
+var _done_at_checkpoint: Dictionary[NodePath, bool] = {}
+var _score_at_checkpoint := 0
 
 
 func current_level_path() -> String:
@@ -46,20 +55,62 @@ func start_level(path: String) -> void:
 	_level_path = path
 	score = 0
 	_score_at_level_start = 0
+	forget_checkpoint()
 	Debug.event("scene", "start %s" % _level_name())
 	get_tree().change_scene_to_file(GAME)
 
 
 ## Called by game.gd when a level begins (also after a restart).
 func begin_level() -> void:
-	score = _score_at_level_start
+	score = _score_at_checkpoint if has_checkpoint() else _score_at_level_start
+	_done = _done_at_checkpoint.duplicate()
 	score_changed.emit(score)
 
 
-## After a death: fade out and play the same level again.
+## After a death: fade out and play the same level again, from the last checkpoint.
 func restart_level() -> void:
 	Debug.event("scene", "restart %s" % _level_name())
 	Transition.reload_scene()
+
+
+## The whole level again, from its beginning ("Play Again").
+func play_again() -> void:
+	forget_checkpoint()
+	restart_level()
+
+
+## The knight touched a checkpoint: from now on he comes back here.
+func reach_checkpoint(checkpoint: Node) -> void:
+	mark_done(checkpoint.get_path())
+	_checkpoint = checkpoint.get_path()
+	_done_at_checkpoint = _done.duplicate()
+	_score_at_checkpoint = score
+
+
+func has_checkpoint() -> bool:
+	return not _checkpoint.is_empty()
+
+
+## The scene tree path of the last checkpoint touched.
+func checkpoint_path() -> NodePath:
+	return _checkpoint
+
+
+## The next restart begins at the start of the level, with everything back.
+func forget_checkpoint() -> void:
+	_checkpoint = NodePath()
+	_done_at_checkpoint.clear()
+
+
+## Called by whatever must stay as it is after a checkpoint: a coin picked up,
+## an enemy killed, a gate opened. `path` is the node's get_path().
+func mark_done(path: NodePath) -> void:
+	_done[path] = true
+
+
+## Asked by the same objects in their _ready(): was it done before the checkpoint?
+func was_done(path: NodePath) -> bool:
+	return _done_at_checkpoint.has(path)
 
 
 ## Called by the goal (objects/goal.tscn) when the knight touches it.
@@ -82,6 +133,7 @@ func next_level() -> void:
 	var paths := LEVELS.keys()
 	_level_path = paths[paths.find(_level_path) + 1]
 	_score_at_level_start = score
+	forget_checkpoint()
 	Debug.event("scene", "next level: %s" % _level_name())
 	Transition.change_scene(GAME)
 

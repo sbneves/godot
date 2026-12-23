@@ -32,6 +32,7 @@ levels/      as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
   keyboard_only.gd  o que está sob este nó só existe sem tela de toque
 objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
+  checkpoint.gd/.tscn  bandeira verde: ao morrer, o cavaleiro volta para ela
   goal.gd/.tscn    a chegada: encostar nela completa a fase
   one_way_platform.tscn  bloco parado que se atravessa por baixo
   gate.gd/.tscn    portão que abre quando os inimigos ligados a ele morrem
@@ -61,6 +62,12 @@ tests/       testes headless (fora da exportação)
   põe o cavaleiro no `PlayerSpawn` e aplica os limites de câmera da fase.
 - **Morte**: o `Player` só emite sinais (`died`, `death_finished`). O
   `game.gd` para a música e pede ao `GameState` para reiniciar a fase.
+- **Checkpoint**: ao encostar, `objects/checkpoint.tscn` chama
+  `GameState.reach_checkpoint()`, que guarda a posição, o placar e o que já foi
+  feito na fase (`mark_done()`: moeda pega, inimigo morto, portão aberto). A
+  morte recarrega a cena, o `game.gd` põe o cavaleiro no checkpoint e cada
+  objeto pergunta no `_ready()` se já estava feito (`was_done()`). "Restart" da
+  pausa, "Play Again" e escolher a fase no menu recomeçam do início.
 - **Chegada**: a bandeira (`objects/goal.tscn`) chama
   `GameState.complete_level()`, que emite `level_completed`. O `game.gd` põe o
   cavaleiro no estado `WIN` (sem controle e sem levar dano) e abre a
@@ -68,7 +75,7 @@ tests/       testes headless (fora da exportação)
   aparece quando existe outra fase em `GameState.LEVELS`.
 - **Moedas**: a moeda chama `GameState.add_coins()`. Quem mostra o placar
   escuta o sinal `GameState.score_changed`. Ao reiniciar a fase, o placar volta
-  ao valor do começo dela.
+  ao valor do último checkpoint, ou do começo dela.
 - **Dano no cavaleiro**: qualquer `HitBox` chama
   `take_damage(dano, origem, is_fall)` em quem encosta. A killzone é uma
   `HitBox` com `is_fall = true`.
@@ -99,6 +106,12 @@ tests/       testes headless (fora da exportação)
 5. Medidas do pulo do cavaleiro: sobe até 2 tiles com folga e atravessa vãos de
    até 3 tiles (4 se cair pelo menos 2). O teste "the level can be played from
    start to goal" joga a fase 1 inteira com um robô e avisa onde ele travou.
+
+### Checkpoint
+Uma `objects/checkpoint.tscn` dentro do nó `Checkpoints` da fase, com a origem
+no chão, no caminho obrigatório e fora do alcance dos inimigos (há um teste que
+confere). Um objeto novo que deva continuar "feito" depois da morte usa
+`GameState.mark_done(get_path())` e, no `_ready()`, `GameState.was_done(get_path())`.
 
 ### Portão que depende de inimigos
 Uma `objects/gate.tscn` com a origem no chão e, em `enemies`, os caminhos dos

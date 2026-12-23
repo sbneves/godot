@@ -1,5 +1,7 @@
 [gd_scene format=4]
 
+[ext_resource type="PackedScene" path="res://objects/checkpoint.tscn" id="0_checkpoint"]
+
 [ext_resource type="Script" path="res://levels/level.gd" id="0_level"]
 
 [ext_resource type="Script" path="res://levels/score_label.gd" id="0_score"]
@@ -70,6 +72,23 @@ position = Vector2(-8, -90)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="LeftWall"]
 shape = SubResource("RectangleShape2D_left")
+
+[node name="Checkpoints" type="Node" parent="."]
+
+[node name="Checkpoint" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(304, 32)
+
+[node name="Checkpoint2" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(904, -16)
+
+[node name="Checkpoint3" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(1436, -64)
+
+[node name="Checkpoint4" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(1856, 0)
+
+[node name="Checkpoint5" parent="Checkpoints" instance=ExtResource("0_checkpoint")]
+position = Vector2(2438, -32)
 
 [node name="Goal" parent="." instance=ExtResource("8_goal")]
 position = Vector2(2712, 16)

@@ -1,0 +1,122 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://objects/checkpoint.gd" id="1_checkpoint"]
+[ext_resource type="Texture2D" path="res://assets/sprites/checkpoint_flag.png" id="2_flag"]
+[ext_resource type="AudioStream" path="res://assets/sounds/checkpoint.wav" id="3_sound"]
+[ext_resource type="FontFile" uid="uid://cj65lx7ybvxm3" path="res://assets/fonts/PixelOperator8.ttf" id="4_font"]
+
+[sub_resource type="AtlasTexture" id="Flag0"]
+atlas = ExtResource("2_flag")
+region = Rect2(0, 0, 24, 32)
+
+[sub_resource type="AtlasTexture" id="Flag1"]
+atlas = ExtResource("2_flag")
+region = Rect2(24, 0, 24, 32)
+
+[sub_resource type="AtlasTexture" id="Flag2"]
+atlas = ExtResource("2_flag")
+region = Rect2(48, 0, 24, 32)
+
+[sub_resource type="AtlasTexture" id="Flag3"]
+atlas = ExtResource("2_flag")
+region = Rect2(72, 0, 24, 32)
+
+[sub_resource type="AtlasTexture" id="Flag4"]
+atlas = ExtResource("2_flag")
+region = Rect2(96, 0, 24, 32)
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_flag"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("Flag0")
+}],
+"loop": 1,
+"name": &"down",
+"speed": 5.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("Flag1")
+}, {
+"duration": 1.0,
+"texture": SubResource("Flag2")
+}, {
+"duration": 1.0,
+"texture": SubResource("Flag3")
+}, {
+"duration": 1.0,
+"texture": SubResource("Flag4")
+}],
+"loop": 1,
+"name": &"up",
+"speed": 7.0
+}]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_checkpoint"]
+size = Vector2(12, 160)
+
+[sub_resource type="Gradient" id="Gradient_sparks"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.5)
+colors = PackedColorArray(0.64, 0.9, 0.3, 1, 1, 1, 1, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_text"]
+bg_color = Color(0.05, 0.07, 0.13, 1)
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="Checkpoint" type="Area2D"]
+collision_mask = 2
+script = ExtResource("1_checkpoint")
+
+[node name="Flag" type="AnimatedSprite2D" parent="."]
+position = Vector2(8, -16)
+sprite_frames = SubResource("SpriteFrames_flag")
+animation = &"down"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -80)
+shape = SubResource("RectangleShape2D_checkpoint")
+
+[node name="Sparks" type="CPUParticles2D" parent="."]
+position = Vector2(4, -26)
+emitting = false
+amount = 14
+lifetime = 0.7
+one_shot = true
+explosiveness = 0.95
+direction = Vector2(0, -1)
+spread = 80.0
+gravity = Vector2(0, 160)
+initial_velocity_min = 30.0
+initial_velocity_max = 70.0
+scale_amount_min = 1.0
+scale_amount_max = 2.0
+color_initial_ramp = SubResource("Gradient_sparks")
+
+[node name="Sound" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_sound")
+bus = &"SFX"
+
+[node name="Text" type="Label" parent="."]
+z_index = 5
+offset_left = -32.0
+offset_top = -48.0
+offset_right = 224.0
+offset_bottom = 0.0
+scale = Vector2(0.25, 0.25)
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_fonts/font = ExtResource("4_font")
+theme_override_font_sizes/font_size = 32
+theme_override_styles/normal = SubResource("StyleBoxFlat_text")
+text = "Checkpoint!"
+horizontal_alignment = 1
+
+[connection signal="body_entered" from="." to="." method="_on_body_entered"]

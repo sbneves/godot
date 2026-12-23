@@ -53,7 +53,7 @@ func _on_next_button_pressed() -> void:
 
 func _on_again_button_pressed() -> void:
 	_leave()
-	GameState.restart_level()
+	GameState.play_again()
 
 
 func _on_main_menu_button_pressed() -> void:
