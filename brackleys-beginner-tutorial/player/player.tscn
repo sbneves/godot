@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://player/fire_spell.tscn" id="4_fire"]
 [ext_resource type="PackedScene" path="res://player/wind_spell.tscn" id="5_wind"]
 [ext_resource type="AudioStream" path="res://assets/sounds/wind_charge.wav" id="6_charge"]
+[ext_resource type="AudioStream" path="res://assets/sounds/fire_charge.wav" id="7_charge"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_li2ur"]
 radius = 6.0
@@ -35,6 +36,7 @@ bus = &"SFX"
 position = Vector2(0, -10)
 script = ExtResource("2_caster")
 spell_scene = ExtResource("4_fire")
+charge_sound = ExtResource("7_charge")
 
 [node name="WindCaster" type="Node2D" parent="."]
 position = Vector2(0, -10)

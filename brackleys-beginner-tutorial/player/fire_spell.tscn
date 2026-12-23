@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://player/fire_spell.gd" id="1_spell"]
 [ext_resource type="Script" path="res://player/fire_blast.gd" id="2_blast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/fire_cast.wav" id="3_cast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/fire_burst.wav" id="4_burst"]
 
 [sub_resource type="Gradient" id="Gradient_trail"]
 colors = PackedColorArray(1, 0.75, 0.2, 0.9, 1, 0.15, 0.05, 0)
@@ -13,6 +15,8 @@ colors = PackedColorArray(1, 0.9, 0.5, 1, 1, 0.2, 0.05, 0)
 z_index = 6
 script = ExtResource("1_spell")
 blast_script = ExtResource("2_blast")
+cast_sound = ExtResource("3_cast")
+burst_sound = ExtResource("4_burst")
 
 [node name="Trail" type="CPUParticles2D" parent="."]
 show_behind_parent = true
