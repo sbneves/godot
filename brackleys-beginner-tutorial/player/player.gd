@@ -53,6 +53,9 @@ const PUSH_TIME := 0.3
 const PUSH_CONTROL := 0.15
 ## A sideways push also lifts him a little, off the ground's friction.
 const PUSH_LIFT := -130.0
+## The touch stick only gives a direction (see _run_direction()): dragged
+## sideways less than this fraction of its up/down drag, he stands still.
+const STICK_MIN_SLOPE := 0.35
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
@@ -311,8 +314,7 @@ func _reset_jump() -> void:
 
 
 func _handle_run(delta: float) -> void:
-	# -1..1; the touch stick gives values in between.
-	var direction := Input.get_axis("move_left", "move_right")
+	var direction := _run_direction()
 	if direction > 0:
 		animated_sprite.flip_h = false
 	elif direction < 0:
@@ -328,6 +330,16 @@ func _handle_run(delta: float) -> void:
 	if _push_left > 0.0:
 		rate *= PUSH_CONTROL
 	velocity.x = move_toward(velocity.x, direction * stats.speed, rate * delta)
+
+
+## -1, 0 or 1. He has a single running speed: how far the touch stick is pulled
+## doesn't matter, only the side.
+func _run_direction() -> float:
+	var sideways := Input.get_axis("move_left", "move_right")
+	# Pulled almost straight up or down, the finger's wobble must not make him run.
+	if absf(sideways) < STICK_MIN_SLOPE * absf(Input.get_axis("move_up", "move_down")):
+		return 0.0
+	return signf(sideways)
 
 
 ## Rising into the corner of a ceiling: shift sideways just enough to pass

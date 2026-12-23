@@ -44,6 +44,7 @@ func _run() -> void:
 	await _scenario("jumping just after leaving a ledge works (coyote time)", _test_coyote)
 	await _scenario("jump pressed just before landing jumps on landing", _test_jump_buffer)
 	await _scenario("running speeds up, stops and turns smoothly", _test_run)
+	await _scenario("the touch stick has a single running speed", _test_stick_speed)
 	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
@@ -316,6 +317,36 @@ func _test_run() -> void:
 	Input.action_release("move_left")
 	await _frames(9)
 	_check(player.velocity.x == 0.0, "stopped (%.0f)" % player.velocity.x)
+
+
+func _test_stick_speed() -> void:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var speed: float = player.stats.speed
+	var touch := current_scene.get_node("TouchControls")
+	var stick: Control = touch.get_node("Joystick")
+	stick.visible = true  # Hidden without a touchscreen.
+	await _frames(2)
+	var center: Vector2 = stick.position + touch.control_size(stick) / 2.0
+	# The dead zone ends at about 19 px and the stick's edge is at 96.
+	for pull: Array in [
+		[Vector2(26, 0), speed, "light pull right"],
+		[Vector2(90, 0), speed, "full pull right"],
+		[Vector2(-26, 0), -speed, "light pull left"],
+		[Vector2(-90, 0), -speed, "full pull left"],
+		[Vector2(50, -70), speed, "diagonal pull"],
+		[Vector2(10, -90), 0.0, "pull almost straight up"],
+		[Vector2(8, 0), 0.0, "inside the dead zone"],
+	]:
+		_screen_touch(center, true)
+		_screen_drag(center + pull[0])
+		await _frames(20)
+		_check(player.velocity.x == pull[1], "%s: %.0f" % [pull[2], player.velocity.x])
+		_screen_touch(center + pull[0], false)
+		await _frames(12)
+		_check(player.velocity.x == 0.0, "stops when released")
 
 
 func _test_corner() -> void:
@@ -1304,7 +1335,7 @@ func _test_playthrough() -> void:
 				Input.action_release("jump")
 			if jump_target:
 				var dx := jump_target.global_position.x + jump_offset.x - player.global_position.x
-				move = clampf(dx / 4.0, -1.0, 1.0)
+				move = signf(dx) if absf(dx) > 3.0 else 0.0
 		else:
 			jump_target = null
 			var pos := player.global_position
