@@ -14,8 +14,8 @@ signal tracked(event: Dictionary)
 
 ## Address of the Supabase project and its publishable key, which is made to be public: it can
 ## only call ingest_events(). Never put a secret key here.
-const URL := ""
-const KEY := ""
+const URL := "https://yyurwgbdrnejovslrqww.supabase.co"
+const KEY := "sb_publishable_pL2jIV1XSeCT17-i9zC3Zg_wpehizDN"
 
 const STORE := "telemetry"
 const SEND_EVERY := 30.0

@@ -196,6 +196,7 @@ func _telemetry_off() -> void:
 func _test_telemetry_off() -> void:
 	var telemetry := root.get_node("Telemetry")
 	var settings := root.get_node("Settings")
+	telemetry.url = ""
 	settings.share_data = 1
 	telemetry.refresh()
 	telemetry.track("x")
