@@ -1,7 +1,9 @@
 class_name WindSpell
 extends Spell
-## Wind: a cone blown from the knight, all at once, that throws everything in it
-## without hurting. Not a projectile: it has no flight and no burst. Charging
+## Wind: a cone blown from the knight that throws everything in it without
+## hurting. Not a projectile: it stays where it was cast, and its front runs to
+## the far end in a fifth of a second, throwing each enemy as it gets there. The
+## drawings run at the same pace (WindCone.front(), WindSplash.front()). Charging
 ## makes it longer, wider and stronger. Walls and ground stop it, so nothing
 ## behind them is touched, and both the aim preview and the drawing (WindCone)
 ## are cut there.
@@ -12,9 +14,9 @@ extends Spell
 ## Enemies never throw him back, and neither does empty air or a farther surface,
 ## unless `air_recoil` is set.
 ##
-## On the surface, near or far, the air also spreads along the surface to both sides (see spread()), and
-## throws the enemies in that strip too: jumping with the wind clears the ground
-## around him.
+## Once the front gets to the surface, near or far, the air spreads along it to
+## both sides (see spread()) and throws the enemies in that strip too: jumping
+## with the wind clears the ground around him.
 
 ## Shape without charge and fully charged. The angle is from the middle to
 ## either side.
@@ -66,17 +68,25 @@ const SLICES := 32
 ## under anything he could stand on.
 const SPREAD_CLEARANCE := 3.0
 
+var _surface := {}  # see find_surface()
+var _strip := {}  # see spread()
+var _spread_age := -1.0  # since the front met the surface, negative before
+var _caught := {}  # instance ids of the enemies already thrown, once each
+var _burst_played := false
+
 
 func _ready() -> void:
 	_play_sound(cast_sound)
 
 
-func _physics_process(_delta: float) -> void:
-	if _done:
-		return
-	_done = true
-	_blow()
-	queue_free()
+func _physics_process(delta: float) -> void:
+	if _age == 0.0:
+		_start()
+	_age += delta
+	_advance(delta)
+	if WindCone.front(_age) >= 1.0 and (_strip.is_empty() or WindSplash.front(_spread_age) >= 1.0):
+		Debug.event("spell", "wind over, threw %d" % _caught.size())
+		queue_free()
 
 
 func cone_length(at_charge: float) -> float:
@@ -149,41 +159,67 @@ func spread(world: World2D, surface: Dictionary, at_charge: float) -> Dictionary
 	return {left = sides[-1.0], right = sides[1.0], height = reach * WindSplash.HEIGHT, reach = reach, transform = place}
 
 
-func _blow() -> void:
+## The knight is thrown at once: what throws him is right next to him.
+func _start() -> void:
+	var world := get_world_2d()
+	var reach := cone_length(charge)
+	_surface = find_surface(world, global_position, direction, reach)
+	_strip = spread(world, _surface, charge) if _surface else {}
+	Debug.event("spell", "cone at %s length %.0f charge %.2f %s" % [
+		global_position.round(), reach, charge, "on the level" if _surface else "in the air"])
+	var recoil := _recoil(_surface, global_position, direction, charge)
+	var player := get_tree().get_first_node_in_group("player") as Player
+	if player and recoil:
+		player.push(recoil)
+	_draw_cone(world, global_position, reach, cone_half_angle(charge))
+
+
+## Throws the enemies that the wind has got to by now.
+func _advance(delta: float) -> void:
 	var world := get_world_2d()
 	var origin := global_position
 	var reach := cone_length(charge)
 	var half := cone_half_angle(charge)
+	var front := reach * WindCone.front(_age)
+	if _spread_age >= 0.0:
+		_spread_age += delta
+	elif _surface and front >= origin.distance_to(_surface.position):
+		_spread_age = delta
+		_play_burst()
+		if _strip:
+			_draw_splash(_strip)
+	# The part of the strip that the air covers so far.
+	var strip := {}
+	if _strip and _spread_age >= 0.0:
+		var spread_front: float = _strip.reach * WindSplash.front(_spread_age)
+		strip = _strip.duplicate()
+		strip.left = minf(_strip.left, spread_front)
+		strip.right = minf(_strip.right, spread_front)
 
-	var surface := find_surface(world, origin, direction, reach)
-	var strip := spread(world, surface, charge) if surface else {}
-
-	var hits := 0
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy.is_dead:
+		if enemy.is_dead or enemy.get_instance_id() in _caught:
 			continue
-		var offset := enemy.global_position + ENEMY_MIDDLE - origin
-		if _touches_cone(offset, reach, half) and ray(world, origin, origin + offset).is_empty():
-			hits += 1
-			_affect_enemy(enemy, signf(offset.x), clampf(offset.length() / reach, 0.0, 1.0))
-		elif strip and _touches_strip(world, strip, enemy.global_position + ENEMY_MIDDLE):
-			hits += 1
-			var from_contact: Vector2 = enemy.global_position + ENEMY_MIDDLE - surface.contact
+		var middle := enemy.global_position + ENEMY_MIDDLE
+		var offset := middle - origin
+		if _touches_cone(offset, front, half) and ray(world, origin, middle).is_empty():
+			_catch(enemy, signf(offset.x), offset.length() / reach)
+		elif strip and _touches_strip(world, strip, middle):
+			var from_contact: Vector2 = middle - _surface.contact
 			# On a wall, away from it.
-			var side := signf(from_contact.x if absf(surface.normal.y) > 0.5 else surface.normal.x)
-			_affect_enemy(enemy, side, clampf(from_contact.length() / strip.reach, 0.0, 1.0))
+			var side := signf(from_contact.x if absf(_surface.normal.y) > 0.5 else _surface.normal.x)
+			_catch(enemy, side, from_contact.length() / strip.reach)
 
-	Debug.event("spell", "cone at %s length %.0f charge %.2f hit %d %s" % [
-		origin.round(), reach, charge, hits, "on the level" if surface else "in the air"])
-	var recoil := _recoil(surface, origin, direction, charge)
-	var player := get_tree().get_first_node_in_group("player") as Player
-	if player and recoil:
-		player.push(recoil)
 
-	_draw_cone(world, origin, reach, half)
-	if strip:
-		_draw_splash(strip)
-	if surface or hits:
+func _catch(enemy: Enemy, side: float, distance: float) -> void:
+	_caught[enemy.get_instance_id()] = true
+	_affect_enemy(enemy, side, clampf(distance, 0.0, 1.0))
+	_play_burst()
+
+
+## Once, when it first meets something.
+func _play_burst() -> void:
+	if not _burst_played:
+		_burst_played = true
 		_play_sound(burst_sound)
 
 

@@ -4,13 +4,15 @@ extends Node2D
 ## frames of `sheet` once and frees itself. It fills the cone that is affected,
 ## cut where the level stops it, and nothing outside.
 ## The sheet is made by tools/spell_fx/render.mjs, which has the same LENGTHS,
-## HALF_ANGLES, MARGIN and FPS. It has one row per size, so that a pixel keeps
+## HALF_ANGLES, MARGIN and FPS, and front() is also in wind_cone.mjs. It has one row per size, so that a pixel keeps
 ## about the same size with any charge; the nearest row is bent to fit exactly.
 
 const LENGTHS: Array[int] = [36, 48, 60, 72, 84, 96]
 const HALF_ANGLES: Array[float] = [24.0, 25.6, 27.2, 28.8, 30.4, 32.0]
 const MARGIN := 1
 const FPS := 30.0
+## Seconds until the wind gets to the end of the cone.
+const FRONT_TIME := 0.216
 
 var sheet: Texture2D
 var _age := 0.0
@@ -47,6 +49,12 @@ func _draw() -> void:
 	for point in _sheet_points:
 		uvs.append((tip + point) / sheet.get_size())
 	draw_fan(self, _points, Color.WHITE, uvs, sheet)
+
+
+## How far the wind has got `age` seconds after the cast, as a part of the length.
+## It bursts out and slows down.
+static func front(age: float) -> float:
+	return 0.1 + 0.9 * (1.0 - pow(1.0 - clampf(age / FRONT_TIME, 0.0, 1.0), 3.0))
 
 
 func frame() -> int:

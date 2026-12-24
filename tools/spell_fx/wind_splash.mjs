@@ -36,6 +36,8 @@ export function create(fx, reach, height) {
         for (const wave of waves) {
           const u = clamp((t - wave.delay) / 0.34);
           if (t <= wave.delay || u >= 1) continue;
+          // The first wave is the front of the wind, and the game throws the
+          // enemies at its pace: front() in player/wind_splash.gd.
           const front = reach * wave.end * (0.25 + 0.75 * ease.outCubic(u));
           const tall = (height - 1.5) * wave.size * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, 0.25 + u))) * (1 - 0.35 * u);
           const wide = (0.8 + 1.1 * big) * wave.size * (1 - 0.7 * u * u);

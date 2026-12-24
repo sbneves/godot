@@ -4,17 +4,21 @@
 
 export const duration = 0.43;
 export const seed = 11;
+// How far the wind has got after t seconds, as a part of the length. The game
+// throws the enemies at this pace: front() in player/wind_cone.gd is the same.
+const FRONT_TIME = 0.216;
+const front = (t, ease) => 0.1 + 0.9 * ease.outCubic(Math.min(1, t / FRONT_TIME));
 
 const PALETTE = ["#2f6f9e", "#4aa3d0", "#73d0ee", "#a9ebfa", "#dcfbff", "#ffffff"];
 
 export function create(fx, length, half) {
-  const { Particles, Lights, P, Rng, hex, ease, clamp } = fx;
+  const { Particles, Lights, P, Rng, hex, ease } = fx;
   const C = PALETTE.map(hex), rng = new Rng(seed);
   const ps = new Particles({ rng }), lights = new Lights();
   const big = (length - 36) / 60;
   const spray = (kind, count, colors, size) => {
     for (let i = 0; i < count; i++) {
-      const a = half * rng.range(-0.8, 0.8), from = length * rng.range(0, 0.45), v = length * rng.range(1.4, 3.2);
+      const a = half * rng.range(-0.8, 0.8), from = length * rng.range(0, 0.25), v = length * rng.range(1.4, 3.2);
       ps.spawn(kind, Math.cos(a) * from, Math.sin(a) * from, Math.cos(a) * v, Math.sin(a) * v,
         rng.range(0.2, 0.4), rng.pick(colors), size());
     }
@@ -75,10 +79,10 @@ export function create(fx, length, half) {
         }
       }
       ps.draw(p, "front");
-      // The outline of the area.
+      // The edge of the area, opening with the front of the wind.
       const u = t / 0.32;
       if (u < 1) {
-        const r = length * ease.outCubic(clamp(t / 0.08));
+        const r = length * front(t, ease);
         const alpha = Math.min(1, 1.5 - 1.5 * u);
         for (const side of [-1, 1]) {
           const a = side * (half - 0.8 / length);

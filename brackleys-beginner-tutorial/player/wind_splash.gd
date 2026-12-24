@@ -5,12 +5,14 @@ extends Node2D
 ## origin is on the surface, and up is away from it. It covers the strip that is
 ## affected, cut where a wall stops it, and nothing outside.
 ## The sheet is made by tools/spell_fx/render.mjs, which has the same REACHES,
-## HEIGHT and FPS. It has one row per reach; the nearest one is resized to fit.
+## HEIGHT and FPS, and front() is also in wind_splash.mjs. It has one row per reach; the nearest one is resized to fit.
 
 const REACHES: Array[int] = [18, 26, 38, 52]
 ## Height of the strip, as a part of its reach.
 const HEIGHT := 0.4
 const FPS := 30.0
+## Seconds until the air gets to the ends of the strip.
+const FRONT_TIME := 0.34
 
 var sheet: Texture2D
 ## To each side, and where it is stopped on the left and on the right.
@@ -39,6 +41,12 @@ func _draw() -> void:
 	var area := Rect2(-left, -cell(row).y / zoom, left + right, cell(row).y / zoom)
 	draw_texture_rect_region(sheet, area,
 		Rect2(middle - left * zoom, top, (left + right) * zoom, cell(row).y))
+
+
+## How far the air has got to each side, `age` seconds after it met the surface,
+## as a part of the reach.
+static func front(age: float) -> float:
+	return 0.25 + 0.75 * (1.0 - pow(1.0 - clampf(age / FRONT_TIME, 0.0, 1.0), 3.0))
 
 
 func frame() -> int:

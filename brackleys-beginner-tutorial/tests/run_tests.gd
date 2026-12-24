@@ -78,6 +78,7 @@ func _run() -> void:
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
 	await _scenario("the wind cone gets those in it, not behind him or a wall", _test_wind_cone)
+	await _scenario("the wind throws each slime when its drawing gets there", _test_wind_pace)
 	await _scenario("wind spreads along the ground, up to walls and past ledges", _test_wind_spread)
 	await _scenario("the wind preview shows the cone and the recoil", _test_wind_preview)
 	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
@@ -792,12 +793,19 @@ func _test_cone_drawing() -> void:
 		var farthest := 0.0
 		var widest := 0.0
 		for frame in image.get_width() / column:
+			var edge := 0.0
 			for y in size.y:
 				for x in size.x:
 					if image.get_pixel(frame * column + x, top + y).a > 0.0:
 						var from_tip := Vector2(x + 0.5 - cone_script.MARGIN, y + 0.5 - size.y / 2.0)
 						farthest = maxf(farthest, from_tip.length())
+						if image.get_pixel(frame * column + x, top + y).a > 0.6:
+							edge = maxf(edge, from_tip.length())
 						widest = maxf(widest, absf(rad_to_deg(from_tip.angle())))
+			# The drawing opens at the pace that the slimes are thrown.
+			if frame > 0 and frame < 6:
+				var front: float = lengths[row] * cone_script.front(frame / cone_script.FPS + 1.0 / 60.0)
+				_check(absf(edge - front) < 3.0, "%d px cone, frame %d: drawn to %.1f, throws to %.1f" % [lengths[row], frame, edge, front])
 		_check(farthest <= lengths[row] and farthest > lengths[row] - 1.5, "%d px cone reaches %.1f" % [lengths[row], farthest])
 		_check(widest <= cone_script.HALF_ANGLES[row] + 0.1 and widest > cone_script.HALF_ANGLES[row] - 3.0,
 			"%d px cone opens %.1f degrees" % [lengths[row], widest])
@@ -826,6 +834,10 @@ func _test_cone_drawing() -> void:
 		for frame in image.get_width() / column:
 			var part := image.get_region(Rect2i(frame * column, top, column, size.y)).get_used_rect()
 			used = part if used.size == Vector2i.ZERO else used.merge(part)
+			var front: float = splash_script.REACHES[row] * splash_script.front(frame / splash_script.FPS + 1.0 / 60.0)
+			if frame > 0 and frame < 6:
+				_check(absf(part.size.x / 2.0 - front) < 0.15 * splash_script.REACHES[row] + 1.0,
+					"%d px splash, frame %d: drawn to %.1f, throws to %.1f" % [splash_script.REACHES[row], frame, part.size.x / 2.0, front])
 		_check(used.end.x <= size.x and used.position.x <= 2 and used.end.x >= size.x - 2 and used.position.y <= 2,
 			"%d px splash fills its strip %s" % [splash_script.REACHES[row], used])
 		top += size.y
@@ -1170,7 +1182,7 @@ func _test_wind_cone() -> void:
 			await _charged_cast(case[0])
 		else:
 			await _tap_action(case[0])
-		await _frames(3)
+		await _frames(12)  # until the wind gets to the end
 		var pushed := spots.keys().filter(func(spot): return slimes[spot].is_stunned()).map(func(spot): return String(spot))
 		var what := "%s %s" % ["charged" if case[1] else "quick", case[0]]
 		_check(pushed == case[2], "%s pushes %s" % [what, pushed])
@@ -1181,6 +1193,68 @@ func _test_wind_cone() -> void:
 			_check(slimes[spot].health == slimes[spot].max_health, what + ": not hurt")
 		for slime: Node2D in slimes.values():
 			slime.free()
+
+
+## Neither all at once nor behind the drawing: near ones first, each when the
+## front touches it, on the cone and on the ground.
+func _test_wind_pace() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
+	# How it is aimed, how high he is, and where the slimes are.
+	for case: Array in [
+			["wind_aim_right", 0.0, [20, 50, 90]],
+			["attack_wind", 0.0, [16, 35, 54]],
+			# From up here, all three are beside the cone.
+			["attack_wind", 60.0, [50, 54, 57]]]:
+		var what := "%s from %.0f px" % [case[0], case[1]]
+		player.global_position = start
+		player.velocity = Vector2.ZERO
+		player._invulnerable_left = 99.0
+		await _frames(30)
+		var slimes: Array[Node2D] = []
+		for x: int in case[2]:
+			var slime: Node2D = scene.instantiate()
+			slime.speed = 0.0
+			slime.position = start + Vector2(x, 0)
+			_level().add_child(slime)
+			slimes.append(slime)
+		Input.action_press(case[0])
+		await _frames(90)
+		if case[1]:
+			player.global_position = start - Vector2(0, case[1])
+			player.velocity = Vector2.ZERO
+		Input.action_release(case[0])
+		var times: Array[int] = []
+		times.resize(slimes.size())
+		times.fill(-1)
+		var ground: bool = case[0] == "attack_wind"
+		var spread_from := -1
+		for i in 40:
+			await physics_frame
+			var cones := player.get_parent().find_children("*", "WindCone", false, false)
+			var splashes := player.get_parent().find_children("*", "WindSplash", false, false)
+			if spread_from < 0 and splashes:
+				spread_from = i
+			var drawn := 0.0
+			if ground and splashes:
+				drawn = splashes[-1].reach * splashes[-1].front(splashes[-1]._age)
+			elif not ground and cones:
+				drawn = 96.0 * cones[-1].front(cones[-1]._age)
+			for k in slimes.size():
+				if times[k] < 0 and slimes[k].is_stunned():
+					times[k] = i
+					# One frame of the game is up to 14 px of wind at the start.
+					_check(absf(case[2][k] - 6.0 - drawn) < 16.0 or drawn > case[2][k] - 6.0 and k == 0,
+						"%s: slime at %d thrown with the wind at %.0f" % [what, case[2][k], drawn])
+		print("  %s: thrown at frames %s, spread from %d" % [what, times, spread_from])
+		_check(times[0] >= 0 and times[0] <= times[1] and times[1] < times[2], "%s: one after the other %s" % [what, times])
+		if case[1]:
+			_check(spread_from > 0 and times[0] >= spread_from, what + ": spreads once the wind is down there")
+		for slime in slimes:
+			slime.free()
+		await _wait_until(func(): return player.is_on_floor())
 
 
 ## Down at the ground, without aiming: the slimes beside him are thrown away too.
@@ -1228,6 +1302,7 @@ func _test_wind_spread() -> void:
 		await _frames(2)
 		var splash: Node = player.get_parent().find_children("*", "WindSplash", false, false).back()
 		_check(splash != null and absf(splash.left - case[3]) < 1.5 and absf(splash.right - case[4]) < 1.5, what + ": drawn as far")
+		await _frames(10)
 		for x: int in slimes:
 			_check(slimes[x].is_stunned() == case[2][x], "%s: slime at %d thrown %s" % [what, x, slimes[x].is_stunned()])
 		await _frames(8)
