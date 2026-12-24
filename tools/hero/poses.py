@@ -1,5 +1,5 @@
 """Draws the hooded hero, one pose at a time, by hand-placed parts: the hood and cloak come from
-run_source.png (drawn with PixelLab) and base.png; legs, torso and arms are drawn here.
+run_source.png (drawn with PixelLab); legs, torso and arms are drawn here.
 
 Coordinates: pixels, facing right, feet on y = GROUND. A layer is {(x, y): colour}. The hands are not
 drawn: body() only says where they are, because their effects are animated on their own (bake.py)."""
@@ -22,7 +22,6 @@ EYELID = (35, 28, 26, 255)
 
 _strip = Image.open(HERE / 'run_source.png').convert('RGBA')
 SOURCE = [_strip.crop((40 * i, 0, 40 * i + 40, 40)) for i in range(8)]
-BASE = Image.open(HERE / 'base.png').convert('RGBA')
 
 # --- the run: 8 frames, 52 px of ground -------------------------------------
 BOB = [1, 1, 0, -2] * 2
@@ -87,6 +86,19 @@ def leg(hip, foot, near, flat):
     x, y = math.floor(foot[0]), math.floor(foot[1])
     for z in ((x + 2, y),) if flat else ((x + 1, y + 1), (x + 2, y + 1)):
         layer[z] = sole
+    return layer
+
+
+def standing_leg(hip, foot, near):
+    """Almost straight, the whole boot on the ground, its toe ahead."""
+    layer = {}
+    trousers, boot, sole = NEAR_LEG if near else FAR_LEG
+    x, y = math.floor(foot[0]), math.floor(foot[1])
+    segment(layer, hip, (x + .5, y - 3), trousers, 2)
+    for dy in range(-3, 1):
+        layer.update({(x, y + dy): boot, (x + 1, y + dy): boot})
+    layer[(x + 2, y)] = layer[(x + 3, y)] = sole
+    layer[(x + 2, y - 1)] = boot
     return layer
 
 
@@ -157,9 +169,9 @@ def head(shift, dy):
             if SOURCE[0].getpixel((x, y))[3]}
 
 
-def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, behind=False):
+def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, behind=False, tucked=False):
     """legs: ('run', 0..7), ('run', 0..7, sink), ('stand',), ('kneel',) or (a key of AIR,). near, far: fists from the shoulder.
-    behind: the far arm passes in front of the belly, to the back.
+    behind: the far arm passes in front of the belly, to the back. tucked: the cloak covers most of the near arm.
     -> the layer behind the far hand, the one in front of it, the near fist and the far fist."""
     tilt = lean - 2
     hip, shoulder = (19, 27 + bob), (22 + round(tilt * .8), 21 + bob)
@@ -190,8 +202,9 @@ def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, be
         put(kneeling_leg((far_hip[0] + 2, far_hip[1]), False))
         put(kneeling_leg(hip, True))
     elif legs[0] == 'stand':
-        put(leg(far_hip, (23.2, GROUND - 1), False, True))
-        put(leg(hip, (15.2, GROUND - 1), True, True))
+        draw = standing_leg if bob <= 1 else lambda *a: leg(*a, True)
+        put(draw(far_hip, (22.6, GROUND - 1), False))
+        put(draw(hip, (15.8, GROUND - 1), True))
     else:
         f, n = AIR[legs[0]]
         put(leg(far_hip, (far_hip[0] + f[0], far_hip[1] + f[1]), False, False))
@@ -211,7 +224,13 @@ def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, be
     elbow = joint(shoulder, near, 4.6, 1)
     segment(arm, shoulder, elbow, MID, 2)
     segment(arm, elbow, near, MID, 2)
-    outline(front, arm, lambda z: z in chest and z[1] < shoulder[1] + 1)
+    if tucked:           # a fold of the cloak falls over it, down to the forearm
+        arm = {z: DARK if z[1] < shoulder[1] + 2 else c for z, c in arm.items()}
+        fold = {(x, y - 1) for x, y in arm if (x, y - 1) not in arm and x < shoulder[0] - 1}
+        outline(front, arm, lambda z: z in fold or z in chest)
+        front.update({z: LIGHT if z[1] > shoulder[1] + 2 else MID for z in fold})
+    else:
+        outline(front, arm, lambda z: z in chest and z[1] < shoulder[1] + 1)
     front.update(arm)
     close_outline(front)
     return back, front, (round(near[0]), round(near[1])), (round(far[0]), round(far[1]))
@@ -255,41 +274,23 @@ def run(i):
     return back, front, (round(near[0]) + 1, round(near[1])), (round(far[0] + 1) + 1, round(far[1]))
 
 
-# --- standing still: moves the parts of base.png ------------------------------
-def _cells(x0, y0, rows):
-    return {(x0 + i, y0 + j) for j, r in enumerate(rows) for i, k in enumerate(r) if k != '.'}
+# --- standing still ------------------------------------------------------------
+IDLE = 16          # frames of 0.1 s: one breath
 
 
-_base = {(x, y): BASE.getpixel((x, y)) for x in range(32) for y in range(32) if BASE.getpixel((x, y))[3]}
-# the two fists of base.png, outline included, around (25, 16) and (13, 22)
-IDLE_FAR = {z: _base[z] for z in _cells(22, 13, ['..KKK', '.KKKKK', 'KKKKKK', '.KKKKK', '.KKKK', '..KK']) if z in _base}
-IDLE_NEAR = {z: _base[z] for z in _cells(10, 20, ['.KKKK', 'KKKKKK', 'KKKKKK', '.KKKK', '..KK']) if z in _base}
-BREATH = [0, 0, 0, 1, 1, 1, 1, 0]
-
-
-def idle(i):
-    sink, layer = BREATH[i], {}
-    hands = IDLE_FAR.keys() | IDLE_NEAR.keys()
-    is_leg = lambda x, y: (y >= 22 and x >= 12 or y >= 26 and x >= 11) and (x, y) not in IDLE_NEAR
-    is_cloak = lambda x, y: x <= 10 and y >= 16 and (x, y) not in IDLE_NEAR
-    put = lambda x, y, c: layer.__setitem__((x + 3, y + 6), c)
-    for z, c in _base.items():
-        if is_leg(*z):
-            put(*z, c)
-    for (x, y), c in _base.items():
-        if is_cloak(x, y):
-            put(x, y + sink + round(min(1., (11 - x) / 4) * 1.25 * math.sin(2 * math.pi * i / 8 + x * .75)), c)
-    for (x, y), c in _base.items():
-        if not is_leg(x, y) and not is_cloak(x, y) and (x, y) not in hands:
-            put(x, y + sink, c)
-    for x in range(11, 16):          # the sleeve and the cloak behind the fists
-        for y in range(19, 22):
-            put(x, y + sink, DARK if y < 21 else K)
-    put(22, 16 + sink, MID)
-    if i == 6:
-        put(19, 12 + sink, EYELID)   # blink
-    lag = BREATH[(i - 1) % 8]        # the hands follow one frame later
-    return {}, layer, (16, 28 + lag), (28, 22 + lag)
+def idle(i, near, far):
+    """near, far: resting fists. He breathes, his hands follow a little later, the cloak sways."""
+    turn = 2 * math.pi * i / IDLE
+    sink, late = round((1 - math.cos(turn)) / 2), (1 - math.cos(turn - .6)) / 2
+    drop = late - sink + .2
+    pose = body(('stand',), sink, 0, (near[0], near[1] + drop), (far[0], far[1] + drop), i / IDLE,
+                .35 + .12 * math.sin(turn), .8, tucked=True)
+    if i in (11, 12):                # blink
+        front = pose[1]
+        for (x, y), c in front.items():
+            if x > 18 and y < 21 + sink and min(c[:3]) > 205:
+                front[(x, y)] = EYELID
+    return pose
 
 
 # --- death ---------------------------------------------------------------------

@@ -29,10 +29,12 @@ const HAND_ELEMENTS: Array[int] = [1, 0]
 ## His feet in the poses.
 const FEET := Vector2(20.0, 36.0)
 const FRAME := 0.05  # seconds per frame of the body
-const IDLE_FRAME := 0.2
+const IDLE_FRAME := 0.1
 const EFFECT_FPS := 15.0
 const FLASH_FPS := 30.0
 const HAND_FRAMES := 24
+## Rows of hero_hands.png per element: still, running, sprint.
+const HAND_KINDS := 3
 ## The two hands don't move together.
 const NEAR_HAND_OFFSET := 11
 ## Ground covered by each frame of the run.
@@ -382,10 +384,10 @@ func _draw_part(data: Array, at: int) -> void:
 func _draw_hand(hand: int, at: Vector2, kind: int) -> void:
 	if kind == NONE:
 		return
-	var cell := Vector2(kind, ELEMENTS.size() * 5)  # bare
+	var cell := Vector2(kind, ELEMENTS.size() * HAND_KINDS)  # bare
 	if _hands[hand] != NONE and not _sputtering():
 		var frame := int(_time * EFFECT_FPS) + (NEAR_HAND_OFFSET if hand == NEAR else 0)
-		cell = Vector2(frame % HAND_FRAMES, _hands[hand] * 5 + kind)
+		cell = Vector2(frame % HAND_FRAMES, _hands[hand] * HAND_KINDS + kind)
 	draw_texture_rect_region(HANDS, Rect2(at - Vector2(16, 18), Vector2(32, 32)), Rect2(cell * 32.0, Vector2(32, 32)))
 
 
