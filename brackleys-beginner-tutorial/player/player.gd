@@ -102,6 +102,11 @@ func _ready() -> void:
 	Debug.event("player", "ready at %s hp %d" % [position, health])
 
 
+## The light of the level he is in (null = none).
+func set_light(light: LevelLight) -> void:
+	$AnimatedSprite2D/Hero.set_light(light)
+
+
 ## Same shape and collisions as him, but nothing sees it or bumps into it.
 func _add_ghost() -> void:
 	_ghost = CharacterBody2D.new()

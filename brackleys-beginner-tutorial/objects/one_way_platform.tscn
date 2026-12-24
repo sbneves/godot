@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Texture2D" uid="uid://dp7bnpfnnfm4x" path="res://assets/sprites/platforms.png" id="1_tex"]
+[ext_resource type="Script" path="res://objects/platform_sprite.gd" id="2_sprite"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_block"]
 size = Vector2(30, 8)
@@ -9,6 +10,7 @@ size = Vector2(30, 8)
 editor_description = "A block that stays still. The knight jumps through it from below and stands on it. Its top is 4 px above the origin."
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
+script = ExtResource("2_sprite")
 texture = ExtResource("1_tex")
 region_enabled = true
 region_rect = Rect2(17, 49, 30, 8)
