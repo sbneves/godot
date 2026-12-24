@@ -554,7 +554,7 @@ func _test_no_music() -> void:
 	await _tap_action("pause")
 	await _tap_action("pause")
 	# Back to the level the other scenarios start in.
-	await _back_to_level_1()
+	await _back_to_test_level()
 
 
 ## The game has no track for now, so this one borrows a sound.
