@@ -10,6 +10,7 @@ poses.py draws the body and hero_fx.mjs the effects; the game only uses the resu
 - hero_hands.png: 24 columns (15 fps), one row per element and kind of hand, then the bare hands.
 - hero_charge.png, hero_swap.png, hero_cast.png, hero_fade.png: the effects, one element after the other.
 """
+import math
 import subprocess
 import sys
 import tempfile
@@ -26,8 +27,8 @@ RAMPS = {'fire': [(168, 20, 0), (220, 44, 0), (248, 106, 0), (255, 174, 16), (25
 GREYS = {(126, 126, 124): 1, (179, 178, 175): 2, (208, 208, 204): 4}
 
 # --- hands -----------------------------------------------------------------
-# kinds: still, running (its effect trails behind), sprint (smaller), idle near, idle far
-STILL, RUNNING, SPRINT, IDLE_NEAR, IDLE_FAR = range(5)
+# kinds: still, running (its effect trails behind), sprint (smaller)
+STILL, RUNNING, SPRINT = range(3)
 
 
 def _fist(rows, x0, y0):
@@ -39,9 +40,7 @@ def _fist(rows, x0, y0):
 
 
 FIST = _fist(['.hh.', 'ghHh', 'ghhg', '.gg.'], -2, -2)
-HANDS = [FIST, FIST, _fist(['hh.', 'hHh', 'ghg'], -1, -1),
-         {(x - 13, y - 22): c for (x, y), c in p.IDLE_NEAR.items()},
-         {(x - 25, y - 16): c for (x, y), c in p.IDLE_FAR.items()}]
+HANDS = [FIST, FIST, _fist(['hh.', 'hHh', 'ghg'], -1, -1)]
 
 
 def bare_hand(at):
@@ -80,7 +79,7 @@ def hand(kind, element=None, sheet=None, frame=0):
 
 
 # --- poses ------------------------------------------------------------------
-REST = {'stand': ((-4, 6.5), (8, .5)), 'air': ((-7, 1), (8, 1))}
+REST = {'stand': ((-7, 6.4), (7.6, 3.4)), 'air': ((-7, 1), (8, 1))}
 LEGS = ['stand'] + ['run%d' % i for i in range(8)] + ['push', 'tuck', 'apex', 'fall']
 LIFT = {'push': 1.3, 'tuck': .4, 'apex': .7, 'fall': 1.6}
 # near fist, far fist, lean, head down for the frames of a cast; the last one is on the way back
@@ -95,6 +94,13 @@ CASTS = {
     'up_back': [((-8, -3), (-7.6, .4), 1.5, 0), ((-8.6, -3.6), (-8, 0), 1.5, 0), ((-8.2, -3.2), (-7.8, .2), 1.5, 0), ((-7, 2), (0, 6), 1.5, 0)],
 }
 anims = {}          # name -> frames: (behind the far hand, in front of it, near, far, kind near, kind far, far hand in front)
+
+
+def body(legs, bob, lean, near, far, *rest, **options):
+    """p.body(), with the near arm under the cloak where it rests."""
+    if legs[0] == 'stand' and math.dist(near, REST['stand'][0]) < 2:
+        options['tucked'] = True
+    return p.body(legs, bob, lean, near, far, *rest, **options)
 
 
 def add(name, pose, kinds=(STILL, STILL), over=False):
@@ -122,38 +128,39 @@ def legs_of(name):
 
 
 def bake_poses():
+    for i in range(p.IDLE):
+        add('idle', p.idle(i, *REST['stand']))
     for i in range(8):
-        add('idle', p.idle(i), (IDLE_NEAR, IDLE_FAR))
         add('run', p.run(i), (SPRINT, SPRINT))
     # in the air: pushing off, rising, at the top, falling
-    add('air_push', p.body(('push',), 0, 1.4, (-4, 7.4), (6, 7), lift=.7, wave=.7))
+    add('air_push', body(('push',), 0, 1.4, (-4, 7.4), (6, 7), lift=.7, wave=.7))
     for k in range(3):
         w = ease(k, 3)
-        add('air_rise', p.body(('tuck',), 0, 1.6, lerp((-4, 7.4), (-6.4, 4), w), lerp((6, 7), (8.4, -2.4), w), k / 8, .5, .7))
-    add('cast_rise', p.body(('tuck',), 0, 1.4, (-2.6, 7.6), (6.6, 6), lift=.1, wave=.7))
+        add('air_rise', body(('tuck',), 0, 1.6, lerp((-4, 7.4), (-6.4, 4), w), lerp((6, 7), (8.4, -2.4), w), k / 8, .5, .7))
+    add('cast_rise', body(('tuck',), 0, 1.4, (-2.6, 7.6), (6.6, 6), lift=.1, wave=.7))
     for name, near, far in (('air_top', (-6.4, 4), (8.4, -2.4)), ('cast_top', (-2.6, 7.6), (6.6, 6))):
         for k in range(5):
             w = k / 4
-            add(name, p.body(('apex',), 0, 1.2, lerp(near, (-7, 1), w), lerp(far, (8, 0), w), k / 8, .6 + .4 * w, .7))
+            add(name, body(('apex',), 0, 1.2, lerp(near, (-7, 1), w), lerp(far, (8, 0), w), k / 8, .6 + .4 * w, .7))
     for k in range(11):          # 3 to get there, 8 with the cloak waving
         w = min(1, (k + 1) / 4)
-        add('air_fall', p.body(('fall',), 0, 1, lerp((-7, 1), (-7, -3), w), lerp((8, 0), (8, -3), w), k / 8, 1 + 1.1 * w, .7))
+        add('air_fall', body(('fall',), 0, 1, lerp((-7, 1), (-7, -3), w), lerp((8, 0), (8, -3), w), k / 8, 1 + 1.1 * w, .7))
     for i in range(8):           # off a ledge, from each frame of the run
         near, far = p.run_arms(i)
         for k in range(3):
             w = ease(k, 3)
-            add('ledge', p.body(('apex',), 0, 1.2, lerp(near, (-6.7, 2), w), lerp(far, (8.2, -1), w), i / 8, .85, .7), (RUNNING, RUNNING))
+            add('ledge', body(('apex',), 0, 1.2, lerp(near, (-6.7, 2), w), lerp(far, (8.2, -1), w), i / 8, .85, .7), (RUNNING, RUNNING))
     # landing: his knees take the blow, then he gets up; the cloak comes down after him
     for k, sink in enumerate((3, 6, 7, 6, 4, 2, 1)):
         w, up = ease(k, 2), max(0, (k - 4) / 3)
         near, far = lerp((-7, -1), (-5.5, 3 + sink * .3), w), lerp((8, -1), (7.5, 2 + sink * .4), w)
-        add('land', p.body(('stand',), sink, 1 + sink * .6, lerp(near, REST['stand'][0], up), lerp(far, REST['stand'][1], up),
+        add('land', body(('stand',), sink, 1 + sink * .6, lerp(near, REST['stand'][0], up), lerp(far, REST['stand'][1], up),
                            k / 8, .35 + [1.2, .9, .5, .2, 0, 0, 0][k], .7, round(sink / 4)))
     for i in range(8):           # the same while running, from each frame of the run
         near, far = p.run_arms(i)
         for k, sink in enumerate((2, 4, 5, 4, 3, 2, 1)):
             w = ease(k, 2)
-            add('land_run', p.body(('run', i, sink), p.BOB[i] + sink, 2.5 + sink * .6, lerp((-7, -1), near, w), lerp((8, -1), far, w),
+            add('land_run', body(('run', i, sink), p.BOB[i] + sink, 2.5 + sink * .6, lerp((-7, -1), near, w), lerp((8, -1), far, w),
                                    i / 8, 1 + [1, .7, .4, .2, 0, 0, 0][k], .8, round(sink / 3)), (RUNNING, RUNNING))
     # charging: 3 frames to join the hands behind him, then held: 8 with the cloak waving, each
     # still and shaking (2 while running, whose legs already move)
@@ -164,7 +171,7 @@ def bake_poses():
         steps = [(ease(k, 4), 0, phase + (0 if run else k / 8)) for k in range(3)]
         steps += [(1, s, phase) for s in (0, 1)] if run else [(1, s, k / 8) for k in range(8) for s in (0, 1)]
         for w, shake, ph in steps:
-            add('charge_' + name, p.body(legs, bob + round((end_bob - bob) * w), lean + (end_lean - lean) * w,
+            add('charge_' + name, body(legs, bob + round((end_bob - bob) * w), lean + (end_lean - lean) * w,
                                          lerp(rest[0], (-8, 3.4), w), lerp(rest[1], (-7, 6.6 - shake), w), ph, lift, wave,
                                          behind=w > .5), kinds, w > .5)
     # casting: 4 frames of the blow, 3 to come back
@@ -177,29 +184,29 @@ def bake_poses():
                 w = ease(k - 4, 4) if k > 3 else 0
                 sink = (0 if run else 3 if low else 1) if name == 'stand' or run else 0
                 over = direction.endswith('back') and k < 3
-                add('%s_%s' % (direction, name), p.body(
+                add('%s_%s' % (direction, name), body(
                     legs, bob + (0 if k > 3 else sink), tilt + (1.2 if run and direction.startswith('up') and k < 3 else 0) + (lean - tilt) * w,
                     lerp(near, rest[0], w), lerp(far, rest[1], w), phase + (0 if run else k / 8),
                     lift + (.35 if k < 3 else 0), wave, look, behind=over), kinds, over)
     # hurt: thrown back twice, touching the ground, stumbling; then getting up again
     for w in (1, .6):
-        add('hurt', p.body(('hurt',), 0, -4 * w, (5.6, 3), (9, -1.6), .25, -.35, .4))
-    add('hurt', p.body(('stand',), 4, 2.5, (-1.6, 7.4), (4.6, 7), .25, .6, .5))
+        add('hurt', body(('hurt',), 0, -4 * w, (5.6, 3), (9, -1.6), .25, -.35, .4))
+    add('hurt', body(('stand',), 4, 2.5, (-1.6, 7.4), (4.6, 7), .25, .6, .5))
     for name in LEGS[:9]:
         legs, bob, lean, rest, lift, wave, phase, kinds = legs_of(name)
         for k in range(4):
             w = ease(k, 4)
-            add('recover_' + name, p.body(legs, round(3 * (1 - w)) + bob, 2.5 + (lean - 2.5) * w, lerp((-1.6, 7.4), rest[0], w),
+            add('recover_' + name, body(legs, round(3 * (1 - w)) + bob, 2.5 + (lean - 2.5) * w, lerp((-1.6, 7.4), rest[0], w),
                                           lerp((4.6, 7), rest[1], w), phase, lift, .5), kinds)
     # the white flash of a hit, with the hands
-    back, front, near, far = p.body(('hurt',), 0, -4, (5.6, 3), (9, -1.6), .25, -.35, .4)
+    back, front, near, far = body(('hurt',), 0, -4, (5.6, 3), (9, -1.6), .25, -.35, .4)
     im = p.to_image({**back, **bare_hand(far), **front, **bare_hand(near)})
     add_image('hit', Image.merge('RGBA', [im.getchannel('A')] * 4))
     # death: thrown up, then limp until he is on the ground
-    add('death', p.body(('hurt',), 0, -4, (5.6, 3), (9, -1.6), .25, -.35, .4))
-    add('death', p.body(('hurt',), 0, -2.4, (3, 2), (8.4, -2.6), .5, .2, .4, 1))
+    add('death', body(('hurt',), 0, -4, (5.6, 3), (9, -1.6), .25, -.35, .4))
+    add('death', body(('hurt',), 0, -2.4, (3, 2), (8.4, -2.6), .5, .2, .4, 1))
     for k in range(4):
-        add('death', p.body(('fall',), 0, -.5, (-4, -1.5), (7, -3), k / 4, 1.3, .8, 1))
+        add('death', body(('fall',), 0, -.5, (-4, -1.5), (7, -3), k / 4, 1.3, .8, 1))
     # his legs give way, he stays on his knees, and falls on his face
     for frames, legs, bob, lean, near, far, look, lift in (
             (1, 'stand', 3, 1.5, (-3, 5), (6, 3), 1, 1.1), (2, 'stand', 6, 3, (-2, 7.4), (5, 6.6), 2, .6),
@@ -207,7 +214,7 @@ def bake_poses():
             (4, 'kneel', 4, 1.5, (-1.8, 7.8), (3.4, 7.6), 2, .15), (2, 'kneel', 4, 5, (1.5, 7.6), (6, 6.8), 3, .4),
             (1, 'kneel', 6, 9, (6, 5), (9, 4), 6, .8)):
         for _ in range(frames):
-            add('dying', p.body((legs,), bob, lean, near, far, len(anims.get('dying', ())) * .075, lift, .4, look))
+            add('dying', body((legs,), bob, lean, near, far, len(anims.get('dying', ())) * .075, lift, .4, look))
     for settle in (2, 1, 0):
         add_image('dead', p.prone(settle, bare_hand))
 
@@ -252,13 +259,13 @@ def main():
         subprocess.run(['node', p.HERE / 'hero_fx.mjs', sys.argv[1], tmp], check=True)
         fx = {(n, e): Image.open(Path(tmp) / f'{n}_{e}.png').convert('RGBA')
               for n in ('hand', 'charge', 'swap', 'cast', 'fade') for e in ELEMENTS}
-    hands = Image.new('RGBA', (24 * 32, (len(ELEMENTS) * 5 + 1) * 32))
+    hands = Image.new('RGBA', (24 * 32, (len(ELEMENTS) * len(HANDS) + 1) * 32))
     for i, element in enumerate(ELEMENTS):
-        for kind in range(5):
+        for kind in range(len(HANDS)):
             for frame in range(24):
-                hands.paste(hand(kind, element, fx['hand', element], frame), (frame * 32, (i * 5 + kind) * 32))
-    for kind in range(5):
-        hands.paste(hand(kind), (kind * 32, len(ELEMENTS) * 5 * 32))
+                hands.paste(hand(kind, element, fx['hand', element], frame), (frame * 32, (i * len(HANDS) + kind) * 32))
+    for kind in range(len(HANDS)):
+        hands.paste(hand(kind), (kind * 32, len(ELEMENTS) * len(HANDS) * 32))
     hands.save(SPRITES / 'hero_hands.png')
     for name in ('charge', 'swap', 'cast', 'fade'):
         parts = [fx[name, e] for e in ELEMENTS]
