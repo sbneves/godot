@@ -185,7 +185,9 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	Debug.event("player", "took %d damage from %s hp %d -> %d" % [
 		dmg, source.name if source else "?", health, new_health])
 	_set_health(new_health)
+	Telemetry.count("hits")
 	if health <= 0:
+		Telemetry.death(source, is_fall)
 		die(is_fall)
 		return
 

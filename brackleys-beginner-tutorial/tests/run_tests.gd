@@ -122,6 +122,9 @@ func _run() -> void:
 	await _scenario("checkpoint: restart, play again and the menu start over", _test_checkpoint_forgotten)
 	await _scenario("checkpoint: no enemy reaches the knight there", _test_checkpoints_safe)
 	await _scenario("checkpoint: the tutorial's open gates stay open", _test_checkpoint_gate)
+	await _scenario("play data: nothing without a database or the player's yes", _test_telemetry_off)
+	await _scenario("play data: a run, its deaths and how it ended", _test_telemetry_run)
+	await _scenario("play data: what couldn't be sent is kept, and no erases it", _test_telemetry_queue)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
@@ -165,6 +168,103 @@ func _test_menu_levels() -> void:
 		if path in game_state.SANDBOXES:
 			_check(not game_state.has_next_level(), "a sandbox has no next level")
 	await _back_to_test_level()  # the next scenarios load the level that was picked last
+
+
+## Telemetry with a database that is never reached; `tracked` gets its events.
+func _telemetry_on(tracked: Array) -> Node:
+	var telemetry := root.get_node("Telemetry")
+	telemetry.url = "http://127.0.0.1:9"
+	telemetry.build = "test"
+	telemetry.tracked.connect(func(event): tracked.append(event))
+	telemetry.set_allowed(true)
+	telemetry._send_left = INF
+	return telemetry
+
+
+func _telemetry_off() -> void:
+	var telemetry := root.get_node("Telemetry")
+	telemetry.set_allowed(false)
+	telemetry.url = ""
+	telemetry.build = ""
+	root.get_node("Settings").share_data = 0
+	for connection in telemetry.tracked.get_connections():
+		telemetry.tracked.disconnect(connection.callable)
+
+
+func _test_telemetry_off() -> void:
+	var telemetry := root.get_node("Telemetry")
+	var settings := root.get_node("Settings")
+	settings.share_data = 1
+	telemetry.refresh()
+	telemetry.track("x")
+	_check(telemetry._queue.is_empty(), "no database: nothing recorded")
+	await _load(MAIN_MENU)
+	_check(not current_scene.has_node("TelemetryNotice"), "and the player is not asked")
+	settings.share_data = 0
+	telemetry.url = "http://127.0.0.1:9"
+	telemetry.build = "test"
+	telemetry.refresh()
+	telemetry.track("x")
+	_check(telemetry._queue.is_empty(), "no answer yet: nothing recorded")
+	await _load(MAIN_MENU)
+	var notice := current_scene.get_node_or_null("TelemetryNotice")
+	_check(notice != null, "the menu asks")
+	if notice:
+		notice.get_node("%NoButton").pressed.emit()
+		await _frames(2)
+	_check(settings.share_data == 2 and not telemetry.is_on(), "no is remembered")
+	telemetry.track("x")
+	_check(telemetry._queue.is_empty(), "nothing recorded after a no")
+	await _load(MAIN_MENU)
+	_check(not current_scene.has_node("TelemetryNotice"), "asked only once")
+	_telemetry_off()
+	await _back_to_test_level()
+
+
+func _test_telemetry_run() -> void:
+	var tracked := []
+	_telemetry_on(tracked)
+	await _back_to_test_level()
+	await _frames(30)
+	await _reach_checkpoint(_checkpoints()[0])
+	await _tap_action("attack")
+	await _frames(5)
+	_player().global_position.y = 150
+	_check(await _wait_event("player", "reloading level", 240), "death timer")
+	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	await _frames(2)
+	game_state.complete_level()
+	game_state.go_to_main_menu()
+	await _wait_event("scene", "main_menu.tscn")
+	var names := tracked.map(func(e): return e.name)
+	_check(names == ["session_start", "level_start", "checkpoint", "death", "level_end"], "events in order %s" % [names])
+	if names.size() == 5:
+		_check(tracked[1].level == "test_level", "the level's name")
+		_check(tracked[3].data.fall and tracked[3].data.cause == "killzone", "died by falling %s" % tracked[3].data)
+		var end: Dictionary = tracked[4].data
+		_check(end.how == "complete" and end.counts.get("deaths") == 1 and end.counts.get("fire_quick") == 1,
+			"summary of the whole run %s" % end)
+		_check(end.time > 0.5 and end.fps > 0.0, "time and frame rate")
+		_check(tracked.all(func(e): return e.player.length() == 32 and e.session == tracked[0].session), "same codes")
+	_telemetry_off()
+	await _back_to_test_level()
+
+
+func _test_telemetry_queue() -> void:
+	var tracked := []
+	var telemetry := _telemetry_on(tracked)
+	telemetry._sending = 1
+	telemetry._on_sent(HTTPRequest.RESULT_CANT_CONNECT, 0, [], [])
+	_check(telemetry._queue.size() == 1 and telemetry._send_wait == 60.0, "kept, and waits longer")
+	telemetry._sending = 1
+	telemetry._on_sent(HTTPRequest.RESULT_SUCCESS, 204, [], [])
+	_check(telemetry._queue.is_empty() and telemetry._send_wait == 30.0, "gone once it arrived")
+	for i in 600:
+		telemetry.track("x")
+	_check(telemetry._queue.size() == 500, "the queue has a limit")
+	telemetry.set_allowed(false)
+	_check(telemetry._queue.is_empty() and telemetry._player == "", "no erases everything")
+	_telemetry_off()
 
 
 func _test_sandbox_combat() -> void:

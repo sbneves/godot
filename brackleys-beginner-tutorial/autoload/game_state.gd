@@ -58,6 +58,7 @@ func start_level(path: String) -> void:
 	_score_at_level_start = 0
 	forget_checkpoint()
 	Debug.event("scene", "start %s" % _level_name())
+	Telemetry.start_level(_level_name())
 	get_tree().change_scene_to_file(GAME)
 
 
@@ -77,6 +78,7 @@ func restart_level() -> void:
 ## The whole level again, from its beginning ("Play Again").
 func play_again() -> void:
 	forget_checkpoint()
+	Telemetry.start_level(_level_name())
 	restart_level()
 
 
@@ -117,6 +119,7 @@ func was_done(path: NodePath) -> bool:
 ## Called by the goal (objects/goal.tscn) when the knight touches it.
 func complete_level() -> void:
 	Debug.event("scene", "%s complete, coins %d" % [_level_name(), level_score()])
+	Telemetry.end_level("complete")
 	level_completed.emit()
 
 
@@ -136,10 +139,12 @@ func next_level() -> void:
 	_score_at_level_start = score
 	forget_checkpoint()
 	Debug.event("scene", "next level: %s" % _level_name())
+	Telemetry.start_level(_level_name())
 	Transition.change_scene(GAME)
 
 
 func go_to_main_menu() -> void:
+	Telemetry.end_level("menu")
 	get_tree().change_scene_to_file(MAIN_MENU)
 
 

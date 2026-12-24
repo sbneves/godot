@@ -77,6 +77,15 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
 - Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos e `-- --only=<texto>` para rodar só os cenários com esse texto no título). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. Um erro de script no meio de um cenário conta como falha (`ScriptErrors`). Cenários que trocam de fase terminam com `_back_to_test_level()`. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
 
+## Coleta de dados dos testes
+
+- Pedido do dono: saber como ele e outros jogadores jogam (onde morrem ou desistem, tempo, magias, FPS, erros). O autoload `Telemetry` (`autoload/telemetry.gd`) junta os eventos e os envia a um banco Supabase; o jogo será publicado no itch.io, porque o artefato bloqueia envios para fora.
+- **Só funciona com três coisas**: build feita com `TELEMETRY=1 tools/export_web.sh godot` (só a do itch.io, nunca os artefatos), `URL` e `KEY` preenchidos em `telemetry.gd`, e o "Enviar" do jogador no aviso do menu (`ui/telemetry_notice.tscn`; muda em Pausa > Options > Play Data). `URL` e `KEY` vazios = coleta desligada.
+- `KEY` é a chave **publicável** do Supabase. Nunca ponha uma chave secreta no jogo nem no repositório.
+- O banco é `tools/telemetry/schema.sql`: a chave pública só consegue chamar `ingest_events()`, que grava e não lê. As respostas estão nas visões `telemetry.runs`, `telemetry.deaths` e `telemetry.problems`.
+- Para registrar algo novo: `Telemetry.track("nome", {...})` (evento) ou `Telemetry.count("nome")` (número que acompanha a fase). Nada que identifique a pessoa; se for um tipo novo de dado, atualize o texto do aviso.
+- O evento `crash` aparece na sessão seguinte, quando a anterior acabou sem se despedir, com a fase e a posição.
+
 ## Movimento do cavaleiro
 
 - Tudo em `player/player.gd` (`_handle_jump`, `_handle_run`, `_apply_gravity`, `_correct_corner`), com os números em `player/knight.tres`.
