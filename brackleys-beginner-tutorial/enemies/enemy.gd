@@ -51,6 +51,7 @@ var _flash_left := 0.0
 var _flash_material: ShaderMaterial
 var _knock_velocity := Vector2.ZERO
 var _knocked := false  # in the air after a hit
+var _blown := false  # in the air after a push without damage (the wind)
 var _body: CharacterBody2D  # moves it through the level while thrown
 var _falling_out := false  # past the killzone
 var _fall_left := 0.0
@@ -126,6 +127,14 @@ func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 	_knock_back(source, push)
 	if dmg > 0:
 		_on_hit()
+	else:
+		_blown = _knocked
+
+
+## Asked by its HitBox. Blown away by the wind it can't hurt the knight until it
+## lands: it would throw him back just as he pushes it off.
+func can_hurt() -> bool:
+	return not _blown
 
 
 func die() -> void:
@@ -236,6 +245,7 @@ func _update_knockback(delta: float) -> void:
 
 func _land() -> void:
 	_knocked = false
+	_blown = false
 	Debug.event(debug_category, "%s landed at x=%.0f" % [name, position.x])
 	_on_landed()
 

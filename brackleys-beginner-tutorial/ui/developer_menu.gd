@@ -65,7 +65,8 @@ const COMBAT_ROWS := [
 	["wind/charged_enemy_push", "Max enemy push", "Full charge, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/player_push", "Min knight push", "Quick tap, throws the knight", 0.0, 800.0, 5.0, "px/s"],
 	["wind/charged_player_push", "Max knight push", "Full charge, throws the knight", 0.0, 800.0, 5.0, "px/s"],
-	["wind/air_recoil", "Knight push in the air", "Without ground or wall: 0 = none", 0.0, 1.0, 0.05, "x"],
+	["wind/push_distance", "Knight push distance", "Max gap to the ground or wall", 0.0, 100.0, 1.0, "px"],
+	["wind/air_recoil", "Knight push in the air", "Ground or wall too far: 0 = none", 0.0, 1.0, 0.05, "x"],
 ]
 
 ## Survives reloading the level, like the open page in pause_menu.gd.

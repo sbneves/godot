@@ -81,6 +81,7 @@ func _run() -> void:
 	await _scenario("wind spreads along the ground, up to walls and past ledges", _test_wind_spread)
 	await _scenario("the wind preview shows the cone and the recoil", _test_wind_preview)
 	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
+	await _scenario("slimes hit by the wind never throw the knight", _test_wind_no_contact)
 	await _scenario("wind in the air: only ground within reach throws him", _test_wind_air)
 	await _scenario("fire has sounds: charging, cast and burst",
 		_test_spell_sounds.bind("fire", "FireCaster", "aim", "attack"))
@@ -1283,12 +1284,56 @@ func _test_wind_preview() -> void:
 			_check(pushes.size() == (1 if recoil else 0), "%d degrees: thrown only if the preview says so" % degrees)
 			_check(recoil == Vector2.ZERO or recoil.normalized().is_equal_approx(-way), "the opposite way")
 			recoils["%d %s" % [degrees, charged]] = recoil != Vector2.ZERO
-	# Grazing the ground doesn't throw him; the block 52 px behind him only does
-	# when the cone gets there.
-	for flat in ["0 true", "8 true", "15 true", "180 false", "172 false", "270 true"]:
+	# Grazing the ground doesn't throw him; the block 52 px behind him is too far to,
+	# even when the cone gets there.
+	for flat in ["0 true", "8 true", "15 true", "180 false", "172 false", "180 true", "270 true"]:
 		_check(not recoils[flat], flat + ": not thrown")
-	for hit in ["30 false", "45 false", "90 false", "90 true", "135 true", "180 true"]:
+	for hit in ["30 false", "45 false", "90 false", "90 true", "135 true"]:
 		_check(recoils[hit], hit + ": thrown")
+
+
+## Slimes about to touch him, blown away: no damage and no knockback, wherever
+## they are and even with a wall behind them.
+func _test_wind_no_contact() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(400, 16))
+	_add_block(start + Vector2(48, -20), Vector2(16, 40))
+	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
+	for charged: bool in [false, true]:
+		for distance: float in [13.0, 16.0, 20.0, 26.0]:
+			for action: String in ["wind_aim_right", "attack_wind"]:
+				player.global_position = start
+				player.velocity = Vector2.ZERO
+				await _frames(20)
+				Input.action_press(action)
+				await _frames(90 if charged else 3)
+				var slime: Node2D = scene.instantiate()
+				slime.direction = -1
+				slime.position = start + Vector2(distance, 0)
+				_level().add_child(slime)
+				Input.action_release(action)
+				var least := 0.0
+				for i in 25:
+					await physics_frame
+					least = minf(least, player.global_position.x - start.x)
+				var what := "%s, charged %s, slime at %.0f" % [action, charged, distance]
+				_check(player.health == player.stats.max_health, what + ": not hurt")
+				_check(least > -1.0, "%s: not thrown back (%.1f)" % [what, least])
+				slime.free()
+				player.health = player.stats.max_health
+				player._invulnerable_left = 0.0
+				await _frames(30)
+	# Once it lands it hurts again.
+	var slime: Node2D = scene.instantiate()
+	slime.speed = 0.0
+	slime.position = start + Vector2(-60, 0)
+	_level().add_child(slime)
+	await _frames(3)
+	slime.take_hit(0, null, Vector2(-50, -100))
+	player.global_position = slime.global_position
+	_check(await _wait_event("slime", "landed"), "lands")
+	_check(await _wait_event("player", "took 1 damage"), "a landed slime hurts")
 
 
 ## Flies for real and compares every frame with the preview: in the open, against
@@ -1387,7 +1432,7 @@ func _test_wind_air() -> void:
 	var settings := root.get_node("Settings")
 	var player := _player()
 	var start := _add_block(Vector2(0, -2000), Vector2(200, 16))
-	for case: Array in [[24.0, false, true], [40.0, false, false], [80.0, true, true]]:
+	for case: Array in [[8.0, false, true], [20.0, false, false], [8.0, true, true], [20.0, true, false], [80.0, true, false]]:
 		player.global_position = start - Vector2(0, 300)
 		player.velocity = Vector2.ZERO
 		if case[1]:
@@ -1613,8 +1658,8 @@ func _test_wind_player() -> void:
 			_check(await _jump_top(start.y, 40) < 1.0 and absf(player.global_position.x - start.x) < 1.0,
 				"he stays where he was (%s)" % player.global_position)
 			_check(slime.global_position.x > start.x + 60, "slime thrown away")
-	# At a wall within reach he is thrown back, even while running at it.
-	_add_block(start + Vector2(40, -20), Vector2(16, 40))
+	# At a wall close to him he is thrown back, even while running at it.
+	_add_block(start + Vector2(22, -20), Vector2(16, 40))
 	slime.global_position = start + Vector2(300, 0)
 	player.global_position = start
 	await _wait_until(func(): return player.is_on_floor())
@@ -1627,11 +1672,20 @@ func _test_wind_player() -> void:
 	var dx := player.global_position.x - start.x
 	_check(dx < -25.0, "thrown back (dx=%.1f)" % dx)
 	_check(player.health == player.stats.max_health and player.can_act(), "unhurt and in control")
-	# At the start of the level the step right ahead sends a charged wind back at
-	# him: the wall on the left keeps him from being thrown into the pit.
+	# At the start of the level the step ahead throws him back, once he is next to
+	# it: the wall on the left keeps him from being thrown into the pit.
 	await _load(GAME)
 	player = _player()
 	await _wait_until(func(): return player.is_on_floor())
+	var start_x := player.global_position.x
+	await _charged_cast("wind_aim_right")
+	await _frames(10)
+	_check(absf(player.global_position.x - start_x) < 1.0, "the step is too far to throw him")
+	Input.action_press("move_right")
+	await _frames(60)
+	Input.action_release("move_right")
+	await _frames(10)
+	print("  step reached at x=%.1f" % player.global_position.x)
 	await _charged_cast("wind_aim_right")
 	_check(await _wait_event("player", "pushed (-"), "thrown back by the step")
 	await _frames(60)

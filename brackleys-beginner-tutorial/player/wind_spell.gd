@@ -7,11 +7,12 @@ extends Spell
 ## are cut there.
 ##
 ## What throws the knight himself is only the ground or a wall: if the middle of
-## the cone meets one (see find_surface()), he goes the opposite way he shot, at
-## the same speed from any distance. Enemies never throw him back, and neither
-## does empty air, unless `air_recoil` is set.
+## the cone meets one (see find_surface()) and it is close to his body
+## (`push_distance`), he goes the opposite way he shot, always at the same speed.
+## Enemies never throw him back, and neither does empty air or a farther surface,
+## unless `air_recoil` is set.
 ##
-## There the air also spreads along the surface to both sides (see spread()), and
+## On the surface, near or far, the air also spreads along the surface to both sides (see spread()), and
 ## throws the enemies in that strip too: jumping with the wind clears the ground
 ## around him.
 
@@ -37,7 +38,10 @@ extends Spell
 ## high as a jump (the way up on touch, where there is no jump button).
 @export var player_push := 335.0
 @export var charged_player_push := 460.0
-## The part of that speed he gets when the cone meets no ground or wall: 0 =
+## The ground or wall has to be this near to throw him: the gap between it and
+## his body when he shoots. Standing on the floor or leaning on a wall is 0.
+@export var push_distance := 12.0
+## The part of that speed he gets with no ground or wall that near: 0 =
 ## none, 1 = the same, so he can fly without end.
 @export_range(0.0, 1.0) var air_recoil := 0.0
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
@@ -47,6 +51,9 @@ extends Spell
 
 ## An enemy is caught when this circle around its middle touches the cone.
 const ENEMY_SIZE := 6.0
+## His body, a circle: its middle from where the wind starts, and its radius.
+const PLAYER_MIDDLE := Vector2(0.0, 4.0)
+const PLAYER_RADIUS := 6.0
 ## Half the width of what looks for ground under him: with his feet on the very
 ## edge of a platform it still finds it, and a wall he is leaning on doesn't count.
 const SURFACE_HALF_WIDTH := 4.5
@@ -83,7 +90,6 @@ func cone_half_angle(at_charge: float) -> float:
 func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dictionary:
 	var reach := cone_length(at_charge)
 	var surface := find_surface(world, from, way, reach)
-	var strength := 1.0 if surface else air_recoil
 	var strip := spread(world, surface, at_charge) if surface and show_spread else {}
 	return {
 		position = surface.position if surface else from + way * reach,
@@ -92,7 +98,7 @@ func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dicti
 		strip = strip.transform * PackedVector2Array([
 			Vector2(-strip.left, 0), Vector2(-strip.left, -strip.height),
 			Vector2(strip.right, -strip.height), Vector2(strip.right, 0)]) if strip else PackedVector2Array(),
-		recoil = -way * strength * lerpf(player_push, charged_player_push, at_charge),
+		recoil = _recoil(surface, from, way, at_charge),
 	}
 
 
@@ -169,16 +175,26 @@ func _blow() -> void:
 
 	Debug.event("spell", "cone at %s length %.0f charge %.2f hit %d %s" % [
 		origin.round(), reach, charge, hits, "on the level" if surface else "in the air"])
-	var strength := 1.0 if surface else air_recoil
+	var recoil := _recoil(surface, origin, direction, charge)
 	var player := get_tree().get_first_node_in_group("player") as Player
-	if player and strength > 0.0:
-		_affect_player(player, -direction * strength)
+	if player and recoil:
+		player.push(recoil)
 
 	_draw_cone(world, origin, reach, half)
 	if strip:
 		_draw_splash(strip)
 	if surface or hits:
 		_play_sound(burst_sound)
+
+
+## The speed he is thrown at, or zero.
+func _recoil(surface: Dictionary, from: Vector2, way: Vector2, at_charge: float) -> Vector2:
+	var strength := air_recoil
+	if surface:
+		var middle: Vector2 = from + PLAYER_MIDDLE - surface.contact
+		if middle.dot(surface.normal) - PLAYER_RADIUS <= push_distance:
+			strength = 1.0
+	return -way * strength * lerpf(player_push, charged_player_push, at_charge)
 
 
 func _touches_cone(offset: Vector2, reach: float, half: float) -> bool:
@@ -221,7 +237,3 @@ func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 	var push := enemy_push.lerp(charged_enemy_push, charge)
 	push.x *= side * lerpf(1.0, edge_strength, distance)
 	enemy.take_hit(0, self, push)
-
-
-func _affect_player(player: Player, away: Vector2) -> void:
-	player.push(away * lerpf(player_push, charged_player_push, charge))

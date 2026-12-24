@@ -45,5 +45,7 @@ func _on_body_entered(body: Node2D) -> void:
 
 
 func _hurt(body: Node2D) -> void:
+	if source.has_method("can_hurt") and not source.can_hurt():
+		return
 	if body.has_method("take_damage"):
 		body.take_damage(damage, source, is_fall)
