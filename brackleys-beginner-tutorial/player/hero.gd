@@ -1,0 +1,381 @@
+class_name Hero
+extends Node2D
+## Draws the hooded hero over the player's AnimatedSprite2D, which stays invisible:
+## player.gd still plays its animations and turns, blinks, squashes and moves it, and
+## the hero, its child, follows. Only a visual: nothing here changes the game, except
+## that he keeps facing the way he goes when he blows the wind behind him.
+##
+## He is drawn in parts, because the hands are animated on their own: each one has its
+## element (fire in the far hand, wind in the near one), both take the element of the
+## spell being charged or cast, and they go out while he is hurt. The poses are chosen by
+## what the legs do (stand, run, in the air) and what the arms do (nothing, charge, cast in
+## one of five directions). All the images and HeroFrames come from tools/hero/bake.py.
+
+const BODY := preload("res://assets/sprites/hero_body.png")
+const HANDS := preload("res://assets/sprites/hero_hands.png")
+const CHARGE := preload("res://assets/sprites/hero_charge.png")
+const SWAP := preload("res://assets/sprites/hero_swap.png")
+const CAST := preload("res://assets/sprites/hero_cast.png")
+const FADE := preload("res://assets/sprites/hero_fade.png")
+const TEXTURES: Array[Texture2D] = [BODY, HANDS, CHARGE, SWAP, CAST, FADE]
+
+## The order of the elements in the sheets: the `tuning_name` of their spells.
+const ELEMENTS: Array[String] = ["fire", "wind"]
+const NONE := -1
+enum { NEAR, FAR }
+## The element of each hand when no spell is in use.
+const HAND_ELEMENTS: Array[int] = [1, 0]
+
+## His feet in the poses.
+const FEET := Vector2(20.0, 36.0)
+const FRAME := 0.05  # seconds per frame of the body
+const IDLE_FRAME := 0.2
+const EFFECT_FPS := 15.0
+const FLASH_FPS := 30.0
+const HAND_FRAMES := 24
+## The two hands don't move together.
+const NEAR_HAND_OFFSET := 11
+## Ground covered by each frame of the run.
+const STRIDE := 6.5
+## Slower than this he isn't going anywhere.
+const MOVING := 20.0
+## Both hands keep the element this long after a cast.
+const CAST_KEEP := 0.25
+## Frames of a cast; a charged one holds the third for longer.
+const CAST_FRAMES: Array[int] = [0, 1, 2, 3, 4, 5, 6]
+const CHARGED_CAST_FRAMES: Array[int] = [0, 1, 2, 2, 2, 3, 4, 5, 6]
+## Casting down and flying up from it, the blow lasts this long.
+const LIFT_OFF := 0.2
+## Up and down (y of the direction): over 0.92 is straight, under 0.38 is ahead.
+const STRAIGHT := 0.92
+const AHEAD := 0.38
+## Speed up (px/s) where the rise ends and where the fall begins.
+const TOP_START := 70.0
+const TOP_END := -90.0
+const HIT_FLASH := 50  # real milliseconds, as the hit stop slows the game
+
+var _time := 0.0
+var _side := 1.0
+var _run_distance := 0.0
+var _air_time := 0.0
+var _fall_time := 0.0
+var _ground_time := 1.0
+## Left the ground upwards, and by casting down.
+var _took_off := false
+var _by_cast := false
+var _state := Player.PlayerState.NORMAL
+var _state_time := 0.0
+var _hit_at := -1000
+var _recovering := false
+
+var _charge_time := 0.0
+## The cast being shown: which poses, when it began, the element, the direction.
+var _cast_name := ""
+var _cast_time := 1000.0
+var _cast_element := NONE
+var _cast_direction := Vector2.RIGHT
+var _cast_charged := false
+
+var _hands: Array[int] = HAND_ELEMENTS.duplicate()
+## Per hand: how long ago it changed to an element or went out, and which one.
+var _swap_time: Array[float] = [1000.0, 1000.0]
+var _fade_time: Array[float] = [1000.0, 1000.0]
+var _faded: Array[int] = [0, 0]
+
+var _pose := "idle"
+var _frame := 0
+var _casters: Array[Node] = []
+
+@onready var sprite: AnimatedSprite2D = get_parent()
+@onready var player: Player = sprite.get_parent()
+
+
+func _ready() -> void:
+	for node in player.get_children():
+		if node.has_signal("casted"):
+			_casters.append(node)
+			node.casted.connect(_on_casted.bind(node))
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_time += delta
+	_cast_time += delta
+	for hand in 2:
+		_swap_time[hand] += delta
+		_fade_time[hand] += delta
+	_follow_state(delta)
+	_follow_ground(delta)
+	var charging := _charging_caster()
+	_charge_time = _charge_time + delta if charging else 0.0
+	_side = _facing(charging)
+	_run_distance += player.velocity.x * _side * delta
+	_choose_pose(charging)
+	_light_hands(charging)
+	queue_redraw()
+
+
+func pose() -> String:
+	return _pose
+
+
+func hands() -> Array[int]:
+	return _hands
+
+
+## 1 = right, -1 = left.
+func side() -> float:
+	return _side
+
+
+func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
+	var going := signf(player.velocity.x) if absf(player.velocity.x) > MOVING else 0.0
+	_cast_element = _element_of(caster)
+	_cast_direction = direction
+	_cast_charged = charge > 0.0
+	_cast_time = 0.0
+	if absf(direction.y) > STRAIGHT:
+		_cast_name = "down" if direction.y > 0.0 else "up"
+	elif absf(direction.y) < AHEAD:
+		_cast_name = "front"
+	else:
+		_cast_name = "down_front" if direction.y > 0.0 else "up_front"
+	# The wind throws him forward: he doesn't turn to blow it behind him.
+	if _cast_name == "down_front" and ELEMENTS[_cast_element] == "wind" and going * direction.x < 0.0:
+		_cast_name = "down_back"
+		sprite.flip_h = going < 0.0
+
+
+func _follow_state(delta: float) -> void:
+	_state_time += delta
+	if player.player_state == _state:
+		return
+	_recovering = _state == Player.PlayerState.DAMAGE
+	_state = player.player_state
+	_state_time = 0.0
+	if _state == Player.PlayerState.DAMAGE or _state == Player.PlayerState.DEATH:
+		_hit_at = Time.get_ticks_msec()
+		_cast_time = 1000.0
+
+
+func _follow_ground(delta: float) -> void:
+	if player.is_on_floor():
+		if _air_time > 0.1:
+			_ground_time = 0.0
+		_ground_time += delta
+		_air_time = 0.0
+		_fall_time = 0.0
+		_by_cast = false
+		return
+	if _air_time == 0.0:
+		_took_off = player.velocity.y < TOP_END
+	_air_time += delta
+	if -player.velocity.y < TOP_END:
+		_fall_time += delta
+	else:
+		_fall_time = 0.0
+	if _cast_time < LIFT_OFF and _cast_name.begins_with("down") and player.velocity.y < 0.0:
+		_took_off = true
+		_by_cast = true
+
+
+## The spell whose ball is in his hands: with two, the last one that was pressed.
+func _charging_caster() -> Node:
+	var last: Node = null
+	for caster in _casters:
+		if caster.charge() > 0.0 and (last == null or caster.hold_time() < last.hold_time()):
+			last = caster
+	return last
+
+
+func _element_of(caster: Node) -> int:
+	return ELEMENTS.find(caster.current_spell().tuning_name)
+
+
+func _facing(charging: Node) -> float:
+	if _casting() and _cast_name != "down_back" and absf(_cast_direction.x) > 0.1:
+		return signf(_cast_direction.x)
+	# Charging or aiming, he keeps looking where he goes.
+	if (charging or _casters.any(func(caster): return caster.is_aiming())) and absf(player.velocity.x) > MOVING:
+		return signf(player.velocity.x)
+	return -1.0 if sprite.flip_h else 1.0
+
+
+func _casting() -> bool:
+	if _by_cast and _cast_time >= LIFT_OFF:
+		return false
+	return _cast_time < _cast_frames().size() * FRAME
+
+
+func _cast_frames() -> Array[int]:
+	return CHARGED_CAST_FRAMES if _cast_charged else CAST_FRAMES
+
+
+func _choose_pose(charging: Node) -> void:
+	match _state:
+		Player.PlayerState.DEATH:
+			_choose_death()
+		Player.PlayerState.DAMAGE:
+			if player.is_on_floor() and _state_time > 0.1:
+				_show("hurt", 2)
+			else:
+				_show("hurt", 0 if _state_time < 0.15 else 1)
+		_:
+			var legs := _legs()
+			if _casting():
+				_show("%s_%s" % [_cast_name, legs], _cast_frames()[int(_cast_time / FRAME)])
+			elif charging:
+				_choose_charge(charging, legs)
+			elif not player.is_on_floor():
+				_choose_flight()
+			elif _recovering and _state_time < 4 * FRAME:
+				_show("recover_" + legs, int(_state_time / FRAME))
+			elif legs != "stand":
+				if _ground_time < 2 * FRAME:
+					_show("land_run", _stride() * 2 + int(_ground_time / FRAME))
+				else:
+					_show("run", _stride())
+			elif _ground_time < 4 * FRAME:
+				_show("land", int(_ground_time / FRAME))
+			else:
+				_show("idle", int(_time / IDLE_FRAME))
+
+
+func _show(pose_name: String, frame: int) -> void:
+	_pose = pose_name
+	_frame = frame % (HeroFrames.POSES[pose_name] as Array).size()
+
+
+func _stride() -> int:
+	return posmod(floori(_run_distance / STRIDE), 8)
+
+
+func _legs() -> String:
+	if player.is_on_floor():
+		return "stand" if absf(player.velocity.x) < 1.0 else "run%d" % _stride()
+	if _took_off and _air_time < 2 * FRAME:
+		return "push"
+	var up := -player.velocity.y
+	return "tuck" if up > TOP_START else "apex" if up > TOP_END else "fall"
+
+
+func _choose_flight() -> void:
+	var up := -player.velocity.y
+	if _took_off and _air_time < 2 * FRAME:
+		_show("air_push", 0)
+	elif not _took_off and _air_time < 3 * FRAME:
+		_show("ledge", _stride() * 3 + int(_air_time / FRAME))
+	elif up > TOP_START:
+		_show("cast_rise" if _by_cast else "air_rise", mini(int(_air_time / FRAME) - 2, 2) if not _by_cast else 0)
+	elif up > TOP_END:
+		_show("cast_top" if _by_cast else "air_top", clampi(int((TOP_START - up) / (TOP_START - TOP_END) * 5.0), 0, 4))
+	else:
+		var frame := int(_fall_time / FRAME)
+		_show("air_fall", frame if frame < 3 else 3 + (frame - 3) % 8)
+
+
+func _choose_charge(caster: Node, legs: String) -> void:
+	if legs == "stand" and caster.cast_direction().y > AHEAD:
+		legs = "low"
+	elif legs == "push":
+		legs = "tuck"
+	var frame := int(_charge_time / FRAME)
+	if frame >= 3:
+		var shake := frame % 2 if caster.charge() >= 1.0 else 0
+		# Running, the legs already move him; still, his cloak does.
+		frame = 3 + shake + (0 if legs.begins_with("run") else int(_charge_time / (2 * FRAME)) % 8 * 2)
+	_show("charge_" + legs, frame)
+
+
+func _choose_death() -> void:
+	if player.is_on_floor() and _state_time > 0.1:
+		_show("dead", 0 if _ground_time < 2 * FRAME else 1)
+	elif _state_time < 2 * FRAME:
+		_show("hurt", 0)
+	else:
+		_show("death", mini(int(_state_time / (2 * FRAME)) - 1, 2))
+
+
+func _light_hands(charging: Node) -> void:
+	for hand in 2:
+		var element := HAND_ELEMENTS[hand]
+		if _state == Player.PlayerState.DEATH or _state == Player.PlayerState.DAMAGE:
+			element = NONE
+		elif _cast_time < CAST_KEEP:
+			element = _cast_element
+		elif charging:
+			element = _element_of(charging)
+		if element == _hands[hand]:
+			continue
+		if element == NONE:
+			_faded[hand] = _hands[hand]
+			_fade_time[hand] = 0.0
+		else:
+			_swap_time[hand] = 0.0
+		_hands[hand] = element
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(_side, 1.0))
+	if Time.get_ticks_msec() - _hit_at < HIT_FLASH:
+		_draw_part(HeroFrames.POSES["hit"][0], 6)
+		return
+	var data: Array = HeroFrames.POSES[_pose][_frame]
+	var near := Vector2(data[12], data[13]) - FEET
+	var far := Vector2(data[14], data[15]) - FEET
+	var far_in_front: bool = data[18] == 1
+	_draw_part(data, 0)
+	if not far_in_front:
+		_draw_hand(FAR, far, data[17])
+	_draw_part(data, 6)
+	if far_in_front:
+		_draw_hand(FAR, far, data[17])
+	_draw_hand(NEAR, near, data[16])
+	var middle := ((near + far) / 2.0).round()
+	if _pose.begins_with("charge"):
+		_draw_ball(middle if far_in_front else near)
+	for hand in 2:
+		var at := near if hand == NEAR else far
+		if data[16] == NONE:
+			break  # the hands are part of the pose
+		_draw_effect(SWAP, _swap_time[hand] * FLASH_FPS, _hands[hand], Vector2(24, 24), at - Vector2(12, 12))
+		_draw_effect(FADE, _fade_time[hand] * EFFECT_FPS, _faded[hand], Vector2(32, 32), at - Vector2(16, 22))
+	if _cast_time * FLASH_FPS < CAST.get_width() / 48.0:
+		draw_set_transform(Vector2(middle.x * _side, middle.y), _cast_direction.angle())
+		_draw_effect(CAST, _cast_time * FLASH_FPS, _cast_element * 2 + int(_cast_charged), Vector2(48, 48), Vector2(-16, -24))
+
+
+## `at`: where its six numbers start (see HeroFrames).
+func _draw_part(data: Array, at: int) -> void:
+	var size := Vector2(data[at + 2], data[at + 3])
+	if size.x > 0.0:
+		draw_texture_rect_region(BODY, Rect2(Vector2(data[at + 4], data[at + 5]) - FEET, size),
+			Rect2(Vector2(data[at], data[at + 1]), size))
+
+
+func _draw_hand(hand: int, at: Vector2, kind: int) -> void:
+	if kind == NONE:
+		return
+	var cell := Vector2(kind, ELEMENTS.size() * 5)  # bare
+	if _hands[hand] != NONE:
+		var frame := int(_time * EFFECT_FPS) + (NEAR_HAND_OFFSET if hand == NEAR else 0)
+		cell = Vector2(frame % HAND_FRAMES, _hands[hand] * 5 + kind)
+	draw_texture_rect_region(HANDS, Rect2(at - Vector2(16, 18), Vector2(32, 32)), Rect2(cell * 32.0, Vector2(32, 32)))
+
+
+## The ball of energy that grows between his hands, over them.
+func _draw_ball(at: Vector2) -> void:
+	var caster := _charging_caster()
+	if caster == null:
+		return
+	var amount: float = caster.charge()
+	var row := 5 if amount >= 1.0 else mini(int(amount * 5.0), 4)
+	var cell := Vector2(int(_time * EFFECT_FPS) % 12, _element_of(caster) * 6 + row)
+	draw_texture_rect_region(CHARGE, Rect2(at - Vector2(20, 20), Vector2(40, 40)), Rect2(cell * 40.0, Vector2(40, 40)))
+
+
+## A frame of an effect that plays once, if it isn't over.
+func _draw_effect(sheet: Texture2D, frame: float, row: int, cell: Vector2, at: Vector2) -> void:
+	if frame < sheet.get_width() / cell.x and row >= 0:
+		draw_texture_rect_region(sheet, Rect2(at, cell), Rect2(Vector2(int(frame), row) * cell, cell))

@@ -5,7 +5,7 @@ extends Node2D
 ## Both work the same way:
 ## - A quick press and release casts a small spell to where it goes without
 ##   aiming: straight ahead, or `default_direction` (the wind goes down).
-## - Holding charges it (a ball of energy grows in front of him), aiming or not:
+## - Holding charges it (a ball of energy grows between his hands, see hero.gd), aiming or not:
 ##   released, it has a bigger area and a stronger effect (see Spell.charge).
 ## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
 ## - Aiming or charging shows a dotted line with the path and the area it affects:
@@ -19,6 +19,9 @@ extends Node2D
 ## casts. A click without dragging casts without aiming, or, with
 ## `quick_click_at_cursor`, a quick click casts toward the cursor.
 ## No aiming or casting while hurt or dead.
+
+## Cast, with that charge (hero.gd shows it).
+signal casted(direction: Vector2, charge: float)
 
 ## The spell to cast: a scene whose script extends Spell.
 @export var spell_scene: PackedScene
@@ -190,7 +193,7 @@ func _physics_process(delta: float) -> void:
 	if not _holding and (held or Input.is_action_just_pressed(cast_action)):
 		_start_hold()
 	elif _holding and not held:
-		_finish(_cast_dir())
+		_finish(cast_direction())
 	elif _holding:
 		_charge(delta)
 	if _aiming:
@@ -238,11 +241,17 @@ func charge() -> float:
 	return clampf((_hold_time - CHARGE_DELAY) / _probe.charge_time, 0.0, 1.0) if _holding else 0.0
 
 
+## Seconds since it was pressed.
+func hold_time() -> float:
+	return _hold_time
+
+
 func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	if _cooldown > 0.0 or direction == Vector2.ZERO:
 		return false
 	_cooldown = cooldown
 	_face(direction)
+	casted.emit(direction, with_charge)
 	var spell := _new_spell()
 	spell.direction = direction
 	spell.charge = with_charge
@@ -283,7 +292,7 @@ func shows_line() -> bool:
 
 
 ## Where it goes if released now.
-func _cast_dir() -> Vector2:
+func cast_direction() -> Vector2:
 	return _aim_dir if _aiming else _default_dir()
 
 
@@ -344,7 +353,7 @@ func _set_aiming(on: bool) -> void:
 func _update_line() -> void:
 	# The same steps as the spell itself (see cast()), so it ends right there
 	# unless something moves in the meantime.
-	_line_dir = _cast_dir()
+	_line_dir = cast_direction()
 	var path := _probe.aim(get_world_2d(), global_position, _line_dir, charge())
 	_line_hits = path.hit
 	_line_end = to_local(path.position)
@@ -359,8 +368,6 @@ func _update_line() -> void:
 
 
 func _draw() -> void:
-	if charge() > 0.0:
-		_draw_charge()
 	if shows_line():
 		_draw_line()
 	if _mouse_aim:
@@ -377,24 +384,6 @@ func _draw_mouse_aim() -> void:
 	draw_arc(origin, MOUSE_AIM_START * px, 0.0, TAU, 32, Color(line_color, 0.35), px)
 	draw_line(origin, cursor, Color(line_color, 0.25), px)
 	draw_arc(cursor, 6.0 * px, 0.0, TAU, 16, line_color, 1.5 * px)
-
-
-## A ball that grows next to him, on the side it will be cast, with sparks flying into it. When full, a
-## white ring blinks around it.
-func _draw_charge() -> void:
-	var amount := charge()
-	var center := _cast_dir() * (MUZZLE + 3.0)
-	var size := lerpf(1.5, 5.5, amount) * (1.0 + 0.12 * sin(_hold_time * 30.0))
-	draw_circle(center, size * 1.7, Color(line_color, 0.25))
-	draw_circle(center, size, Color(line_color, 0.85))
-	draw_circle(center, size * 0.5, Color.WHITE)
-	if amount < 1.0:
-		for i in 6:
-			var t := fmod(_hold_time * 2.5 + i * 0.37, 1.0)
-			var out := Vector2.from_angle(TAU * i / 6.0 + i) * lerpf(15.0, size, t)
-			draw_circle(center + out, 0.8, Color(line_color, t))
-	else:
-		draw_arc(center, size * 1.7, 0.0, TAU, 20, Color(1, 1, 1, 0.5 + 0.4 * sin(_hold_time * 25.0)), 1.0)
 
 
 func _draw_line() -> void:

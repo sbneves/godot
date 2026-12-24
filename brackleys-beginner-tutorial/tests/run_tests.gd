@@ -90,6 +90,10 @@ func _run() -> void:
 		_test_spell_sounds.bind("wind", "WindCaster", "wind_aim", "attack_wind"))
 	await _scenario("wind on the ground or a wall throws the knight, on a slime it doesn't", _test_wind_player)
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
+	await _scenario("hero: every pose is inside its sheet", _test_hero_poses)
+	await _scenario("hero: both hands take the element of the spell in use", _test_hero_hands)
+	await _scenario("hero: looks where he runs, whatever the aim", _test_hero_facing)
+	await _scenario("hero: the poses follow the ground, the flight, the hit and the death", _test_hero_states)
 	await _scenario("fire bursts where the aim line ends, with any charge", _test_aim_matches)
 	await _scenario("the fire burst doesn't hurt the knight", _test_fire_self)
 	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
@@ -738,7 +742,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 7, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 13, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -1592,6 +1596,129 @@ func _test_charge() -> void:
 	_screen_touch(center, false)
 	await _frames(5)
 	_check(_cast_count() == before, "nothing cast while hurt")
+
+
+## The sheet and the numbers come from tools/hero/bake.py.
+func _test_hero_poses() -> void:
+	var poses: Dictionary = load("res://player/hero_frames.gd").get_script_constant_map()["POSES"]
+	var sheet := Rect2(Vector2.ZERO, load("res://assets/sprites/hero_body.png").get_size())
+	for title: String in poses:
+		for data: Array in poses[title]:
+			for at in [0, 6]:
+				var part := Rect2(data[at], data[at + 1], data[at + 2], data[at + 3])
+				_check(sheet.encloses(part), "%s outside the sheet" % title)
+				_check("push" in title or data[at + 5] + data[at + 3] <= 37, "%s goes into the ground" % title)
+	# Whatever his legs do, he can charge and cast in any direction.
+	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall"]:
+		_check(poses["charge_" + legs].size() == (5 if legs.begins_with("run") else 19), "charge " + legs)
+		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back"]:
+			_check(poses["%s_%s" % [direction, legs]].size() == 7, "%s %s" % [direction, legs])
+
+
+func _hero_ready() -> Node2D:
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -2000), Vector2(3000, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(20)
+	return player.get_node("AnimatedSprite2D/Hero")
+
+
+func _test_hero_hands() -> void:
+	var hero: Node2D = await _hero_ready()
+	var player := _player()
+	var fire: Node2D = player.get_node("FireCaster")
+	var wind: Node2D = player.get_node("WindCaster")
+	_check(hero.hands() == [1, 0], "one element in each hand: %s" % [hero.hands()])
+	fire.press()
+	await _frames(6)
+	_check(hero.pose() == "idle" and hero.hands() == [1, 0], "nothing on a quick press")
+	await _frames(24)
+	_check(hero.pose() == "charge_stand" and hero.hands() == [0, 0], "charging fire: %s %s" % [hero.pose(), hero.hands()])
+	# With both, the last one pressed.
+	wind.press()
+	await _frames(30)
+	_check(hero.hands() == [1, 1], "then wind: %s" % [hero.hands()])
+	wind.drop_button()
+	fire.release(Vector2.UP)
+	await _frames(3)
+	_check(hero.pose() == "up_stand" and hero.hands() == [0, 0], "casting up: %s %s" % [hero.pose(), hero.hands()])
+	await _frames(40)
+	_check(hero.pose() == "idle" and hero.hands() == [1, 0], "back to one in each hand")
+	fire.press()
+	await _frames(30)
+	player.take_damage(1)
+	await _frames(3)
+	_check(hero.hands() == [-1, -1], "out while hurt")
+	await _wait_until(func(): return player.can_act())
+	await _frames(3)
+	_check(hero.hands() == [1, 0], "and lit again")
+
+
+func _test_hero_facing() -> void:
+	var hero: Node2D = await _hero_ready()
+	var player := _player()
+	var fire: Node2D = player.get_node("FireCaster")
+	Input.action_press("move_right")
+	await _frames(20)
+	Input.action_press("wind_aim_left")
+	Input.action_press("wind_aim_down")
+	for i in 40:
+		await process_frame
+		if hero.side() < 0.0:
+			break
+	_check(hero.side() > 0.0 and hero.pose().begins_with("charge_run"), "charges looking ahead: " + hero.pose())
+	Input.action_release("wind_aim_left")
+	Input.action_release("wind_aim_down")
+	await _wait_event("spell", "WindSpell")
+	var turned := false
+	var poses := {}
+	for i in 40:
+		await process_frame
+		turned = turned or hero.side() < 0.0
+		poses[hero.pose().get_slice("_", 1)] = true
+	_check(not turned and "back" in poses, "blows the wind behind him without turning: %s" % [poses.keys()])
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(10)
+	fire.cast(Vector2.LEFT)
+	await _frames(3)
+	_check(hero.side() < 0.0 and hero.pose().begins_with("front_run"), "turns to cast fire back")
+	await _frames(30)
+	_check(hero.side() > 0.0 and hero.pose().begins_with("run"), "and runs on")
+	Input.action_release("move_right")
+
+
+func _test_hero_states() -> void:
+	var hero: Node2D = await _hero_ready()
+	var player := _player()
+	_check(player.animated_sprite.self_modulate.a == 0.0 and hero.is_visible_in_tree(), "drawn instead of the knight")
+	var seen := {}
+	var watch := func(): seen[hero.pose()] = true
+	process_frame.connect(watch)
+	Input.action_press("jump")
+	await _frames(20)
+	Input.action_release("jump")
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(20)
+	for title in ["air_push", "air_rise", "air_top", "air_fall", "land", "idle"]:
+		_check(title in seen, "jump shows " + title)
+	seen.clear()
+	player.get_node("WindCaster").cast(Vector2.DOWN)
+	await _frames(20)
+	await _wait_until(func(): return player.is_on_floor())
+	for title in ["down_push", "cast_rise", "cast_top", "air_fall"]:
+		_check(title in seen, "wind shows " + title)
+	seen.clear()
+	player.take_damage(1)
+	await _wait_until(func(): return player.can_act())
+	await _frames(20)
+	_check("hurt" in seen and "recover_stand" in seen, "hurt: %s" % [seen.keys()])
+	await _wait_until(func(): return not player.is_invulnerable())
+	player.take_damage(99)
+	await _wait_until(func(): return hero.pose() == "dead")
+	_check(hero.pose() == "dead" and hero.hands() == [-1, -1], "lies dead, his hands out")
+	process_frame.disconnect(watch)
+	await _wait_event("scene", "game.tscn")
 
 
 func _test_aim_matches() -> void:

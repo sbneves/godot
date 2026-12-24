@@ -94,7 +94,10 @@ func _ready() -> void:
 	_apply_tuning()
 	_add_ghost()
 	if stats.sprite_frames:
+		# Another skin: its own animations instead of the hooded hero (hero.gd).
 		animated_sprite.sprite_frames = stats.sprite_frames
+		animated_sprite.self_modulate = Color.WHITE
+		$AnimatedSprite2D/Hero.hide()
 	health = stats.max_health
 	Debug.event("player", "ready at %s hp %d" % [position, health])
 

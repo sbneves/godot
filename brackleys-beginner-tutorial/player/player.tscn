@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://6sxo714qusq"]
 
+[ext_resource type="Script" path="res://player/hero.gd" id="8_hero"]
 [ext_resource type="SpriteFrames" path="res://player/knight_frames.tres" id="1_3vyb7"]
 [ext_resource type="Script" uid="uid://b52bemtfqsmmc" path="res://player/player.gd" id="1_g2els"]
 [ext_resource type="AudioStream" uid="uid://cojhqgncr6n7p" path="res://assets/sounds/hurt.wav" id="3_hurt"]
@@ -19,10 +20,15 @@ collision_mask = 5
 script = ExtResource("1_g2els")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=1395297692]
+self_modulate = Color(1, 1, 1, 0)
 position = Vector2(0, -12)
 sprite_frames = ExtResource("1_3vyb7")
 animation = &"idle"
 autoplay = "idle"
+
+[node name="Hero" type="Node2D" parent="AnimatedSprite2D"]
+position = Vector2(0, 12)
+script = ExtResource("8_hero")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1908844189]
 position = Vector2(0, -6)

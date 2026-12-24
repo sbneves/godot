@@ -35,11 +35,13 @@ objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de ch
   goal.gd/.tscn    a chegada: encostar nela completa a fase
   one_way_platform.tscn  bloco parado que se atravessa por baixo
   gate.gd/.tscn    portão que abre quando os inimigos ligados a ele morrem
-player/      o cavaleiro
+player/      o cavaleiro (hoje desenhado como um personagem encapuzado)
   player.gd/.tscn  movimento, pulo, dano, morte
   player_stats.gd  PlayerStats: números e aparência do personagem
   knight.tres      os PlayerStats do cavaleiro padrão
-  knight_frames.tres  as animações do cavaleiro (SpriteFrames)
+  hero.gd          Hero: desenha o encapuzado, com um elemento em cada mão
+  hero_frames.gd   HeroFrames: onde está cada pose dele; gerado por tools/hero/bake.py, não edite
+  knight_frames.tres  as animações do cavaleiro antigo (invisíveis; o Hero segue o nó que as toca)
   spell_caster.gd  mira e dispara uma magia (um nó por elemento no Player)
   spell.gd         Spell: base das magias; por si, um projétil
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
@@ -135,7 +137,8 @@ inimigos. Precisa de algo sólido em cima (3 tiles ou mais) e de vir antes do
   `knight_fast.tres`), mude `speed`, `jump_velocity`, `coyote_time`,
   `apex_gravity`, `max_health`... e ponha
   em `stats` do Player.
-- Visual: `tint` muda a cor. Para uma skin nova, crie um SpriteFrames com as
+- Visual: `tint` muda a cor. O encapuzado é desenhado por `player/hero.gd` com as
+  imagens de `tools/hero/bake.py` (poses em `tools/hero/poses.py`). Para uma skin simples no lugar dele, crie um SpriteFrames com as
   animações `idle`, `run`, `jump`, `damage` e `death` (copie
   `knight_frames.tres` trocando a textura) e ponha em `sprite_frames` do
   PlayerStats.
