@@ -1658,6 +1658,7 @@ func _test_hero_hands() -> void:
 func _test_hero_facing() -> void:
 	var hero: Node2D = await _hero_ready()
 	var player := _player()
+	var start := player.position
 	var fire: Node2D = player.get_node("FireCaster")
 	Input.action_press("move_right")
 	await _frames(20)
@@ -1680,6 +1681,30 @@ func _test_hero_facing() -> void:
 	_check(not turned and "back" in poses, "blows the wind behind him without turning: %s" % [poses.keys()])
 	await _wait_until(func(): return player.is_on_floor())
 	await _frames(10)
+	# Back at every angle, from straight up to straight down, on both sides.
+	var wind: Node2D = player.get_node("WindCaster")
+	var wrong: Array[String] = []
+	for going in [1.0, -1.0]:
+		var key := "move_right" if going > 0.0 else "move_left"
+		Input.action_release("move_left")
+		Input.action_release("move_right")
+		Input.action_press(key)
+		for angle in range(90, 271, 9):
+			player.position.x = start.x
+			player.position.y = start.y
+			player.velocity = Vector2(going * 130.0, 0.0)
+			await _frames(16)
+			wind.cast(Vector2(cos(deg_to_rad(angle)) * going, sin(deg_to_rad(angle))), 1.0)
+			for i in 12:
+				await process_frame
+				if hero.side() != going and player.velocity.x * going > 20.0:
+					wrong.append("%d deg: %s" % [angle, hero.pose()])
+					break
+	_check(wrong.is_empty(), "never runs backwards, whatever the angle: %s" % [wrong])
+	Input.action_release("move_left")
+	Input.action_press("move_right")
+	player.position = start
+	await _frames(40)
 	fire.cast(Vector2.LEFT)
 	await _frames(3)
 	_check(hero.side() < 0.0 and hero.pose().begins_with("front_run"), "turns to cast fire back")

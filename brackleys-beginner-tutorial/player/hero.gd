@@ -86,6 +86,8 @@ var _cast_time := 1000.0
 var _cast_element := NONE
 var _cast_direction := Vector2.RIGHT
 var _cast_charged := false
+## Cast behind him while he goes the other way: he doesn't turn.
+var _cast_behind := false
 
 var _hands: Array[int] = HAND_ELEMENTS.duplicate()
 ## Per hand: how long ago it changed to an element or went out, and which one.
@@ -153,9 +155,13 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 	else:
 		_cast_name = "down_front" if direction.y > 0.0 else "up_front"
 	# The wind throws him forward: he doesn't turn to blow it behind him.
-	if _cast_name == "down_front" and ELEMENTS[_cast_element] == "wind" and going * direction.x < 0.0:
-		_cast_name = "down_back"
+	_cast_behind = ELEMENTS[_cast_element] == "wind" and going * direction.x < 0.0
+	if _cast_behind:
 		sprite.flip_h = going < 0.0
+		match _cast_name:
+			"down_front": _cast_name = "down_back"
+			"front": _cast_name = "back"
+			"up_front": _cast_name = "up_back"
 
 
 func _follow_state(delta: float) -> void:
@@ -209,7 +215,7 @@ func _element_of(caster: Node) -> int:
 
 
 func _facing(charging: Node) -> float:
-	if _casting() and _cast_name != "down_back" and absf(_cast_direction.x) > 0.1:
+	if _casting() and not _cast_behind and absf(_cast_direction.x) > 0.1:
 		return signf(_cast_direction.x)
 	# Charging or aiming, he keeps looking where he goes.
 	if (charging or _casters.any(func(caster): return caster.is_aiming())) and absf(player.velocity.x) > MOVING:

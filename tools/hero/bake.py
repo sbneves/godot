@@ -91,6 +91,8 @@ CASTS = {
     'down_front': [((6, 8), (9, 6), 3.5, 0), ((6.4, 8.2), (9.4, 6.2), 3.5, 0), ((6, 8), (9, 6), 3, 0), ((3, 6.6), (8.6, 3.6), 1.5, 0)],
     'down': [((-1, 9), (6, 8), 2, 0), ((-1, 9), (6, 8), 2, 0), ((-1, 8.6), (6, 7.6), 2, 0), ((-3, 7), (7, 4), 1, 0)],
     'down_back': [((-7, 6), (-5, 8), 2.5, 0), ((-7.6, 6.4), (-5.6, 8.4), 2.5, 0), ((-7.4, 6.2), (-5.4, 8), 2.5, 0), ((-6, 6), (1, 8), 2, 0)],
+    'back': [((-8.4, 2.4), (-7, 5), 3, 0), ((-9, 2.4), (-7.6, 5.2), 3, 0), ((-8.8, 2.6), (-7.4, 5.2), 3, 0), ((-7, 4.6), (0, 7.6), 2, 0)],
+    'up_back': [((-8, -3), (-7.6, .4), 1.5, 0), ((-8.6, -3.6), (-8, 0), 1.5, 0), ((-8.2, -3.2), (-7.8, .2), 1.5, 0), ((-7, 2), (0, 6), 1.5, 0)],
 }
 anims = {}          # name -> frames: (behind the far hand, in front of it, near, far, kind near, kind far, far hand in front)
 
@@ -174,7 +176,7 @@ def bake_poses():
                 near, far, tilt, look = blow[min(k, 3)]
                 w = ease(k - 4, 4) if k > 3 else 0
                 sink = (0 if run else 3 if low else 1) if name == 'stand' or run else 0
-                over = direction == 'down_back' and k < 3
+                over = direction.endswith('back') and k < 3
                 add('%s_%s' % (direction, name), p.body(
                     legs, bob + (0 if k > 3 else sink), tilt + (1.2 if run and direction.startswith('up') and k < 3 else 0) + (lean - tilt) * w,
                     lerp(near, rest[0], w), lerp(far, rest[1], w), phase + (0 if run else k / 8),
