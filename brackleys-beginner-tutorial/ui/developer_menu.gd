@@ -18,7 +18,8 @@ const WARNING_COLOR := Color(1, 0.45, 0.4)
 const NEEDED_HEIGHT := 48.0
 
 ## A String starts a section. The rest: property, label, hint, min, max, step,
-## unit.
+## unit. With ON_OFF as the unit, a checkbox: 0 is off and 1 is on.
+const ON_OFF := "on/off"
 const ROWS := [
 	"Jump",
 	["jump_velocity", "Jump strength", "Speed when leaving the floor", 200.0, 450.0, 1.0, "px/s"],
@@ -57,8 +58,9 @@ const COMBAT_ROWS := [
 	["wind/half_angle", "Min cone angle", "Quick tap, middle to side", 5.0, 80.0, 1.0, "deg"],
 	["wind/charged_half_angle", "Max cone angle", "Full charge, middle to side", 5.0, 80.0, 1.0, "deg"],
 	["wind/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
-	["wind/spread_reach", "Min ground spread", "Quick tap, to each side, also on walls", 0.0, 150.0, 1.0, "px"],
-	["wind/charged_spread_reach", "Max ground spread", "Full charge, to each side, also on walls", 0.0, 150.0, 1.0, "px"],
+	["wind/spread_reach", "Min ground spread", "Quick tap, each side, walls too", 0.0, 150.0, 1.0, "px"],
+	["wind/charged_spread_reach", "Max ground spread", "Full charge, each side, walls too", 0.0, 150.0, 1.0, "px"],
+	["wind/show_spread", "Show ground spread", "Debug: outline when aiming", 0.0, 1.0, 1.0, ON_OFF],
 	["wind/enemy_push", "Min enemy push", "Quick tap, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/charged_enemy_push", "Max enemy push", "Full charge, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/player_push", "Min knight push", "Quick tap, throws the knight", 0.0, 800.0, 5.0, "px/s"],
@@ -141,7 +143,7 @@ func _reset_tab() -> void:
 	Settings.reset_tuning(properties)
 
 
-func _add_row(property: String, label: String, hint: String, low: float, high: float, step: float, _unit: String) -> Control:
+func _add_row(property: String, label: String, hint: String, low: float, high: float, step: float, unit: String) -> Control:
 	var row := _row_template.duplicate()
 	row.name = property.validate_node_name()  # "fire/radius" -> "fire_radius"
 	row.get_node("Text/Name").text = label
@@ -153,6 +155,13 @@ func _add_row(property: String, label: String, hint: String, low: float, high: f
 	slider.value_changed.connect(_on_slider_changed.bind(property))
 	row.get_node("Less").pressed.connect(func(): slider.value -= step)
 	row.get_node("More").pressed.connect(func(): slider.value += step)
+	if unit == ON_OFF:
+		# In the place of the slider, which keeps the value.
+		for part: Control in [slider, row.get_node("Less"), row.get_node("More")]:
+			part.hide()
+		var check: CheckBox = row.get_node("Check")
+		check.show()
+		check.toggled.connect(func(on: bool): slider.value = float(on))
 	var reset: Button = row.get_node("Reset")
 	reset.pressed.connect(Settings.clear_tuning.bind(property))
 	_resets[property] = reset
@@ -177,8 +186,12 @@ func refresh() -> void:
 		# jump_velocity is negative (up); "strength" reads better positive.
 		var value := absf(_value(property, false))
 		var text := String.num(value, step_decimals(row[5]))
+		var on_off: bool = row[6] == ON_OFF
+		if on_off:
+			text = "On" if value > 0.0 else "Off"
+			_sliders[property].get_node("../Check").set_pressed_no_signal(value > 0.0)
 		_sliders[property].set_value_no_signal(value)
-		_values[property].text = "%s %s" % [text, row[6]]
+		_values[property].text = text if on_off else "%s %s" % [text, row[6]]
 		var is_changed: bool = Settings.tuning.has(property)
 		_values[property].modulate = CHANGED_COLOR if is_changed else Color.WHITE
 		_resets[property].disabled = not is_changed

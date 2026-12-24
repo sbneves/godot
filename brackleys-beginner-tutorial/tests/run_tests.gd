@@ -667,6 +667,14 @@ func _test_developer_combat() -> void:
 		settings.clear_tuning(property)
 	_check(not "too low" in info.text, "no warning with the defaults: " + info.text)
 
+	# The outline of the wind's spread: a checkbox, off by default.
+	var check: CheckBox = dev.get_node("Scroll/Rows/wind_show_spread/Check")
+	_check(check.is_visible_in_tree() and not check.button_pressed, "checkbox off by default")
+	check.button_pressed = true
+	_check(wind.current_spell().show_spread and "ground spread On" in dev.get_node("%ChangedInfo").text, "turns it on")
+	check.button_pressed = false
+	_check(not wind.current_spell().show_spread and settings.tuning.is_empty(), "and off again")
+
 	dev._sliders["speed"].value = 150.0
 	for change: Array in [["fire/radius", 30.0], ["fire/charged_radius", 80.0], ["fire/charge_time", 0.3],
 			["fire/damage", 2.0], ["fire/charged_damage", 5.0], ["wind/enemy_push", 420.0]]:
@@ -1205,9 +1213,13 @@ func _test_wind_spread() -> void:
 		Input.action_press("attack_wind")
 		await _frames(90 if case[1] else 3)
 		if case[1]:
+			_check(caster._line_strip.is_empty(), "its outline is hidden by default")
+			settings.set_tuning("wind/show_spread", 1.0)
+			await _frames(2)
 			var strip: PackedVector2Array = caster.global_transform * caster._line_strip
 			_check(strip.size() == 4 and absf(player.global_position.x - strip[0].x - case[3]) < 1.5
 				and absf(strip[3].x - player.global_position.x - case[4]) < 1.5, "%s: strip %s" % [what, strip])
+			settings.reset_tuning(["wind/show_spread"] as Array[String])
 		Input.action_release("attack_wind")
 		_check(await _wait_event("player", "pushed (0.0, -%s" % ("450" if case[1] else "300")), what + ": jumps as before")
 		await _frames(2)

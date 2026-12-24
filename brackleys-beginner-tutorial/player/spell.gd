@@ -147,6 +147,8 @@ func apply_tuning() -> void:
 		if current is Vector2:
 			# The number is the sideways part; the lift keeps the proportion.
 			set(property, current * (value / current.x))
+		elif current is bool:
+			set(property, value > 0.0)
 		else:
 			set(property, value)
 
@@ -155,7 +157,8 @@ func apply_tuning() -> void:
 ## - `position` and `hit`: where it ends, and whether something stops it there.
 ## - `area`: the outline of what it affects, a tip and its far side; empty = a
 ##   circle of blast_radius() around `position`.
-## - `strip`: the outline of what it also affects along the surface it meets, if any.
+## - `strip`: the outline of what it also affects along the surface it meets, if
+##   any and if it is to be shown.
 ## - `recoil`: the speed it would throw the knight at (zero = it wouldn't).
 func aim(world: World2D, from: Vector2, way: Vector2, _at_charge: float) -> Dictionary:
 	var path := trace(world, from, way, muzzle + speed * lifetime, hit_radius)

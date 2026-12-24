@@ -30,6 +30,9 @@ extends Spell
 ## How far the air spreads to each side on the ground or wall it meets.
 @export var spread_reach := 18.0
 @export var charged_spread_reach := 52.0
+## Whether the aim preview outlines that strip: for debugging, set in the
+## Developer menu.
+@export var show_spread := false
 ## Speed the knight is thrown at. Without charge, shooting at the ground is as
 ## high as a jump (the way up on touch, where there is no jump button).
 @export var player_push := 335.0
@@ -83,7 +86,7 @@ func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dicti
 	var reach := cone_length(at_charge)
 	var surface := find_surface(world, from, way, reach)
 	var strength := 1.0 if surface else air_recoil
-	var strip := spread(world, surface, at_charge) if surface else {}
+	var strip := spread(world, surface, at_charge) if surface and show_spread else {}
 	return {
 		position = surface.position if surface else from + way * reach,
 		hit = not surface.is_empty(),
