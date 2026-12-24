@@ -2501,7 +2501,8 @@ func _test_checkpoints_safe() -> void:
 	for path: String in [LEVEL_1, LEVEL_2, TUTORIAL]:
 		game_state.start_level(path)
 		await _wait_event("scene", "game.tscn")
-		await _frames(2)
+		await _frames(60 * 12)
+		_check(_player().health == _player().stats.max_health, "%s start is safe" % path.get_file())
 		for checkpoint: Node2D in _checkpoints():
 			await _reach_checkpoint(checkpoint)
 			await _frames(60 * 8)

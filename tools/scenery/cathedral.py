@@ -15,7 +15,7 @@ OUT, LEVEL = GAME / 'assets/scenery/cathedral', GAME / 'levels/level_02.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
 TERRAIN = [
-    (0, 6, 10), (6, 30, 0), (30, 35, 1), (35, 44, 2),                    # the shut doors and the nave
+    (0, 6, 10), (6, 14, 0), (14, 16, 1), (16, 30, 0), (30, 35, 1), (35, 44, 2),      # the shut doors; the step keeps the enemies of the nave away from the start
     (47, 56, 2), (56, 69, -1), (69, 72, 1), (72, 76, 2),                 # the floor that fell in
     (79, 84, 2), (87, 92, 2),                                            # what is left of the crossing
     (92, 96, 4), (96, 106, 6), (106, 123, 2),                            # the choir loft, with its organ
