@@ -47,14 +47,27 @@ def noise(seed, sx, sy, octaves=3):
 
 
 class Layer:
-    def __init__(s, ramp, dither=.55):
+    def __init__(s, ramp, dither=.55, warm=None):
+        """warm: the ramp of what a lamp lights up, see lamp()."""
+        s.warm, s.glow = warm and hexs(warm), None
         s.v, s.a = np.zeros((H, WW)), np.zeros((H, WW), bool)
         s.ramp, s.dither = hexs(ramp), dither
 
     def image(s):
         n = len(s.ramp)
         i = np.clip(np.floor(s.v * (n - 1) + (bayer() - .5) * s.dither + .5), 0, n - 1).astype(int)
-        return Image.fromarray(np.dstack([s.ramp[i], s.a * 255]).astype(np.uint8), 'RGBA')
+        colours = s.ramp[i]
+        if s.glow is not None:
+            n = len(s.warm)
+            i = np.clip(np.floor(s.v * (n - 1) + (bayer() - .5) * s.dither + .5), 0, n - 1).astype(int)
+            colours = np.where((s.glow * 2.2 > bayer())[..., None], s.warm[i], colours)
+        return Image.fromarray(np.dstack([colours, s.a * 255]).astype(np.uint8), 'RGBA')
+
+    def lamp(s, x, y, reach, strength):
+        """A lamp that shines on what is already drawn: it shows the texture, it doesn't wash it out."""
+        g = np.clip(1 - np.hypot(XX - x, (YY - y) * 1.1) / reach, 0, 1) ** 1.5 * strength
+        s.v = np.where(g > 0, np.maximum(s.v, np.minimum(s.v + g * (.28 + 1.5 * s.v), .74 + .12 * s.v)), s.v)
+        s.glow = g if s.glow is None else np.maximum(s.glow, g)
 
     def poly(s, pts):
         im = Image.new('1', (WW, H)); ImageDraw.Draw(im).polygon([tuple(p) for p in pts], fill=1)
