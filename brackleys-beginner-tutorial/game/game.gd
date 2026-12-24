@@ -29,6 +29,7 @@ func _ready() -> void:
 	move_child(level, 0)
 	player.global_position = _start_position()
 	level.apply_camera_limits(camera)
+	player.set_light(level.light)
 	camera.reset_smoothing()
 	for coin in get_tree().get_nodes_in_group("coins"):
 		if level.is_ancestor_of(coin):

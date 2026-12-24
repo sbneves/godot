@@ -77,6 +77,13 @@ func draw_effects() -> CanvasLayer:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)
+	# The hero in the light of a level.
+	var hero := Sprite2D.new()
+	hero.texture = Hero.BODY
+	hero.material = ShaderMaterial.new()
+	hero.material.shader = Hero.LIGHT_SHADER
+	hero.material.set_shader_parameter("has_light", true)
+	layer.add_child(hero)
 	# An enemy, whose flash shader is its own from the start.
 	var enemy := Sprite2D.new()
 	enemy.texture = SLIME

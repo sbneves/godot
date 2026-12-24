@@ -16,7 +16,8 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
   health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano e quebra na morte
-  flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos)
+  flash.gdshader   pinta o sprite de uma cor (o piscar vermelho dos inimigos) e o ilumina como a fase
+  level_light.gdshaderinc   a luz da fase, usada pelos shaders dos personagens
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
   enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
@@ -24,9 +25,11 @@ enemies/     inimigos
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
-  level.gd         Level: raiz de toda fase (spawn, limites da câmera, música)
+  level.gd         Level: raiz de toda fase (spawn, limites da câmera, música, luz)
+  level_light.gd   LevelLight: a luz do cenário nos personagens
+  backdrop.gd      Backdrop: uma faixa do fundo, que rola mais devagar que a fase
   tutorial.tscn    o tutorial, a primeira fase do jogo
-  level_01.tscn    a fase 1
+  level_01.tscn    a fase 1; chão e imagens gerados por tools/scenery/moonlight.py
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
   world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
@@ -97,7 +100,8 @@ tests/       testes headless (fora da exportação)
 
 ### Nova fase
 1. Duplique `levels/level_01.tscn` como `levels/level_02.tscn` e troque o nome
-   do nó raiz (ex.: `Level02`).
+   do nó raiz (ex.: `Level02`). Faça o mesmo com `tools/scenery/moonlight.py`,
+   que gera o chão e o cenário a partir de um mapa, e ajuste a `light`.
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão).
 3. Acrescente o caminho e o título em `GameState.LEVELS` (o botão no menu aparece
@@ -106,7 +110,7 @@ tests/       testes headless (fora da exportação)
 4. Ponha uma `objects/goal.tscn` no fim (origem no chão). A tela de fase
    completa e a passagem para a próxima fase já funcionam sozinhas.
 5. Medidas do pulo do cavaleiro: sobe até 2 tiles com folga e atravessa vãos de
-   até 3 tiles (4 se cair pelo menos 2). O teste "the level can be played from
+   até 3 tiles (4 se cair pelo menos 2). O teste "level 1 can be played from
    start to goal" joga a fase 1 inteira com um robô e avisa onde ele travou.
 
 ### Checkpoint

@@ -17,12 +17,15 @@ const CHARGE := preload("res://assets/sprites/hero_charge.png")
 const SWAP := preload("res://assets/sprites/hero_swap.png")
 const CAST := preload("res://assets/sprites/hero_cast.png")
 const FADE := preload("res://assets/sprites/hero_fade.png")
+const LIGHT_SHADER := preload("res://player/hero.gdshader")
 const TEXTURES: Array[Texture2D] = [BODY, HANDS, CHARGE, SWAP, CAST, FADE]
 
 ## The order of the elements in the sheets: the `tuning_name` of their spells.
 const ELEMENTS: Array[String] = ["fire", "wind"]
 const NONE := -1
 enum { NEAR, FAR }
+## The light of each element on his body, in a level with a LevelLight.
+const GLOWS: Array[Vector3] = [Vector3(0.55, 0.3, 0.09), Vector3(0.18, 0.26, 0.24)]
 ## The element of each hand when no spell is in use.
 const HAND_ELEMENTS: Array[int] = [1, 0]
 
@@ -129,6 +132,17 @@ func _process(delta: float) -> void:
 	_choose_pose(charging)
 	_light_hands(charging)
 	queue_redraw()
+
+
+## The light of the level; null = his own colors.
+func set_light(light: LevelLight) -> void:
+	material = null
+	if light:
+		material = ShaderMaterial.new()
+		material.shader = LIGHT_SHADER
+		material.set_shader_parameter("body_size", BODY.get_size())
+		material.set_shader_parameter("hand_reach", light.hand_reach)
+		light.apply(material)
 
 
 func pose() -> String:
@@ -345,13 +359,18 @@ func _light_hands(charging: Node) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(_side, 1.0))
-	if Time.get_ticks_msec() - _hit_at < HIT_FLASH:
+	var flashing := Time.get_ticks_msec() - _hit_at < HIT_FLASH
+	if material:
+		material.set_shader_parameter("has_light", not flashing)
+	if flashing:
 		_draw_part(HeroFrames.POSES["hit"][0], 6)
 		return
 	var data: Array = HeroFrames.POSES[_pose][_frame]
 	var near := Vector2(data[12], data[13]) - FEET
 	var far := Vector2(data[14], data[15]) - FEET
 	var far_in_front: bool = data[18] == 1
+	if material:
+		_light_body(near, far, data[16] != NONE)
 	_draw_part(data, 0)
 	if not far_in_front:
 		_draw_hand(FAR, far, data[17])
@@ -371,6 +390,18 @@ func _draw() -> void:
 	if _cast_time * FLASH_FPS < CAST.get_width() / 48.0:
 		draw_set_transform(Vector2(middle.x * _side, middle.y), _cast_direction.angle())
 		_draw_effect(CAST, _cast_time * FLASH_FPS, _cast_element * 2 + int(_cast_charged), Vector2(48, 48), Vector2(-16, -24))
+
+
+## His hands light him too.
+func _light_body(near: Vector2, far: Vector2, has_hands: bool) -> void:
+	var glows: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	for hand in 2:
+		if has_hands and _hands[hand] != NONE and not _sputtering():
+			glows[hand] = GLOWS[_hands[hand]]
+	material.set_shader_parameter("near_hand", near)
+	material.set_shader_parameter("far_hand", far)
+	material.set_shader_parameter("near_glow", glows[NEAR])
+	material.set_shader_parameter("far_glow", glows[FAR])
 
 
 ## `at`: where its six numbers start (see HeroFrames).
