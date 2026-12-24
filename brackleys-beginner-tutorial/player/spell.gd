@@ -1,6 +1,7 @@
 class_name Spell
 extends Node2D
-## Base for every projectile the knight casts (see spell_caster.gd). It flies
+## Base for every spell the knight casts (see spell_caster.gd). As it is here, it
+## is a projectile (the fire); the wind overrides that (wind_spell.gd). It flies
 ## straight and bursts on the first thing it touches: an enemy (the parent of an
 ## area, with take_hit()), a wall, the ground or a platform. The burst affects everything around the point of impact, the
 ## knight included. Out of range it fizzles without a burst.
@@ -10,8 +11,7 @@ extends Node2D
 ## Both the flight and the aim line of spell_caster.gd use trace(), so the line
 ## shows exactly where the spell will burst.
 ## A new spell extends this script and overrides the functions at the end, with
-## a scene that has the Trail and Burst particles (see
-## fire_spell.gd/.tscn and wind_spell.gd/.tscn).
+## a scene that has the Trail and Burst particles (see fire_spell.gd/.tscn).
 
 const WORLD_MASK := 1
 ## From an enemy's origin (its feet) to its middle.
@@ -25,6 +25,8 @@ const SOUND_PITCH := Vector2(1.25, 0.85)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
 
+## It starts this far ahead of the knight.
+@export var muzzle := 8.0
 @export var speed := 220.0
 @export var lifetime := 0.9
 ## Size of the projectile for walls and enemies, the same with any charge.
@@ -50,8 +52,8 @@ var charge := 0.0
 var _age := 0.0
 var _done := false
 
-@onready var trail: CPUParticles2D = $Trail
-@onready var burst: CPUParticles2D = $Burst
+@onready var trail: CPUParticles2D = get_node_or_null("Trail")
+@onready var burst: CPUParticles2D = get_node_or_null("Burst")
 
 
 func _ready() -> void:
@@ -145,8 +147,23 @@ func apply_tuning() -> void:
 		if current is Vector2:
 			# The number is the sideways part; the lift keeps the proportion.
 			set(property, current * (value / current.x))
+		elif current is bool:
+			set(property, value > 0.0)
 		else:
 			set(property, value)
+
+
+## What the aim preview shows of a cast from `from` toward `way`:
+## - `position` and `hit`: where it ends, and whether something stops it there.
+## - `area`: the outline of what it affects, a tip and its far side; empty = a
+##   circle of blast_radius() around `position`.
+## - `strip`: the outline of what it also affects along the surface it meets, if
+##   any and if it is to be shown.
+## - `recoil`: the speed it would throw the knight at (zero = it wouldn't).
+func aim(world: World2D, from: Vector2, way: Vector2, _at_charge: float) -> Dictionary:
+	var path := trace(world, from, way, muzzle + speed * lifetime, hit_radius)
+	return {position = path.position, hit = path.hit, area = PackedVector2Array(),
+		strip = PackedVector2Array(), recoil = Vector2.ZERO}
 
 
 ## Radius of the burst for a given charge.
@@ -208,12 +225,13 @@ func _play_sound(stream: AudioStream) -> void:
 
 ## Near enough, and with no wall in between.
 func _reaches(center: Vector2, offset: Vector2, size: float) -> bool:
-	return offset.length() <= size and _ray(center, center + offset).is_empty()
+	return offset.length() <= size and ray(get_world_2d(), center, center + offset).is_empty()
 
 
-func _ray(from: Vector2, to: Vector2) -> Dictionary:
+## Where the level stops a straight line, or empty.
+static func ray(world: World2D, from: Vector2, to: Vector2) -> Dictionary:
 	var query := PhysicsRayQueryParameters2D.create(from, to, WORLD_MASK)
-	return get_world_2d().direct_space_state.intersect_ray(query)
+	return world.direct_space_state.intersect_ray(query)
 
 
 ## `sparks`: the loose sparks of a spell that ends without a burst. A burst has its

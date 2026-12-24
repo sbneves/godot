@@ -1,54 +1,20 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://player/wind_spell.gd" id="1_spell"]
-[ext_resource type="Texture2D" path="res://assets/sprites/wind_burst.png" id="2_blast"]
-[ext_resource type="AudioStream" path="res://assets/sounds/wind_cast.wav" id="3_cast"]
-[ext_resource type="AudioStream" path="res://assets/sounds/wind_burst.wav" id="4_burst"]
-
-[sub_resource type="Gradient" id="Gradient_trail"]
-colors = PackedColorArray(0.85, 1, 1, 0.7, 0.5, 0.85, 1, 0)
-
-[sub_resource type="Gradient" id="Gradient_burst"]
-colors = PackedColorArray(1, 1, 1, 1, 0.55, 0.88, 1, 0)
+[ext_resource type="Texture2D" path="res://assets/sprites/wind_cone.png" id="2_cone"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wind_splash.png" id="3_splash"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_cast.wav" id="4_cast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_burst.wav" id="5_burst"]
 
 [node name="WindSpell" type="Node2D"]
 z_index = 6
 script = ExtResource("1_spell")
 player_push = 300.0
 charged_player_push = 450.0
+cone_sheet = ExtResource("2_cone")
+splash_sheet = ExtResource("3_splash")
+muzzle = 0.0
 charge_time = 1.1
 tuning_name = "wind"
-blast_sheet = ExtResource("2_blast")
-cast_sound = ExtResource("3_cast")
-burst_sound = ExtResource("4_burst")
-
-[node name="Trail" type="CPUParticles2D" parent="."]
-show_behind_parent = true
-amount = 24
-lifetime = 0.3
-local_coords = false
-emission_shape = 1
-emission_sphere_radius = 4.0
-gravity = Vector2(0, 0)
-initial_velocity_min = 2.0
-initial_velocity_max = 8.0
-scale_amount_min = 1.0
-scale_amount_max = 2.0
-color_ramp = SubResource("Gradient_trail")
-
-[node name="Burst" type="CPUParticles2D" parent="."]
-emitting = false
-amount = 24
-lifetime = 0.35
-one_shot = true
-explosiveness = 1.0
-local_coords = false
-spread = 180.0
-gravity = Vector2(0, 0)
-initial_velocity_min = 30.0
-initial_velocity_max = 110.0
-damping_min = 80.0
-damping_max = 120.0
-scale_amount_min = 1.0
-scale_amount_max = 2.5
-color_ramp = SubResource("Gradient_burst")
+cast_sound = ExtResource("4_cast")
+burst_sound = ExtResource("5_burst")
