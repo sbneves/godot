@@ -10,6 +10,10 @@ extends Spell
 ## the cone meets one (see find_surface()), he goes the opposite way he shot, at
 ## the same speed from any distance. Enemies never throw him back, and neither
 ## does empty air, unless `air_recoil` is set.
+##
+## There the air also spreads along the surface to both sides (see spread()), and
+## throws the enemies in that strip too: jumping with the wind clears the ground
+## around him.
 
 ## Shape without charge and fully charged. The angle is from the middle to
 ## either side.
@@ -23,6 +27,9 @@ extends Spell
 @export var enemy_push := Vector2(210.0, -160.0)
 @export var charged_enemy_push := Vector2(480.0, -230.0)
 @export_range(0.0, 1.0) var edge_strength := 0.8
+## How far the air spreads to each side on the ground or wall it meets.
+@export var spread_reach := 18.0
+@export var charged_spread_reach := 52.0
 ## Speed the knight is thrown at. Without charge, shooting at the ground is as
 ## high as a jump (the way up on touch, where there is no jump button).
 @export var player_push := 335.0
@@ -45,6 +52,11 @@ const SURFACE_HALF_WIDTH := 4.5
 const GRAZING_ANGLE := 25.0
 ## Slices of the cone, each one cut where its ray meets the level.
 const SLICES := 32
+## How far from the surface the strip is looked for: over the seams of the tiles,
+## under anything he could stand on.
+const SPREAD_CLEARANCE := 3.0
+## Every so many px along the strip there has to be ground under it.
+const SPREAD_STEP := 2.0
 
 
 func _ready() -> void:
@@ -71,10 +83,14 @@ func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dicti
 	var reach := cone_length(at_charge)
 	var surface := find_surface(world, from, way, reach)
 	var strength := 1.0 if surface else air_recoil
+	var strip := spread(world, surface, at_charge) if surface else {}
 	return {
 		position = surface.position if surface else from + way * reach,
 		hit = not surface.is_empty(),
 		area = cone(world, from, way, at_charge),
+		strip = strip.transform * PackedVector2Array([
+			Vector2(-strip.left, 0), Vector2(-strip.left, -strip.height),
+			Vector2(strip.right, -strip.height), Vector2(strip.right, 0)]) if strip else PackedVector2Array(),
 		recoil = -way * strength * lerpf(player_push, charged_player_push, at_charge),
 	}
 
@@ -93,7 +109,7 @@ func cone(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Pack
 
 
 ## The ground or wall that the middle of the cone meets, as `position` (on the
-## middle line) and `normal`, or empty.
+## middle line), `contact` (on the surface) and `normal`, or empty.
 func find_surface(world: World2D, from: Vector2, way: Vector2, reach: float) -> Dictionary:
 	var nearest := {}
 	var distance := INF
@@ -105,8 +121,34 @@ func find_surface(world: World2D, from: Vector2, way: Vector2, reach: float) -> 
 		var found := start.distance_to(hit.position)
 		if found < distance:
 			distance = found
-			nearest = {position = from + way * found, normal = hit.normal}
+			nearest = {position = from + way * found, contact = hit.position, normal = hit.normal}
 	return nearest
+
+
+## The strip that the air covers on a surface: how far to the `left` and to the
+## `right` it gets (a wall or a ledge stops it), its `height`, its full `reach`
+## and its `transform` (origin where the wind hits, up is away from the surface).
+## Empty if it doesn't spread.
+func spread(world: World2D, surface: Dictionary, at_charge: float) -> Dictionary:
+	var reach := lerpf(spread_reach, charged_spread_reach, at_charge)
+	if reach <= 0.0:
+		return {}
+	var place := Transform2D(Vector2.UP.angle_to(surface.normal), surface.contact)
+	var sides := {}
+	for side: float in [-1.0, 1.0]:
+		var start := place * Vector2(0.0, -SPREAD_CLEARANCE)
+		var wall := ray(world, start, place * Vector2(side * reach, -SPREAD_CLEARANCE))
+		var free: float = start.distance_to(wall.position) if wall else reach
+		var got := 0.0
+		while got < free:
+			var next := minf(got + SPREAD_STEP, free)
+			# (A hair short of a wall, where a ray would start inside it.)
+			var over := side * (next - 0.1)
+			if ray(world, place * Vector2(over, -SPREAD_CLEARANCE), place * Vector2(over, SPREAD_CLEARANCE)).is_empty():
+				break
+			got = next
+		sides[side] = got
+	return {left = sides[-1.0], right = sides[1.0], height = reach * WindSplash.HEIGHT, reach = reach, transform = place}
 
 
 func _blow() -> void:
@@ -114,6 +156,9 @@ func _blow() -> void:
 	var origin := global_position
 	var reach := cone_length(charge)
 	var half := cone_half_angle(charge)
+
+	var surface := find_surface(world, origin, direction, reach)
+	var strip := spread(world, surface, charge) if surface else {}
 
 	var hits := 0
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
@@ -123,8 +168,13 @@ func _blow() -> void:
 		if _touches_cone(offset, reach, half) and ray(world, origin, origin + offset).is_empty():
 			hits += 1
 			_affect_enemy(enemy, signf(offset.x), clampf(offset.length() / reach, 0.0, 1.0))
+		elif strip and _touches_strip(world, strip, enemy.global_position + ENEMY_MIDDLE):
+			hits += 1
+			var from_contact: Vector2 = enemy.global_position + ENEMY_MIDDLE - surface.contact
+			# On a wall, away from it.
+			var side := signf(from_contact.x if absf(surface.normal.y) > 0.5 else surface.normal.x)
+			_affect_enemy(enemy, side, clampf(from_contact.length() / strip.reach, 0.0, 1.0))
 
-	var surface := find_surface(world, origin, direction, reach)
 	Debug.event("spell", "cone at %s length %.0f charge %.2f hit %d %s" % [
 		origin.round(), reach, charge, hits, "on the level" if surface else "in the air"])
 	var strength := 1.0 if surface else air_recoil
@@ -133,8 +183,8 @@ func _blow() -> void:
 		_affect_player(player, -direction * strength)
 
 	_draw_cone(world, origin, reach, half)
-	if surface:
-		_draw_splash(surface)
+	if strip:
+		_draw_splash(strip)
 	if surface or hits:
 		_play_sound(burst_sound)
 
@@ -147,6 +197,14 @@ func _touches_cone(offset: Vector2, reach: float, half: float) -> bool:
 		and absf(direction.angle_to(offset)) <= half + asin(ENEMY_SIZE / distance)
 
 
+func _touches_strip(world: World2D, strip: Dictionary, middle: Vector2) -> bool:
+	var place: Transform2D = strip.transform
+	var local := place.affine_inverse() * middle
+	var nearest := local.clamp(Vector2(-strip.left, -strip.height), Vector2(strip.right, 0.0))
+	return local.distance_to(nearest) <= ENEMY_SIZE \
+		and ray(world, place * Vector2(0.0, -SPREAD_CLEARANCE), middle).is_empty()
+
+
 func _draw_cone(world: World2D, origin: Vector2, reach: float, half: float) -> void:
 	var drawing := WindCone.new()
 	drawing.sheet = cone_sheet
@@ -156,12 +214,13 @@ func _draw_cone(world: World2D, origin: Vector2, reach: float, half: float) -> v
 	get_parent().add_child(drawing)
 
 
-func _draw_splash(surface: Dictionary) -> void:
+func _draw_splash(strip: Dictionary) -> void:
 	var splash := WindSplash.new()
 	splash.sheet = splash_sheet
-	splash.charge = charge
-	splash.position = surface.position
-	splash.rotation = Vector2.UP.angle_to(surface.normal)
+	splash.reach = strip.reach
+	splash.left = strip.left
+	splash.right = strip.right
+	splash.transform = strip.transform
 	splash.z_index = z_index
 	get_parent().add_child(splash)
 

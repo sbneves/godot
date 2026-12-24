@@ -57,6 +57,8 @@ const COMBAT_ROWS := [
 	["wind/half_angle", "Min cone angle", "Quick tap, middle to side", 5.0, 80.0, 1.0, "deg"],
 	["wind/charged_half_angle", "Max cone angle", "Full charge, middle to side", 5.0, 80.0, 1.0, "deg"],
 	["wind/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
+	["wind/spread_reach", "Min ground spread", "Quick tap, to each side, also on walls", 0.0, 150.0, 1.0, "px"],
+	["wind/charged_spread_reach", "Max ground spread", "Full charge, to each side, also on walls", 0.0, 150.0, 1.0, "px"],
 	["wind/enemy_push", "Min enemy push", "Quick tap, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/charged_enemy_push", "Max enemy push", "Full charge, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/player_push", "Min knight push", "Quick tap, throws the knight", 0.0, 800.0, 5.0, "px/s"],

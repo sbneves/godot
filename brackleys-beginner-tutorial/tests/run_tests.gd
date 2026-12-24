@@ -78,6 +78,7 @@ func _run() -> void:
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
 	await _scenario("the wind cone gets those in it, not behind him or a wall", _test_wind_cone)
+	await _scenario("wind spreads along the ground, up to walls and ledges", _test_wind_spread)
 	await _scenario("the wind preview shows the cone and the recoil", _test_wind_preview)
 	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
 	await _scenario("wind in the air: only ground within reach throws him", _test_wind_air)
@@ -805,10 +806,21 @@ func _test_cone_drawing() -> void:
 	var splash_script: Script = load("res://player/wind_splash.gd")
 	var splash: Node2D = splash_script.new()
 	splash.sheet = spell.splash_sheet
-	var height := 0
-	for row in splash_script.HALF_WIDTHS.size():
-		height += splash_script.cell(row).y
-	_check(splash.sheet.get_height() == height, "splash sheet size")
+	_check(splash_script.REACHES[0] == int(spell.spread_reach) and splash_script.REACHES[-1] == int(spell.charged_spread_reach),
+		"splash drawn for the reaches in use")
+	image = splash.sheet.get_image()
+	column = splash_script.cell(splash_script.REACHES.size() - 1).x
+	top = 0
+	for row in splash_script.REACHES.size():
+		var size: Vector2i = splash_script.cell(row)
+		var used := Rect2i()
+		for frame in image.get_width() / column:
+			var part := image.get_region(Rect2i(frame * column, top, column, size.y)).get_used_rect()
+			used = part if used.size == Vector2i.ZERO else used.merge(part)
+		_check(used.end.x <= size.x and used.position.x <= 2 and used.end.x >= size.x - 2 and used.position.y <= 2,
+			"%d px splash fills its strip %s" % [splash_script.REACHES[row], used])
+		top += size.y
+	_check(image.get_height() == top, "splash sheet size")
 	spell.free()
 	for drawing: Node2D in [cone, splash]:
 		root.add_child(drawing)
@@ -1160,6 +1172,61 @@ func _test_wind_cone() -> void:
 			_check(slimes[spot].health == slimes[spot].max_health, what + ": not hurt")
 		for slime: Node2D in slimes.values():
 			slime.free()
+
+
+## Down at the ground, without aiming: the slimes beside him are thrown away too.
+func _test_wind_spread() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(400, 16))  # -200 to 200
+	_add_block(start + Vector2(130, -20), Vector2(8, 40))
+	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
+	# Where he stands, charged, the slimes around him and which ones are thrown;
+	# then how far the strip gets to the left and to the right.
+	for case: Array in [
+			[0.0, false, {-20: true, 20: true, 32: false}, 18.0, 18.0],
+			[0.0, true, {-50: true, -20: true, 20: true, 50: true, 66: false}, 52.0, 52.0],
+			[100.0, true, {-40: true, 15: true, 42: false}, 52.0, 26.0],
+			[-180.0, true, {-14: true, 40: true}, 20.0, 52.0]]:
+		var slimes := {}
+		player.global_position = start + Vector2(case[0], 0)
+		player.velocity = Vector2.ZERO
+		player._invulnerable_left = 99.0
+		for x: int in case[2]:
+			var slime: Node2D = scene.instantiate()
+			slime.speed = 0.0
+			slime.position = player.global_position + Vector2(x, 0)
+			_level().add_child(slime)
+			slimes[x] = slime
+		await _frames(20)
+		var what := "at %.0f, charged %s" % [case[0], case[1]]
+		Input.action_press("attack_wind")
+		await _frames(90 if case[1] else 3)
+		if case[1]:
+			var strip: PackedVector2Array = caster.global_transform * caster._line_strip
+			_check(strip.size() == 4 and absf(player.global_position.x - strip[0].x - case[3]) < 1.5
+				and absf(strip[3].x - player.global_position.x - case[4]) < 1.5, "%s: strip %s" % [what, strip])
+		Input.action_release("attack_wind")
+		_check(await _wait_event("player", "pushed (0.0, -%s" % ("450" if case[1] else "300")), what + ": jumps as before")
+		await _frames(2)
+		var splash: Node = player.get_parent().find_children("*", "WindSplash", false, false).back()
+		_check(splash != null and absf(splash.left - case[3]) < 1.5 and absf(splash.right - case[4]) < 1.5, what + ": drawn as far")
+		for x: int in slimes:
+			_check(slimes[x].is_stunned() == case[2][x], "%s: slime at %d thrown %s" % [what, x, slimes[x].is_stunned()])
+		await _frames(8)
+		for x: int in slimes:
+			if case[2][x]:
+				_check((slimes[x].global_position.x - player.global_position.x - x) * signf(x) > 3.0, "%s: slime at %d away from him" % [what, x])
+				_check(slimes[x].health == slimes[x].max_health, "not hurt")
+		await _wait_until(func(): return player.is_on_floor())
+		for slime: Node2D in slimes.values():
+			slime.free()
+	# Turned off in the Developer menu.
+	settings.set_tuning("wind/spread_reach", 0.0)
+	_check(caster._probe.spread(caster.get_world_2d(), {contact = start, normal = Vector2.UP}, 0.0).is_empty(), "0 = no spread")
+	settings.reset_tuning(["wind/spread_reach"] as Array[String])
 
 
 ## The preview is what will happen: the same outline, end and recoil.

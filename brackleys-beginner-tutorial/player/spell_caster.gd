@@ -78,6 +78,7 @@ var _line_hits := false
 ## Outline of a cone, in local coordinates (empty = a circle at the line's end),
 ## the speed it would throw him at (see Spell.aim()) and his flight then.
 var _line_area := PackedVector2Array()
+var _line_strip := PackedVector2Array()
 var _line_recoil := Vector2.ZERO
 var _flight := PackedVector2Array()
 ## Mouse: held on the game (not on a menu), where it went down (viewport
@@ -348,6 +349,7 @@ func _update_line() -> void:
 	_line_hits = path.hit
 	_line_end = to_local(path.position)
 	_line_area = global_transform.affine_inverse() * (path.area as PackedVector2Array)
+	_line_strip = global_transform.affine_inverse() * (path.strip as PackedVector2Array)
 	_line_recoil = path.recoil
 	_flight.clear()
 	if _line_recoil:
@@ -405,8 +407,10 @@ func _draw_line() -> void:
 		d += DOT_GAP
 	_draw_flight()
 	if _line_area:
-		WindCone.draw_fan(self, _line_area, Color(line_color, 0.14))
-		draw_polyline(_line_area + PackedVector2Array([_line_area[0]]), Color(line_color, 0.5), 1.0)
+		for outline: PackedVector2Array in [_line_area, _line_strip]:
+			if outline:
+				WindCone.draw_fan(self, outline, Color(line_color, 0.14))
+				draw_polyline(outline + PackedVector2Array([outline[0]]), Color(line_color, 0.5), 1.0)
 		return
 	draw_arc(_line_end, _probe.hit_radius, 0.0, TAU, 12, line_color, 1.0)
 	if _line_hits:

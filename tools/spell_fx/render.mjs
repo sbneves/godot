@@ -7,12 +7,11 @@
 //   node tools/spell_fx/render.mjs /some/where/pixelfx
 //
 // Each sheet has one row per size and one column per frame, as wide as the
-// largest size. Nothing is drawn outside the burst's radius or the cone, because
-// the drawing shows the area that the spell affects. The splash is the exception:
-// it only shows the wind meeting the ground.
+// largest size. Nothing is drawn outside the burst's radius, the cone or the strip
+// of the splash, because the drawing shows the area that the spell affects.
 // The sizes, MARGIN and FPS are also in the game, change both: RADII in
 // player/spell_blast.gd, LENGTHS and HALF_ANGLES in player/wind_cone.gd and
-// HALF_WIDTHS in player/wind_splash.gd.
+// REACHES and SPLASH_HEIGHT (HEIGHT) in player/wind_splash.gd.
 
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -24,7 +23,8 @@ import * as windSplash from "./wind_splash.mjs";
 const RADII = [18, 23, 29, 36, 44, 52];
 const LENGTHS = [36, 48, 60, 72, 84, 96];
 const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
-const HALF_WIDTHS = [14, 20, 26];
+const REACHES = [18, 26, 38, 52];
+const SPLASH_HEIGHT = 0.4;
 const MARGIN = 1;
 const FPS = 30;
 
@@ -83,10 +83,10 @@ const cone = (effect) => sheet(effect.duration, LENGTHS.map((length, i) => {
   };
 }));
 
-const splash = (effect) => sheet(effect.duration, HALF_WIDTHS.map((half) => ({
-  width: 2 * half, height: half, x: half, y: half,
+const splash = (effect) => sheet(effect.duration, REACHES.map((half) => ({
+  width: 2 * half, height: Math.floor(half * SPLASH_HEIGHT), x: half, y: Math.floor(half * SPLASH_HEIGHT),
   inside: () => true,
-  make: () => effect.create(fx, half),
+  make: () => effect.create(fx, half, half * SPLASH_HEIGHT),
 })));
 
 for (const [name, png] of [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)]]) {
