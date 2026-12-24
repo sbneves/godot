@@ -12,6 +12,7 @@ extends SceneTree
 const GAME := "res://game/game.tscn"
 const LEVEL_1 := "res://levels/level_01.tscn"
 const LEVEL_2 := "res://levels/level_02.tscn"
+const LEVEL_3 := "res://levels/level_03.tscn"
 ## The first level the game had. Not in the game anymore: most scenarios count on its ground,
 ## slimes and coins, so that the levels can change without breaking them.
 const TEST_LEVEL := "res://tests/test_level.tscn"
@@ -134,7 +135,8 @@ func _run() -> void:
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
-	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2]]:
+	await _scenario("lamps light the hero and the enemies, where they are painted", _test_lamps)
+	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2], ["level 3", LEVEL_3]]:
 		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
@@ -2629,7 +2631,7 @@ func _test_checkpoint_forgotten() -> void:
 
 
 func _test_checkpoints_safe() -> void:
-	for path: String in [LEVEL_1, LEVEL_2, TUTORIAL]:
+	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, TUTORIAL]:
 		game_state.start_level(path)
 		await _wait_event("scene", "game.tscn")
 		await _frames(60 * 12)
@@ -2930,7 +2932,7 @@ func _test_tutorial_keyboard() -> void:
 ## With `wind` it never jumps: it shoots quick wind at the ground, the only way up
 ## on touch.
 ## Every tile that he can touch is drawn, and nothing that looks like the slab he walks on
-## is over the gaps: tools/scenery/moonlight.py and cathedral.py make both from the same map.
+## is over the gaps: tools/scenery/moonlight.py, cathedral.py and village.py make both from the same map.
 func _test_level_picture(path: String) -> void:
 	await _start(path)
 	var ground: TileMapLayer = _level().get_node("Ground")
@@ -2973,6 +2975,31 @@ func _test_backdrops(path: String) -> void:
 				if strip.is_sky:
 					_check(area.position.y <= view.position.y + 0.1, "sky from the top, %s" % screen)
 	root.size = size
+	await _back_to_test_level()
+
+
+func _test_lamps() -> void:
+	await _start(LEVEL_3)
+	var hero: Node2D = _player().get_node("AnimatedSprite2D/Hero")
+	var sprite: Sprite2D = _level().get_node("GroundPicture")
+	var picture := sprite.texture.get_image()
+	var lamps := get_nodes_in_group("lamps")
+	_check(lamps.size() > 5, "%d lamps" % lamps.size())
+	for lamp: Node2D in lamps:
+		var flame := picture.get_pixelv(Vector2i(lamp.global_position - sprite.global_position))
+		_check(flame.get_luminance() > 0.8, "%s is on a painted flame (%s)" % [lamp.name, flame])
+	for side: float in [-1.0, 1.0]:
+		var lamp: Node2D = lamps[0]
+		_player().global_position = lamp.global_position + Vector2(-20.0 * side, 36.0)
+		_bot_move(side)
+		await _frames(3)
+		_bot_move(0.0)
+		await _frames(2)
+		var place: Vector2 = hero.material.get_shader_parameter("lamp_place")
+		_check(hero.material.get_shader_parameter("lamp_glow").x > 0.0, "it shines on him")
+		_check(place.x > 5.0 and place.y < -10.0, "in front of him, above, looking to %d (%s)" % [side, place])
+	var enemy: Node2D = get_nodes_in_group("enemies")[0]
+	_check(enemy.get_node("AnimatedSprite2D").material.get_shader_parameter("lamp_glow").x > 0.0, "and on the enemies")
 	await _back_to_test_level()
 
 

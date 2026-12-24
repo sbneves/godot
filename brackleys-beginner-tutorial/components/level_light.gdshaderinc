@@ -6,6 +6,11 @@ uniform float brightness = 1.0;
 uniform vec3 moon_light = vec3(0.0);
 uniform float moon_side = 1.0;
 
+// The nearest lamp (objects/lamp.gd): where it is, in the coordinates of the sprite.
+uniform vec2 lamp_place;
+uniform vec3 lamp_glow = vec3(0.0);
+uniform float lamp_reach = 1.0;
+
 float luminance_of(vec3 color) {
 	return dot(color, vec3(0.3, 0.59, 0.11));
 }
@@ -28,6 +33,19 @@ float moon_edge(float next, float after_next, float bright) {
 		return 0.0;
 	}
 	return 0.25 + 1.1 * min(bright, 0.5);
+}
+
+// Light from a point close by, in steps, as pixel art; stronger on the side turned to it.
+vec3 from_source(vec2 pixel, vec2 middle, vec2 source, vec3 glow, float reach) {
+	vec2 towards = normalize(source - middle + vec2(0.001));
+	float light = clamp(1.0 - distance(pixel, source) / reach, 0.0, 1.0);
+	light *= clamp(0.55 + dot(pixel - middle, towards) / 14.0, 0.1, 1.2);
+	return glow * floor(light * 6.0 + 0.5) / 6.0;
+}
+
+// How much of that light a pixel gives back: the dark outline almost none.
+float takes_light(float bright) {
+	return bright < 0.05 ? 0.03 : 0.14 + 1.1 * bright;
 }
 
 vec3 in_level_light(vec3 color, vec4 neighbors) {

@@ -134,6 +134,8 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O dono quer uma fase para cada um dos cinco cenários aprovados: luar (esta), catedral em ruínas, vila abandonada, cripta iluminada só pelo fogo e lua de sangue.
 - **As fases atuais são templates** (pedido do dono): servem para testar o visual; as versões finais serão bem mais longas e com várias mudanças.
 - **Fase 2**, `levels/level_02.tscn`, a catedral em ruínas: 156 tiles (nave, buraco onde o sino caiu, cruzeiro sobre um pilar, coro com o órgão, altar sob a rosácea), 7 slimes, 4 checkpoints. Mesmo esquema da fase 1, com `tools/scenery/cathedral.py`. O que os cenários têm em comum (mapa, pedra do chão, blocos) está em `tools/scenery/stage.py`: para uma fase nova, copie `cathedral.py` e a cena.
+- **Fase 3**, `levels/level_03.tscn`, a vila abandonada: 164 tiles (praça do poço, casas, ponte quebrada, moinho, igreja), 9 slimes, 5 checkpoints, com `tools/scenery/village.py`.
+- **Lampiões** (`objects/lamp.gd`, `Lamp`): a chama e a luz no cenário são pintadas pelo script (`LAMPS`, `Layer.lamp()`); o nó `Lamp` na cena, no mesmo lugar (há um teste), ilumina o personagem e os inimigos. Só o mais próximo de cada um conta. Precisa de `light` no `Level`.
 - Faixa de fundo mais alta que a tela (paredes e pilares): desenhe linhas a mais em cima e ponha a quantidade em `above` do `Backdrop`.
 - Não ponha um checkpoint na mesma plataforma de um inimigo (há um teste).
 - A fase 1 antiga virou `tests/test_level.tscn`, fora do jogo e da exportação: a maioria dos testes usa o chão, os slimes e as moedas dela. Assim as fases do jogo podem mudar sem quebrar os testes.

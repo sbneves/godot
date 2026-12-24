@@ -88,6 +88,8 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_flash(delta)
+	if Level.current_light and _flash_material:
+		Lamp.light($AnimatedSprite2D, _flash_material)
 	_follow_ride()
 	# Also when dead: the killing blow throws it too.
 	_update_knockback(delta)
