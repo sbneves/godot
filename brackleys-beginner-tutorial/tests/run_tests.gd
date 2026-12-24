@@ -11,6 +11,9 @@ extends SceneTree
 
 const GAME := "res://game/game.tscn"
 const LEVEL_1 := "res://levels/level_01.tscn"
+## The first level the game had. Not in the game anymore: most scenarios count on its ground,
+## slimes and coins, so that the levels can change without breaking them.
+const TEST_LEVEL := "res://tests/test_level.tscn"
 const MAIN_MENU := "res://ui/main_menu.tscn"
 ## Most waits are short; the death timer needs ~2 s (120 frames).
 const DEFAULT_TIMEOUT := 180
@@ -38,7 +41,7 @@ func _run() -> void:
 	settings.persist = false
 	settings.load_settings()
 
-	game_state.start_level(LEVEL_1)
+	game_state.start_level(TEST_LEVEL)
 	await _wait_event("scene", "game.tscn")
 	await _scenario("menu level buttons open each level", _test_menu_levels)
 	await _scenario("game scene loads the level and spawns the knight", _test_level_loaded)
@@ -125,8 +128,13 @@ func _run() -> void:
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
-	await _scenario("the level can be played from start to goal", _test_playthrough.bind(false))
-	await _scenario("the level can be played with quick wind instead of jumps", _test_playthrough.bind(true))
+	await _scenario("level 1: the stone in the picture is where the ground is", _test_level_picture)
+	await _scenario("level 1: the background covers any screen", _test_backdrops)
+	await _scenario("level 1: its light is on the hero and the enemies", _test_level_light)
+	await _scenario("level 1 can be played from start to goal", _test_playthrough.bind(LEVEL_1, false))
+	await _scenario("level 1 can be played with quick wind instead of jumps", _test_playthrough.bind(LEVEL_1, true))
+	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
+	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
 
 	print("\n%d failure(s)" % failures.size())
 	for f in failures:
@@ -205,7 +213,7 @@ func _test_sandbox_combat() -> void:
 	for dir: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
 		_check(not _ray(center, center + dir * 400.0).is_empty(), "wall towards %s" % dir)
 	_check(not _ray(Vector2(180, -20), Vector2(180, -400)).is_empty(), "closed at the top")
-	await _back_to_level_1()
+	await _back_to_test_level()
 
 
 func _test_sandbox_movement() -> void:
@@ -246,12 +254,12 @@ func _test_sandbox_movement() -> void:
 		_check((player.global_position.y < -30.0) == gap[2], "gap of %d tiles %s" % [
 			gap[1] - gap[0], "crossed" if gap[2] else "too far"])
 		await _frames(10)
-	await _back_to_level_1()
+	await _back_to_test_level()
 
 
 ## The scenarios that load GAME directly expect level 1.
-func _back_to_level_1() -> void:
-	game_state.start_level(LEVEL_1)
+func _back_to_test_level() -> void:
+	game_state.start_level(TEST_LEVEL)
 	await _wait_event("scene", "game.tscn")
 
 
@@ -535,7 +543,7 @@ func _test_death_music() -> void:
 
 
 func _test_score_reset() -> void:
-	game_state.start_level(LEVEL_1)
+	game_state.start_level(TEST_LEVEL)
 	await _wait_event("scene", "game.tscn")
 	await _frames(2)
 	var coin: Node2D = _level().get_node("Coins/Coin")
@@ -742,7 +750,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 13, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 14, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -2477,7 +2485,7 @@ func _test_checkpoint_forgotten() -> void:
 				_check(await _wait_event("menu", "level complete"), "screen opened")
 				current_scene.get_node("LevelComplete/%AgainButton").pressed.emit()
 			"menu":
-				game_state.start_level(LEVEL_1)
+				game_state.start_level(TEST_LEVEL)
 		_check(await _wait_event("scene", "game.tscn"), "level loaded")
 		await _frames(2)
 		var spawn: Vector2 = _level().get_node("PlayerSpawn").global_position
@@ -2497,7 +2505,7 @@ func _test_checkpoints_safe() -> void:
 				and _player().global_position.distance_to(checkpoint.global_position) < 2.0,
 				"%s %s is on the ground (%s)" % [path.get_file(), checkpoint.name, _player().global_position])
 			_check(_player().health == _player().stats.max_health, "%s %s is safe" % [path.get_file(), checkpoint.name])
-	await _back_to_level_1()
+	await _back_to_test_level()
 
 
 func _test_checkpoint_gate() -> void:
@@ -2538,7 +2546,7 @@ func _start_tutorial(touch := true) -> void:
 func _end_tutorial() -> void:
 	_bot_move(0.0)
 	Input.emulate_touch_from_mouse = false
-	await _back_to_level_1()
+	await _back_to_test_level()
 
 
 ## Puts the knight on the ground at a tile and height.
@@ -2785,8 +2793,76 @@ func _test_tutorial_keyboard() -> void:
 ## impossible: the failure message says where the bot stopped.
 ## With `wind` it never jumps: it shoots quick wind at the ground, the only way up
 ## on touch.
-func _test_playthrough(wind: bool) -> void:
-	await _load(GAME)
+## Every tile that he can touch is drawn, and nothing that looks like the slab he walks on
+## is over the gaps: tools/scenery/moonlight.py makes both from the same map.
+func _test_level_picture() -> void:
+	await _start(LEVEL_1)
+	var ground: TileMapLayer = _level().get_node("Ground")
+	var sprite: Sprite2D = _level().get_node("GroundPicture")
+	var picture := sprite.texture.get_image()
+	var missing := 0
+	for cell in ground.get_used_cells():
+		var at := Vector2i(ground.to_global(ground.map_to_local(cell)) - sprite.global_position)
+		if picture.get_pixelv(at).a < 1.0:
+			missing += 1
+	_check(ground.get_used_cells().size() > 500 and missing == 0, "%d tiles without a picture" % missing)
+	var pale := 0
+	for x in range(int(ground.get_used_rect().end.x)):
+		for y in range(-6, 6):
+			var cell := Vector2i(x, y)
+			if ground.get_cell_source_id(cell) >= 0 and ground.get_cell_source_id(cell + Vector2i.UP) < 0:
+				var corner := Vector2i(cell * 16) - Vector2i(sprite.position)
+				for i in 16:
+					if picture.get_pixelv(corner + Vector2i(i, 0)).get_luminance() > 0.2:
+						pale += 1
+				_check(pale >= 8, "pale edge on the tile %s" % cell)
+				pale = 0
+
+
+func _test_backdrops() -> void:
+	await _start(LEVEL_1)
+	var player := _player()
+	var size := root.size
+	for screen: Vector2i in [Vector2i(1152, 648), Vector2i(1408, 648), Vector2i(1152, 864), Vector2i(2304, 648)]:
+		root.size = screen
+		for x: float in [60.0, 1500.0, 2990.0]:
+			player.global_position = Vector2(x, -40.0)
+			current_scene.camera.reset_smoothing()
+			await _frames(3)
+			for strip: Sprite2D in _level().get_node("Background").get_children():
+				var view: Rect2 = strip.get_canvas_transform().affine_inverse() * strip.get_viewport_rect()
+				var area := Rect2(strip.global_position, strip.region_rect.size * strip.scale)
+				_check(area.position.x <= view.position.x + 0.1 and area.end.x >= view.end.x - 0.1 \
+					and area.end.y >= view.end.y - 0.1, "%s covers %s at x=%d" % [strip.name, screen, x])
+				if strip.is_sky:
+					_check(area.position.y <= view.position.y + 0.1, "sky from the top, %s" % screen)
+	root.size = size
+	await _back_to_test_level()
+
+
+func _test_level_light() -> void:
+	await _start(LEVEL_1)
+	var hero := _player().get_node("AnimatedSprite2D/Hero")
+	_check(hero.material != null and hero.material.get_shader_parameter("has_light"), "light on the hero")
+	for enemy in get_nodes_in_group("enemies"):
+		_check(enemy.get_node("AnimatedSprite2D").material.get_shader_parameter("has_light") == true, "light on %s" % enemy.name)
+	# The shader knows his body from the hands and effects by the size of the sheet.
+	for sheet: Texture2D in hero.TEXTURES:
+		_check(sheet == hero.BODY or sheet.get_size() != hero.BODY.get_size(), "his body has a size of its own")
+	await _start(TUTORIAL)
+	_check(_player().get_node("AnimatedSprite2D/Hero").material == null, "no light in a level without it")
+	_check(get_nodes_in_group("enemies")[0].get_node("AnimatedSprite2D").material.get_shader_parameter("has_light") != true, "nor on its enemies")
+	await _back_to_test_level()
+
+
+func _start(path: String) -> void:
+	game_state.start_level(path)
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+
+
+func _test_playthrough(path: String, wind: bool) -> void:
+	await _start(path)
 	var player := _player()
 	var jump_target: Node2D = null  # what the knight is jumping to...
 	var jump_offset := Vector2.ZERO  # ...and the landing point relative to it

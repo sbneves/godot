@@ -81,6 +81,8 @@ func _ready() -> void:
 		# One material per enemy, so only the one that was hit flashes.
 		_flash_material = ShaderMaterial.new()
 		_flash_material.shader = FLASH_SHADER
+		if Level.current_light:
+			Level.current_light.apply(_flash_material)
 		sprite.material = _flash_material
 
 

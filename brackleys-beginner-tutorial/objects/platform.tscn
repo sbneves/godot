@@ -2,6 +2,7 @@
 
 [ext_resource type="Texture2D" uid="uid://dp7bnpfnnfm4x" path="res://assets/sprites/platforms.png" id="1_ba0x2"]
 [ext_resource type="Script" uid="uid://bbnwbuh3lcbw1" path="res://objects/platform.gd" id="1_nlgqw"]
+[ext_resource type="Script" path="res://objects/platform_sprite.gd" id="2_sprite"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_li2ur"]
 size = Vector2(30, 8)
@@ -10,6 +11,7 @@ size = Vector2(30, 8)
 script = ExtResource("1_nlgqw")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=974528357]
+script = ExtResource("2_sprite")
 texture = ExtResource("1_ba0x2")
 region_enabled = true
 region_rect = Rect2(17, 1, 30, 8)
