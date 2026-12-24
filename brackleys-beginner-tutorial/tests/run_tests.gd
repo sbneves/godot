@@ -161,6 +161,7 @@ func _test_menu_levels() -> void:
 		_check(_level().scene_file_path == path, "loaded %s" % path)
 		if path in game_state.SANDBOXES:
 			_check(not game_state.has_next_level(), "a sandbox has no next level")
+	await _back_to_test_level()
 
 
 func _test_sandbox_combat() -> void:
@@ -550,7 +551,7 @@ func _test_no_music() -> void:
 	await _tap_action("pause")
 	await _tap_action("pause")
 	# Back to the level the other scenarios start in.
-	await _back_to_level_1()
+	await _back_to_test_level()
 
 
 ## The game has no track for now, so this one borrows a sound.
