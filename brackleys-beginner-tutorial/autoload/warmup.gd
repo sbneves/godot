@@ -13,8 +13,8 @@ const SPELLS: Array[PackedScene] = [
 ]
 const WIND_SPELL := preload("res://player/wind_spell.tscn")
 const WIND_GUST := preload("res://player/wind_gust.tscn")
-## Kept here, they stay loaded and so stay decoded. The music is not in the
-## list: it starts with the menu.
+## Kept here, they stay loaded and so stay decoded. Music does not
+## belong here: it starts with the menu.
 const SOUNDS: Array[AudioStream] = [
 	preload("res://assets/sounds/coin.wav"),
 	preload("res://assets/sounds/checkpoint.wav"),
