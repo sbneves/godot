@@ -21,20 +21,13 @@ void vertex() {
 	place = VERTEX;
 }
 
-// In steps, as pixel art; stronger on the side turned to the hand.
-vec3 from_hand(vec2 pixel, vec2 hand, vec3 glow, float reach) {
-	vec2 towards = normalize(hand - MIDDLE + vec2(0.001));
-	float light = clamp(1.0 - distance(pixel, hand) / reach, 0.0, 1.0);
-	light *= clamp(0.55 + dot(pixel - MIDDLE, towards) / 14.0, 0.1, 1.2);
-	return glow * floor(light * 6.0 + 0.5) / 6.0;
-}
-
 void fragment() {
 	if (has_light && distance(1.0 / TEXTURE_PIXEL_SIZE, body_size) < 1.0) {
 		float bright = luminance_of(COLOR.rgb);
 		vec2 pixel = floor(place) + 0.5;
-		vec3 magic = max(from_hand(pixel, near_hand, near_glow, hand_reach * 0.7), from_hand(pixel, far_hand, far_glow, hand_reach));
+		vec3 magic = max(from_source(pixel, MIDDLE, near_hand, near_glow, hand_reach * 0.7), from_source(pixel, MIDDLE, far_hand, far_glow, hand_reach));
+		magic = max(magic, from_source(pixel, MIDDLE, lamp_place, lamp_glow, lamp_reach));
 		COLOR.rgb = in_level_light(COLOR.rgb, NEIGHBORS(sign(dFdx(UV.x))))
-			+ magic * (bright < 0.05 ? 0.03 : 0.14 + 1.1 * bright);
+			+ magic * takes_light(bright);
 	}
 }

@@ -371,6 +371,7 @@ func _draw() -> void:
 	var far_in_front: bool = data[18] == 1
 	if material:
 		_light_body(near, far, data[16] != NONE)
+		Lamp.light(self, material, _side)
 	_draw_part(data, 0)
 	if not far_in_front:
 		_draw_hand(FAR, far, data[17])
