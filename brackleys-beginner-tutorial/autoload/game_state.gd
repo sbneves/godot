@@ -19,6 +19,7 @@ const GAME := "res://game/game.tscn"
 const LEVELS: Dictionary[String, String] = {
 	"res://levels/tutorial.tscn": "Tutorial",
 	"res://levels/level_01.tscn": "Level 1",
+	"res://levels/level_02.tscn": "Level 2",
 }
 ## Test levels: path -> title in the menu. They are not part of the game, so
 ## they never come up as the "next level".

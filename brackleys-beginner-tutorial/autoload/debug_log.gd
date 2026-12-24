@@ -3,6 +3,7 @@ extends Node
 ## play prints nothing. Turn it on with:
 ##   - headless / desktop: godot --path . -- --debug
 ##   - Web: add ?debug=1 to the page URL (lines go to the browser console)
+##   - previews with the crash log (tools/crash_log.js): always on
 ## Each line is one event, never one per frame, e.g.
 ##   [DBG f=245 t=4.08s] player: state NORMAL -> DAMAGE hp 2 -> 1 (Area2D)
 ## Tests can also set `enabled = true` and listen to the `logged` signal.
@@ -58,5 +59,6 @@ func _requested() -> bool:
 		return true
 	if OS.has_feature("web"):
 		var query = JavaScriptBridge.eval("window.location.search", true)
-		return query is String and "debug=1" in query
+		return query is String and "debug=1" in query \
+			or JavaScriptBridge.eval("String(window.crashLog)", true) == "true"
 	return false

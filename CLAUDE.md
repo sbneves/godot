@@ -30,6 +30,8 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - **Principal**: "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`) mostra **só a `main`**. Só é atualizado depois de um merge, com uma build exportada da `main` (slug + versão atual de `get_artifact`). Nunca publique a build de uma branch nele.
 - **Preview por PR**: todo PR que muda a jogabilidade ganha um artefato próprio, "Knight's Quest - PR N" (crie com `publish_files` sem slug e esse título). Novos pushes no PR atualizam esse mesmo artefato. Anote o link do preview na descrição do PR.
 
+- **Log de crash** (o dono não tem como ler o console do Safari): `CRASH_LOG=1 tools/export_web.sh godot` põe `tools/crash_log.js` na página. Ele liga o log de eventos, guarda as últimas linhas no aparelho e, se o jogo parar ou a página fechar sozinha, mostra-as com um botão "Copiar log" (há também um botão "log" embaixo da tela). Só em previews, nunca no artefato principal.
+
 ### Por que a exportação Web é diferente do padrão
 
 - A hospedagem do artefato limita cada arquivo a 32 MiB e só aceita certas extensões (não aceita `.pck` nem `.gz`). O `.wasm` do Godot tem ~39 MB.
@@ -73,7 +75,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - Cada evento é uma linha `[DBG f=<frame> t=<s>] <categoria>: <mensagem>`, só quando algo muda (nunca por frame). Categorias: `player` (estado NORMAL/DAMAGE/DEATH, animação, pulo, chão, dano com a origem), `input` (eixo do movimento, pulo e mira, de teclado ou toque), `coin`, `score`, `slime`, `spell`, `spawner`, `goal`, `checkpoint`, `gate`, `killzone`, `pause`, `menu`, `scene`, `touch`.
 - Para registrar algo novo: `Debug.event("categoria", "mensagem")`. Não use `print()` solto.
 - O estado do jogador fica em `player_state` (enum `PlayerState`); mude-o só por `set_state()`, que gera o evento.
-- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos e `-- --only=<texto>` para rodar só os cenários com esse texto no título). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
+- Cenários de teste: `godot --headless --fixed-fps 60 --path brackleys-beginner-tutorial -s res://tests/run_tests.gd` (acrescente `-- --verbose-events` para ver os eventos e `-- --only=<texto>` para rodar só os cenários com esse texto no título). Imprime PASS/FAIL e sai com código 1 se algo falhar. Rode depois de mexer na jogabilidade. `tests/` fica fora da exportação Web. Um erro de script no meio de um cenário conta como falha (`ScriptErrors`). Cenários que trocam de fase terminam com `_back_to_test_level()`. No script de teste, autoloads e `class_name` não compilam direto (use `root.get_node("GameState")` e tipos nativos como `CharacterBody2D`).
 
 ## Movimento do cavaleiro
 
@@ -121,6 +123,10 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - **Luz do cenário nos personagens** (pedido do dono): o recurso `LevelLight` (`levels/level_light.gd`) em `light` do `Level` define a cor do ambiente, a luz da lua e o alcance da luz das mãos. Os shaders `player/hero.gdshader` e `components/flash.gdshader` a aplicam com `components/level_light.gdshaderinc`. Só o corpo dele muda de cor: as mãos e os efeitos brilham por si. Fase sem `light` fica como antes.
 - `platform_skin` do `Level` troca o desenho das plataformas móveis e dos blocos (`objects/platform_sprite.gd`).
 - O dono quer uma fase para cada um dos cinco cenários aprovados: luar (esta), catedral em ruínas, vila abandonada, cripta iluminada só pelo fogo e lua de sangue.
+- **As fases atuais são templates** (pedido do dono): servem para testar o visual; as versões finais serão bem mais longas e com várias mudanças.
+- **Fase 2**, `levels/level_02.tscn`, a catedral em ruínas: 156 tiles (nave, buraco onde o sino caiu, cruzeiro sobre um pilar, coro com o órgão, altar sob a rosácea), 7 slimes, 4 checkpoints. Mesmo esquema da fase 1, com `tools/scenery/cathedral.py`. O que os cenários têm em comum (mapa, pedra do chão, blocos) está em `tools/scenery/stage.py`: para uma fase nova, copie `cathedral.py` e a cena.
+- Faixa de fundo mais alta que a tela (paredes e pilares): desenhe linhas a mais em cima e ponha a quantidade em `above` do `Backdrop`.
+- Não ponha um checkpoint na mesma plataforma de um inimigo (há um teste).
 - A fase 1 antiga virou `tests/test_level.tscn`, fora do jogo e da exportação: a maioria dos testes usa o chão, os slimes e as moedas dela. Assim as fases do jogo podem mudar sem quebrar os testes.
 - A bandeira (`objects/goal.tscn`) completa a fase; o fluxo está no `ARCHITECTURE.md`.
 - Slimes viram em paredes e também em beiradas, então podem ficar em qualquer plataforma.

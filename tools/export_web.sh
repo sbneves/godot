@@ -3,6 +3,8 @@
 # for hosting where files must stay under 32 MiB: the .wasm is gzipped and a
 # small fetch shim in index.html decompresses it in the browser.
 # Usage: tools/export_web.sh [path-to-godot-binary]
+# With CRASH_LOG=1 (previews only) the page also records what happened before a
+# crash and shows it with a copy button: see tools/crash_log.js.
 set -euo pipefail
 GODOT="${1:-${GODOT:-godot}}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -71,4 +73,12 @@ if js.count(old) != 1:
     sys.exit("export_web.sh: getAudioBuffer not found in index.js, audio patch not applied")
 open(p, "w", encoding="utf-8").write(js.replace(old, "getAudioBuffer(){return this._audioBuffer}"))
 PY
+if [ "${CRASH_LOG:-0}" = 1 ]; then
+python3 - "$OUT/index.html" "$ROOT/tools/crash_log.js" <<'PY'
+import sys
+html = open(sys.argv[1], encoding="utf-8").read()
+script = "</title>\n<script>\n" + open(sys.argv[2], encoding="utf-8").read() + "</script>"
+open(sys.argv[1], "w", encoding="utf-8").write(html.replace("</title>", script, 1))
+PY
+fi
 echo "Web build ready in $OUT"
