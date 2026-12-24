@@ -90,13 +90,15 @@ def leg(hip, foot, near, flat):
 
 
 def standing_leg(hip, foot, near):
-    """Almost straight, the whole boot on the ground, its toe ahead."""
+    """The whole boot on the ground, its toe ahead. The back leg is one straight line from the hip,
+    boot included; the front one, with the knee a little bent, has the shin upright."""
     layer = {}
     trousers, boot, sole = NEAR_LEG if near else FAR_LEG
     x, y = math.floor(foot[0]), math.floor(foot[1])
-    segment(layer, hip, (x + .5, y - 3), trousers, 2)
-    for dy in range(-3, 1):
-        layer.update({(x, y + dy): boot, (x + 1, y + dy): boot})
+    top = math.floor(hip[1])
+    for row in range(top, y + 1):
+        left = round(hip[0] + (x - hip[0]) * (min(1, (row - top) / (y - 3 - top)) if not near else (row - top) / (y - top)))
+        layer[(left, row)] = layer[(left + 1, row)] = boot if row > y - 4 else trousers
     layer[(x + 2, y)] = layer[(x + 3, y)] = sole
     layer[(x + 2, y - 1)] = boot
     return layer
