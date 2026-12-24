@@ -30,6 +30,8 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - **Principal**: "Knight's Quest" (slug `ff6f10b5-6bc5-4c62-ba04-15727ca8a1fe`) mostra **só a `main`**. Só é atualizado depois de um merge, com uma build exportada da `main` (slug + versão atual de `get_artifact`). Nunca publique a build de uma branch nele.
 - **Preview por PR**: todo PR que muda a jogabilidade ganha um artefato próprio, "Knight's Quest - PR N" (crie com `publish_files` sem slug e esse título). Novos pushes no PR atualizam esse mesmo artefato. Anote o link do preview na descrição do PR.
 
+- **Log de crash** (o dono não tem como ler o console do Safari): `CRASH_LOG=1 tools/export_web.sh godot` põe `tools/crash_log.js` na página. Ele liga o log de eventos, guarda as últimas linhas no aparelho e, se o jogo parar ou a página fechar sozinha, mostra-as com um botão "Copiar log" (há também um botão "log" embaixo da tela). Só em previews, nunca no artefato principal.
+
 ### Por que a exportação Web é diferente do padrão
 
 - A hospedagem do artefato limita cada arquivo a 32 MiB e só aceita certas extensões (não aceita `.pck` nem `.gz`). O `.wasm` do Godot tem ~39 MB.
