@@ -187,6 +187,7 @@ layout_mode = 2
 [node name="SfxPreview" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true
 stream = ExtResource("4_coin")
+volume_db = -8.0
 bus = &"SFX"
 
 [connection signal="pressed" from="CenterContainer/VBoxContainer/ResumeButton" to="." method="_on_resume_button_pressed"]

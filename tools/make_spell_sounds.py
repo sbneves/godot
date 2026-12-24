@@ -136,6 +136,10 @@ def wind_charge(rng):
     save("wind_charge.wav", seamless(raw, length), 0.32, 0.5)
 
 
+# The fire is a little louder than the wind, but no louder than the rest of the
+# game: about the loudness of the hurt and checkpoint sounds at full charge.
+
+
 def fire_cast(rng):
     """A flame that lights up and flies off: "fwoosh", falling in pitch."""
     length = 0.38
@@ -143,7 +147,7 @@ def fire_cast(rng):
     roar = band(noise(length, rng), lambda t: 420.0 - 400.0 * t, 1.5)
     sparks = crackle(length, 60, rng)
     body = mix((1.0, flame), (0.8, roar), (0.3, sparks))
-    save("fire_cast.wav", shape(body, swell(0.02, length, 1.6)), 0.5, 2.0)
+    save("fire_cast.wav", shape(body, swell(0.02, length, 1.6)), 0.25, 2.0)
 
 
 def fire_burst(rng):
@@ -154,7 +158,7 @@ def fire_burst(rng):
     body = shape(mix((1.0, blast), (1.0, rumble)), swell(0.004, length, 3.0))
     embers = shape(crackle(length, 70, rng), swell(0.12, length, 1.3))
     kick = thump(len(body), 55.0, 190.0, 11.0)
-    save("fire_burst.wav", mix((1.0, body), (0.6, kick), (0.22, embers)), 0.6, 3.0)
+    save("fire_burst.wav", mix((1.0, body), (0.6, kick), (0.22, embers)), 0.3, 3.0)
 
 
 def fire_charge(rng):
@@ -167,7 +171,7 @@ def fire_charge(rng):
     roar = band(noise(total, rng), lambda t: 480.0 + 90.0 * flicker(t), 1.2)
     raw = shape(roar, lambda t: 0.75 + 0.25 * flicker(t))
     raw = mix((1.0, raw), (0.45, crackle(total, 28, rng)))
-    save("fire_charge.wav", seamless(raw, length), 0.6, 2.5)
+    save("fire_charge.wav", seamless(raw, length), 0.3, 2.5)
 
 
 if __name__ == "__main__":
