@@ -153,6 +153,22 @@ func hands() -> Array[int]:
 	return _hands
 
 
+## How many hands hold each element and shine: fire, wind.
+func shine() -> Vector2:
+	var count := Vector2.ZERO
+	if not _sputtering():
+		for element in _hands:
+			if element != NONE:
+				count[element] += 1.0
+	return count
+
+
+## Charge of the ball in his hands, 0 to 1.
+func charge() -> float:
+	var caster := _charging_caster()
+	return caster.charge() if caster else 0.0
+
+
 ## 1 = right, -1 = left.
 func side() -> float:
 	return _side
