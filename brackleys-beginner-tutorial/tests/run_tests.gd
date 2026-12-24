@@ -11,6 +11,7 @@ extends SceneTree
 
 const GAME := "res://game/game.tscn"
 const LEVEL_1 := "res://levels/level_01.tscn"
+const LEVEL_2 := "res://levels/level_02.tscn"
 ## The first level the game had. Not in the game anymore: most scenarios count on its ground,
 ## slimes and coins, so that the levels can change without breaking them.
 const TEST_LEVEL := "res://tests/test_level.tscn"
@@ -41,6 +42,7 @@ func _run() -> void:
 	settings.persist = false
 	settings.load_settings()
 
+	OS.add_logger(ScriptErrors.new(self))
 	game_state.start_level(TEST_LEVEL)
 	await _wait_event("scene", "game.tscn")
 	await _scenario("menu level buttons open each level", _test_menu_levels)
@@ -128,11 +130,12 @@ func _run() -> void:
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
-	await _scenario("level 1: the stone in the picture is where the ground is", _test_level_picture)
-	await _scenario("level 1: the background covers any screen", _test_backdrops)
-	await _scenario("level 1: its light is on the hero and the enemies", _test_level_light)
-	await _scenario("level 1 can be played from start to goal", _test_playthrough.bind(LEVEL_1, false))
-	await _scenario("level 1 can be played with quick wind instead of jumps", _test_playthrough.bind(LEVEL_1, true))
+	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2]]:
+		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
+		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
+		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
+		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false))
+		await _scenario("%s can be played with quick wind instead of jumps" % level[0], _test_playthrough.bind(level[1], true))
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
 
@@ -160,6 +163,7 @@ func _test_menu_levels() -> void:
 		_check(_level().scene_file_path == path, "loaded %s" % path)
 		if path in game_state.SANDBOXES:
 			_check(not game_state.has_next_level(), "a sandbox has no next level")
+	await _back_to_test_level()  # the next scenarios load the level that was picked last
 
 
 func _test_sandbox_combat() -> void:
@@ -2494,7 +2498,7 @@ func _test_checkpoint_forgotten() -> void:
 
 
 func _test_checkpoints_safe() -> void:
-	for path: String in [LEVEL_1, TUTORIAL]:
+	for path: String in [LEVEL_1, LEVEL_2, TUTORIAL]:
 		game_state.start_level(path)
 		await _wait_event("scene", "game.tscn")
 		await _frames(2)
@@ -2794,9 +2798,9 @@ func _test_tutorial_keyboard() -> void:
 ## With `wind` it never jumps: it shoots quick wind at the ground, the only way up
 ## on touch.
 ## Every tile that he can touch is drawn, and nothing that looks like the slab he walks on
-## is over the gaps: tools/scenery/moonlight.py makes both from the same map.
-func _test_level_picture() -> void:
-	await _start(LEVEL_1)
+## is over the gaps: tools/scenery/moonlight.py and cathedral.py make both from the same map.
+func _test_level_picture(path: String) -> void:
+	await _start(path)
 	var ground: TileMapLayer = _level().get_node("Ground")
 	var sprite: Sprite2D = _level().get_node("GroundPicture")
 	var picture := sprite.texture.get_image()
@@ -2819,13 +2823,13 @@ func _test_level_picture() -> void:
 				pale = 0
 
 
-func _test_backdrops() -> void:
-	await _start(LEVEL_1)
+func _test_backdrops(path: String) -> void:
+	await _start(path)
 	var player := _player()
 	var size := root.size
 	for screen: Vector2i in [Vector2i(1152, 648), Vector2i(1408, 648), Vector2i(1152, 864), Vector2i(2304, 648)]:
 		root.size = screen
-		for x: float in [60.0, 1500.0, 2990.0]:
+		for x: float in [60.0, 1500.0, _level().camera_limit_right - 50.0]:
 			player.global_position = Vector2(x, -40.0)
 			current_scene.camera.reset_smoothing()
 			await _frames(3)
@@ -2840,8 +2844,8 @@ func _test_backdrops() -> void:
 	await _back_to_test_level()
 
 
-func _test_level_light() -> void:
-	await _start(LEVEL_1)
+func _test_level_light(path: String) -> void:
+	await _start(path)
 	var hero := _player().get_node("AnimatedSprite2D/Hero")
 	_check(hero.material != null and hero.material.get_shader_parameter("has_light"), "light on the hero")
 	for enemy in get_nodes_in_group("enemies"):
@@ -2912,6 +2916,19 @@ func _test_playthrough(path: String, wind: bool) -> void:
 	_check(_checkpoints().all(func(c): return c.is_active), "every checkpoint is on the way")
 	_check(done, "goal reached (stopped at %s, tile %d, hp %d)" % [
 		player.global_position.round(), int(player.global_position.x / 16), player.health])
+
+
+## A script error stops a scenario halfway without failing any check, so it counts as a failure.
+class ScriptErrors extends Logger:
+	var tests: SceneTree
+
+	func _init(run: SceneTree) -> void:
+		tests = run
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String,
+			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			tests.failures.append("%s: script error at %s:%d: %s" % [tests.current, file, line, rationale if rationale else code])
 
 
 # --- helpers -----------------------------------------------------------------

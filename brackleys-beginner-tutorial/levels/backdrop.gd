@@ -12,6 +12,9 @@ const VIEW_HEIGHT := 162.0
 @export var scroll := Vector2(0.5, 0.2)
 ## The sky: it always covers the whole screen, from the top.
 @export var is_sky := false
+## Rows of the picture above the top of a VIEW_HEIGHT screen, for strips so tall that they
+## would show where they end when the camera climbs or the screen is taller, px.
+@export var above := 0.0
 
 
 func _ready() -> void:
@@ -35,6 +38,6 @@ func _follow() -> void:
 		scale = Vector2.ONE * maxf(1.0, view.size.y / size.y)
 	else:
 		var climbed := level.camera_limit_bottom - view.end.y if level else 0.0
-		top = view.size.y - VIEW_HEIGHT + climbed * scroll.y
+		top = view.size.y - VIEW_HEIGHT + climbed * scroll.y - above
 	position = Vector2(view.position.x - fposmod(view.position.x * scroll.x, size.x), view.position.y + top)
 	region_rect = Rect2(0.0, 0.0, size.x + ceilf(view.size.x), size.y)

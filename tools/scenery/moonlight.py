@@ -3,11 +3,12 @@ sees and the stone he touches are always the same.
     python3 tools/scenery/moonlight.py
 Writes the ground tiles of levels/level_01.tscn (collision only, invisible) and assets/scenery/moonlight/*.png.
 Everything else in the level (enemies, coins, checkpoints, blocks) is placed by hand in the .tscn."""
-import base64, re, struct, sys
+import sys
 sys.dont_write_bytecode = True
 from pathlib import Path
 import pix
 from pix import *
+from stage import *
 
 GAME = Path(__file__).resolve().parents[2] / 'brackleys-beginner-tutorial'
 OUT, LEVEL = GAME / 'assets/scenery/moonlight', GAME / 'levels/level_01.tscn'
@@ -24,59 +25,12 @@ TERRAIN = [
 BRIDGE = [(76, 83), (85, 92)]             # only 2 tiles thick, on pillars
 TILES, BOTTOM = 190, 7                    # width, and the row where the ground ends
 TOP = -160                                # y of the top row of the picture in the level
-TILE = (6, 1)                             # any solid tile of world_tiles.tres: it isn't seen
 
 AIR = '071017 0b1a22 11262f 1a363e 28494f 3c6264 5b8481 86aba0 b9d2bd e6efd6'
 STONE = '030608 05090c 081015 0d1a20 14272d 21403f 3f6a66 7fa89b c6dcc4'
 
 
-def cells():
-    out = set()
-    for a, b, h in TERRAIN:
-        rows = 2 if (a, b) in BRIDGE else 99
-        out |= {(x, y) for x in range(a, b) for y in range(2 - h, min(BOTTOM, 2 - h + rows))}
-    return out
-
-
-def height(x):
-    return max([h for a, b, h in TERRAIN if a <= x < b and h < 9], default=None)
-
-
-def write_tiles():
-    data = struct.pack('<H', 0) + b''.join(struct.pack('<hhHHHH', x, y, 0, *TILE, 0) for x, y in sorted(cells()))
-    text = LEVEL.read_text()
-    new, n = re.subn(r'(\[node name="Ground" type="TileMapLayer".*?tile_map_data = PackedByteArray\(")[^"]*', lambda m: m[1] + base64.b64encode(data).decode(), text, count=1, flags=re.S)
-    assert n == 1, 'no Ground layer in the level'
-    LEVEL.write_text(new)
-
-
-# --- buildings
-def tower(L, x, w, top, seed, base, kind='broken', bh=4, bw=7, light=1, gloom=0., wins=2, bottom=None):
-    """A tower or stretch of wall whose top is a spire, battlements or rubble. light: side of the moon."""
-    r = np.random.default_rng(seed)
-    H, XX, YY = pix.H, pix.XX, pix.YY
-    x0, x1, bottom = x - w // 2, x + (w + 1) // 2, bottom or H
-    if kind == 'broken':
-        body = broken(x0, x1, top, w * .5, seed, 4, (0, w * .9) if light < 0 else (w * .9, 0))
-    else:
-        body = L.box(x0, top, x1, H) | L.box(x0 - 2, top, x1 + 2, top + 4)
-    if kind == 'crenel':
-        for i in range(x0 - 2, x1 + 2, 5):
-            if r.random() < .8: body |= L.box(i, top - 4, i + 3, top)
-    if kind == 'spire':
-        tip = top - w * r.uniform(1.5, 2.1)
-        body |= L.poly([(x0 - 2, top), (x + r.integers(-1, 2), tip), (x1 + 1, top)]) | L.box(x, int(tip) - 5, x + 1, int(tip) + 2)
-    body &= YY < bottom
-    L.masonry(body, base, bh, bw, seed, .05, mortar=.09, light=.03, keep=.55)
-    L.add(body, np.clip((XX - x) / (w / 2) * light, -1, 1) * .07)
-    if gloom: L.add(body, np.clip((YY - top) / (bottom - top), 0, 1) * gloom)
-    L.rim(body, light, 0, .16); L.rim(body, 0, -1, .13)
-    for i in range(wins):
-        wx, wy = x + int(r.integers(-w // 4, w // 4 + 1)), top + 7 + i * int(r.integers(13, 20))
-        win = lancet(wx, max(w // 6, 2) + 1, wy, wy + max(w // 3, 5))
-        if kind == 'broken': L.cut(win)
-        else: L.put(win & body, max(base - .2, 0))
-    return body
+STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
 
 
 # --- the background: strips that loop sideways. The horizon is near y = 114, where the ground of
@@ -133,14 +87,8 @@ def background():
 def ground():
     canvas(TILES * 16, BOTTOM * 16 - TOP)
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
-    y_of = lambda h: 32 - 16 * h - TOP
-    solid = np.zeros((H, WW), bool)
-    for x, y in cells(): solid[y * 16 - TOP:y * 16 + 16 - TOP, x * 16:x * 16 + 16] = True
-
-    # 1. the darkness at the bottom of the gaps
-    D = Layer('05090c 05090c', 0)
-    gap = ~solid[y_of(-1) + 8]                             # the columns without ground, and under the bridge
-    D.a = (np.clip((YY - y_of(0) + 14) / 30, 0, 1) > bayer()) & gap
+    y_of, solid = STAGE.y_of, STAGE.solid()
+    D = STAGE.darkness(solid, '05090c')                    # 1. the bottom of the gaps
 
     # 2. ruins right behind the path, not solid: paler towards their feet, where the mist is
     R = Layer(AIR)
@@ -219,28 +167,7 @@ def ground():
         R.put(b, .27); R.add(b, .05 * np.sin(XX * .8)); R.put(b & (abs(np.hypot(XX - x, YY - y + 54) - 4) < 1), .5)
 
     # 3. the stone he walks on: a pale worn slab, blocks under it, black deep inside
-    P = Layer(STONE, .45)
-    P.masonry(solid, .33, 8, 13, 3, .05)
-    depth, k = np.zeros((H, WW)), solid.copy()
-    for _ in range(26):
-        k = k & shift(k, 1, 0, True) & shift(k, -1, 0, True) & shift(k, 0, 1, True) & shift(k, 0, -1, True); depth += k
-    P.v[solid] *= (1 - .93 * depth / 26)[solid]
-    edge = solid & ~shift(solid, 0, 1, True)
-    slab = edge | shift(edge, 0, 1) | shift(edge, 0, 2) | shift(edge, 0, 3)
-    P.v[slab] = P.v[slab] * .35 + .46; P.v[edge] = .74
-    r = np.random.default_rng(4)
-    for x in range(WW):                                    # joints in the slab
-        if r.random() < .1:
-            for y in np.where(edge[:, x])[0]: P.v[y:y + 4, x] = .12
-    under = shift(edge, 0, 4) & solid; P.v[under] *= .45
-    P.rim(solid, -1, 0, .1); P.rim(solid, 1, 0, .16)
-    for a, b in BRIDGE: P.rim(solid & (XX >= a * 16) & (XX < b * 16), 0, 1, .12)
-    r, where = np.random.default_rng(9), noise(6, 40, 200, 2)[0]      # moss hanging from some edges
-    for y, x in zip(*np.where(edge)):
-        if where[x] > .6 and r.random() < .35:
-            for i in range(1, int(r.integers(3, 12))):         # never on the edge, which shows where the stone ends
-                if solid[min(y + i, H - 1), x]: P.v[min(y + i, H - 1), x] = .5 - i * .022
-    tufts(P, solid, 7, .2, .4, 5, .45)
+    P = STAGE.stone(solid, STONE)
     for x, h, tall in [(30, 0, 13), (46, 0, 16), (176, 0, 15), (192, 0, 11), (210, 0, 14), (322, 0, 14), (396, 1, 13), (420, 1, 10), (482, 2, 15), (522, 2, 12), (584, 0, 11),
                        (1134, 2, 13), (1530, 1, 14), (1562, 1, 11), (1578, 1, 15), (1924, 2, 12), (1950, 2, 15), (2246, 2, 14), (2330, 2, 11), (2346, 2, 15), (2480, 1, 10), (2712, 2, 12)]:
         y = y_of(h); m = lancet(x, 9 if tall > 11 else 7, y - tall, y - 1)  # gravestones
@@ -248,17 +175,7 @@ def ground():
     return stack(D, R, P)
 
 
-def platform():
-    """The blocks that he can jump through from below: 30 px wide, the top is where he stands."""
-    canvas(32, 16)
-    P = Layer(STONE, .45)
-    m = P.box(1, 0, 31, 9) | P.box(4, 9, 14, 12) | P.box(18, 9, 27, 11) | P.box(7, 12, 11, 14)
-    P.masonry(m, .36, 5, 9, 4, .05); P.v[m & (pix.YY < 3)] = .46; P.v[m & (pix.YY == 0)] = .8; P.v[m & (pix.YY == 3)] = .12
-    P.rim(m, 1, 0, .2); P.rim(m, 0, 1, -.1)
-    return stack(P)
-
-
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
-    write_tiles()
-    for name, im in {**background(), 'ground': ground(), 'platform': platform()}.items(): im.save(OUT / f'{name}.png')
+    STAGE.write_tiles()
+    for name, im in {**background(), 'ground': ground(), 'platform': platform(STONE)}.items(): im.save(OUT / f'{name}.png')

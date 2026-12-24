@@ -30,6 +30,7 @@ levels/      as fases
   backdrop.gd      Backdrop: uma faixa do fundo, que rola mais devagar que a fase
   tutorial.tscn    o tutorial, a primeira fase do jogo
   level_01.tscn    a fase 1; chão e imagens gerados por tools/scenery/moonlight.py
+  level_02.tscn    a fase 2; o mesmo, por tools/scenery/cathedral.py
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
   world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
@@ -99,8 +100,8 @@ tests/       testes headless (fora da exportação)
 ## Receitas
 
 ### Nova fase
-1. Duplique `levels/level_01.tscn` como `levels/level_02.tscn` e troque o nome
-   do nó raiz (ex.: `Level02`). Faça o mesmo com `tools/scenery/moonlight.py`,
+1. Duplique `levels/level_01.tscn` como `levels/level_03.tscn` e troque o nome
+   do nó raiz (ex.: `Level03`). Faça o mesmo com `tools/scenery/moonlight.py`,
    que gera o chão e o cenário a partir de um mapa, e ajuste a `light`.
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão).
