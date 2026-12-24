@@ -83,7 +83,7 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - **Só funciona com três coisas**: build feita com `TELEMETRY=1 tools/export_web.sh godot` (só a do itch.io, nunca os artefatos), `URL` e `KEY` preenchidos em `telemetry.gd`, e o "Enviar" do jogador no aviso do menu (`ui/telemetry_notice.tscn`; muda em Pausa > Options > Play Data). `URL` e `KEY` vazios = coleta desligada.
 - `KEY` é a chave **publicável** do Supabase. Nunca ponha uma chave secreta no jogo nem no repositório.
 - O banco é `tools/telemetry/schema.sql`: a chave pública só consegue chamar `ingest_events()`, que grava e não lê. As respostas estão nas visões `telemetry.runs`, `telemetry.deaths` e `telemetry.problems`.
-- Para registrar algo novo: `Telemetry.track("nome", {...})` (evento) ou `Telemetry.count("nome")` (número que acompanha a fase). Nada que identifique a pessoa; se for um tipo novo de dado, atualize o texto do aviso.
+- Para registrar algo novo: `Telemetry.track("nome", {...})` (evento) ou `Telemetry.count("nome")` (número que acompanha a fase). Nada que identifique a pessoa; o aviso é curto de propósito (pedido do dono) e fala só de dados anônimos das partidas e do aparelho; o detalhe do que é coletado vai na página do itch.io.
 - O evento `crash` aparece na sessão seguinte, quando a anterior acabou sem se despedir, com a fase e a posição.
 
 ## Movimento do cavaleiro

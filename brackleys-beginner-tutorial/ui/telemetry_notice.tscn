@@ -41,9 +41,8 @@ layout_mode = 2
 theme_override_constants/line_spacing = 8
 theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 20
-text = "O jogo pode enviar dados de como você joga: tempo em cada fase, onde você morre ou para, magias usadas, desempenho, erros e tipo de aparelho.
-
-Não pedimos nome nem e-mail: um código aleatório identifica suas partidas. Você pode mudar de ideia em Pausa > Options."
+text = "Enviar dados anônimos das partidas e do aparelho.
+Você pode mudar isso em Pausa > Options."
 horizontal_alignment = 1
 autowrap_mode = 2
 
