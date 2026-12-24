@@ -15,6 +15,7 @@ const DIM_DEVELOPER := 0.88
 @onready var main_box: Control = $CenterContainer/VBoxContainer
 @onready var options_box: Control = %OptionsBox
 @onready var developer_menu: Control = %DeveloperMenu
+@onready var music_label: Label = %MusicLabel
 @onready var music_slider: Range = %MusicSlider
 @onready var sfx_slider: Range = %SfxSlider
 @onready var adjust_button: Button = %AdjustButton
@@ -87,6 +88,8 @@ func _show_page(page: Control) -> void:
 	dim.color.a = DIM_DEVELOPER if page == developer_menu else DIM
 	if page == options_box:
 		Debug.event("pause", "options opened")
+		music_label.visible = Music.has_music()
+		music_slider.visible = Music.has_music()
 		music_slider.set_value_no_signal(Settings.music_volume)
 		sfx_slider.set_value_no_signal(Settings.sfx_volume)
 		back_button.grab_focus()

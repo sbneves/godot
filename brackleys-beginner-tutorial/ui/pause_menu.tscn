@@ -125,6 +125,7 @@ text = "Options"
 horizontal_alignment = 1
 
 [node name="MusicLabel" type="Label" parent="CenterContainer/OptionsBox"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_fonts/font = ExtResource("3_regular")
@@ -186,6 +187,7 @@ layout_mode = 2
 [node name="SfxPreview" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true
 stream = ExtResource("4_coin")
+volume_db = -8.0
 bus = &"SFX"
 
 [connection signal="pressed" from="CenterContainer/VBoxContainer/ResumeButton" to="." method="_on_resume_button_pressed"]

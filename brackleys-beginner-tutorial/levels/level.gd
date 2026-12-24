@@ -6,7 +6,7 @@ extends Node2D
 ## loads the current level (GameState.current_level_path()) and puts the
 ## knight at the PlayerSpawn marker. See ARCHITECTURE.md.
 
-## Music for this level. Empty = the default level music.
+## Music for this level. Empty = the default level music, if there is one.
 @export var music: AudioStream
 ## The light of the scenery on the knight and the enemies. Empty = they keep their own colors.
 @export var light: LevelLight
