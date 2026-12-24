@@ -33,7 +33,7 @@ SOLES = [[(2, 0)], [(2, 0)], [(0, 1), (1, 1)], [(-1, 0), (-1, 1), (0, 1)], [(-1,
          [(-1, 0), (-1, 1), (0, 1)], [(0, 1), (1, 1)], [(2, 0), (2, -1)]]
 # --- feet from the hip (far, near) in the air
 AIR = {'push': ((1.2, 8), (-3, 8.4)), 'tuck': ((4.2, 3.6), (.4, 5.4)), 'apex': ((3.6, 5), (-1.6, 6)),
-       'fall': ((3, 6.6), (-2.6, 6.4)), 'hurt': ((5.4, 5), (2.6, 6.6)), 'limp': ((0, 8), (-2, 7.6))}
+       'fall': ((3, 6.6), (-2.6, 6.4)), 'hurt': ((5.4, 5), (2.6, 6.6))}
 
 
 def lerp(a, b, t):
@@ -90,10 +90,16 @@ def leg(hip, foot, near, flat):
     return layer
 
 
-def running_leg(phase, hip, near):
+def running_leg(phase, hip, near, sink=0):
+    """sink: how much lower than usual the hip is. The feet stay where the run puts them and the knees bend."""
     (kx, ky), (ax, ay) = STRIDE[phase]
     layer = {}
     knee, ankle = (hip[0] + kx, hip[1] + ky), (hip[0] + ax, hip[1] + ay)
+    if sink:
+        ankle = (ankle[0], min(ankle[1], GROUND - (1 if SOLES[phase][0][1] == 0 and len(SOLES[phase]) == 1 else 2)) if phase < 3
+                 else min(ankle[1] - sink * .5, GROUND - 2))
+        knee = joint(hip, ankle, 4.2, -1)
+        knee = (knee[0], min(knee[1], GROUND - 2))
     trousers, boot, sole = NEAR_LEG if near else FAR_LEG
     segment(layer, hip, knee, trousers, 2)
     shin = lerp(knee, ankle, .35)
@@ -102,6 +108,19 @@ def running_leg(phase, hip, near):
     x, y = math.floor(ankle[0]), math.floor(ankle[1])
     for a, b in SOLES[phase]:
         layer[(x + a, y + b)] = sole
+    return layer
+
+
+def kneeling_leg(hip, near, toes=-7):
+    """The knee on the ground under the hip, the shin behind it."""
+    layer = {}
+    trousers, boot, sole = NEAR_LEG if near else FAR_LEG
+    knee = (hip[0] + 1.5, GROUND - 1)
+    segment(layer, hip, knee, trousers, 2)
+    segment(layer, knee, (hip[0] - 2, GROUND - 1), trousers, 2)
+    segment(layer, (hip[0] - 2, GROUND - 1), (hip[0] + toes, GROUND - 1), boot, 2)
+    for x in (0, 1):
+        layer[(math.floor(hip[0] + toes) + x, GROUND)] = sole
     return layer
 
 
@@ -139,7 +158,7 @@ def head(shift, dy):
 
 
 def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, behind=False):
-    """legs: ('run', 0..7), ('stand',) or (a key of AIR,). near, far: fists from the shoulder.
+    """legs: ('run', 0..7), ('run', 0..7, sink), ('stand',), ('kneel',) or (a key of AIR,). near, far: fists from the shoulder.
     behind: the far arm passes in front of the belly, to the back.
     -> the layer behind the far hand, the one in front of it, the near fist and the far fist."""
     tilt = lean - 2
@@ -165,8 +184,11 @@ def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, be
     put(cloak(SOURCE[0], bob, round(tilt * .4), lift, lambda u: wave * math.sin(2 * math.pi * phase + u * .55)))
     far_hip = (hip[0] + 1, hip[1])
     if legs[0] == 'run':
-        put(running_leg((legs[1] + 4) % 8, far_hip, False))
-        put(running_leg(legs[1], hip, True))
+        put(running_leg((legs[1] + 4) % 8, far_hip, False, *legs[2:]))
+        put(running_leg(legs[1], hip, True, *legs[2:]))
+    elif legs[0] == 'kneel':
+        put(kneeling_leg((far_hip[0] + 2, far_hip[1]), False))
+        put(kneeling_leg(hip, True))
     elif legs[0] == 'stand':
         put(leg(far_hip, (23.2, GROUND - 1), False, True))
         put(leg(hip, (15.2, GROUND - 1), True, True))
@@ -279,45 +301,31 @@ def to_image(layer):
     return im
 
 
-def falling_back(angle, fist):
-    """Limp and turned back by `angle`, hands drawn, the lowest pixel on the ground."""
-    back, front, near, far = body(('limp',), 0, 0, (-1.5, 8.4), (3.6, 8), lift=-.55, wave=0)
-    im = to_image(back)
-    for layer in (fist(far), front, fist(near)):
-        im.alpha_composite(to_image(layer))
-    im = im.rotate(angle, Image.NEAREST, center=(ORIGIN[0] + 20, ORIGIN[1] + 24))
-    r = Image.new('RGBA', CANVAS)
-    r.paste(im, (0, ORIGIN[1] + GROUND + 1 - im.getchannel('A').getbbox()[3]))
-    return r
-
-
-def lying(settle, fist):
-    """On his back over the cloak, head to the left, eyes closed."""
+def prone(settle, fist):
+    """Face down, head to the right, the cloak over him. settle: 2 = the cloak still full of air, 0 = at rest."""
     layer, g = {}, GROUND
 
     def put(part):
         outline(layer, part)
         layer.update(part)
 
-    put({(x, y): MID if y == g - 1 and x % 5 else DARK for x in range(9, 31) for y in (g - 1, g) if y == g or x <= 28})
-    put({(x, y): FAR_LEG[x >= 25] for x in range(20, 29) for y in (g - 5, g - 4)}
-        | {(29, g - 5): FAR_LEG[2], (29, g - 6): FAR_LEG[2]})
-    put({(x, y): NEAR_LEG[x >= 25] for x in range(20, 30) for y in (g - 3, g - 2)}
-        | {(30, g - 3): NEAR_LEG[2], (30, g - 4): NEAR_LEG[2]})
-    put({(x, y): [LIGHT, MID, MID, DARK, DARK][y - g + 6] for x in range(12, 20) for y in range(g - 6, g - 1)}
-        | {(19, y): BELT['g'] for y in range(g - 5, g - 1)} | {(19, g - 6): BELT['y']})
-    h = Image.new('RGBA', (40, 40))
-    for (x, y), c in head(0, 0).items():
-        h.putpixel((x, y), EYELID if x >= 18 and y >= 8 and min(c) > 205 else c)
-    h = h.rotate(90)
-    h = h.crop(h.getchannel('A').getbbox())
-    layer.update({(x + 14 - h.width, y + g + 1 - h.height): h.getpixel((x, y))
-                  for x in range(h.width) for y in range(h.height) if h.getpixel((x, y))[3]})
+    for dy, (trousers, boot, sole) in ((-2, FAR_LEG), (0, NEAR_LEG)):
+        put({(x, y + dy): trousers if x > 9 else boot for x in range(5, 17) for y in (g - 1, g)}
+            | {(4, g - 1 + dy): sole, (4, g + dy): sole})
     arm = {}
-    segment(arm, (15, g - 4), (20, g - 2 - settle), MID, 2)
-    outline(layer, arm, lambda z: z[1] < g - 4)
-    layer.update(arm)
-    im = to_image(layer)
-    for at in ((17, g - 8 + settle), (22, g - 1 - settle)):
-        im.alpha_composite(to_image(fist(at)))
+    segment(arm, (32, g - 1), (41, g - 1), MID, 2)
+    put(arm)
+    mound = {}
+    for x in range(10, 31):          # low over the legs, higher over the back, down to the neck
+        u = (x - 10) / 20
+        top = g - round(2.6 + 3.2 * math.sin(math.pi * min(1, .12 + u * .8)) + settle * .9 * math.sin(math.pi * u))
+        for y in range(top, g + 1):
+            fold = (x + (y - top) // 2) % 7 == 0 and y > top
+            mound[(x, y)] = LIGHT if y == top and .3 < u < .9 else DARK if fold or y >= g - 1 else MID
+    put(mound)
+    layer.update({(x + 16, y + g - 19): EYELID if x >= 18 and y >= 8 and min(c[:3]) > 205 and x < 23 and y > 16 else c
+                  for (x, y), c in head(0, 0).items()})
+    close_outline(layer)
+    im = to_image({z: c for z, c in layer.items() if z[1] <= g + 1})
+    im.alpha_composite(to_image(fist((43, g - 1))))
     return im

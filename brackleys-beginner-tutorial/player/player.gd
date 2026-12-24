@@ -138,7 +138,8 @@ func _physics_process(delta: float) -> void:
 	if player_state == PlayerState.NORMAL and is_on_floor() != _was_on_floor:
 		_was_on_floor = is_on_floor()
 		Debug.event("player", "%s at %s" % ["landed" if _was_on_floor else "left floor", position.round()])
-		if _was_on_floor and fall_speed > SQUASH_MIN_SPEED:
+		# The hooded hero bends his knees instead (hero.gd).
+		if _was_on_floor and fall_speed > SQUASH_MIN_SPEED and stats.sprite_frames:
 			_squash(SQUASH_LAND)
 
 
