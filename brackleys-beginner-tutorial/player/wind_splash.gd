@@ -3,7 +3,7 @@ extends Node2D
 ## The air that spreads over the ground or wall that the wind meets (WindSpell.spread()
 ## applies the effect). It plays the frames of `sheet` once and frees itself. Its
 ## origin is on the surface, and up is away from it. It covers the strip that is
-## affected, cut where a wall or a ledge stops it, and nothing outside.
+## affected, cut where a wall stops it, and nothing outside.
 ## The sheet is made by tools/spell_fx/render.mjs, which has the same REACHES,
 ## HEIGHT and FPS. It has one row per reach; the nearest one is resized to fit.
 

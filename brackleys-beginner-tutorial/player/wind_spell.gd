@@ -58,8 +58,6 @@ const SLICES := 32
 ## How far from the surface the strip is looked for: over the seams of the tiles,
 ## under anything he could stand on.
 const SPREAD_CLEARANCE := 3.0
-## Every so many px along the strip there has to be ground under it.
-const SPREAD_STEP := 2.0
 
 
 func _ready() -> void:
@@ -129,7 +127,7 @@ func find_surface(world: World2D, from: Vector2, way: Vector2, reach: float) -> 
 
 
 ## The strip that the air covers on a surface: how far to the `left` and to the
-## `right` it gets (a wall or a ledge stops it), its `height`, its full `reach`
+## `right` it gets (a wall stops it; past a ledge it goes on straight), its `height`, its full `reach`
 ## and its `transform` (origin where the wind hits, up is away from the surface).
 ## Empty if it doesn't spread.
 func spread(world: World2D, surface: Dictionary, at_charge: float) -> Dictionary:
@@ -141,16 +139,7 @@ func spread(world: World2D, surface: Dictionary, at_charge: float) -> Dictionary
 	for side: float in [-1.0, 1.0]:
 		var start := place * Vector2(0.0, -SPREAD_CLEARANCE)
 		var wall := ray(world, start, place * Vector2(side * reach, -SPREAD_CLEARANCE))
-		var free: float = start.distance_to(wall.position) if wall else reach
-		var got := 0.0
-		while got < free:
-			var next := minf(got + SPREAD_STEP, free)
-			# (A hair short of a wall, where a ray would start inside it.)
-			var over := side * (next - 0.1)
-			if ray(world, place * Vector2(over, -SPREAD_CLEARANCE), place * Vector2(over, SPREAD_CLEARANCE)).is_empty():
-				break
-			got = next
-		sides[side] = got
+		sides[side] = start.distance_to(wall.position) if wall else reach
 	return {left = sides[-1.0], right = sides[1.0], height = reach * WindSplash.HEIGHT, reach = reach, transform = place}
 
 

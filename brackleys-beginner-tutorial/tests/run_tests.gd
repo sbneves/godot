@@ -78,7 +78,7 @@ func _run() -> void:
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
 	await _scenario("the wind cone gets those in it, not behind him or a wall", _test_wind_cone)
-	await _scenario("wind spreads along the ground, up to walls and ledges", _test_wind_spread)
+	await _scenario("wind spreads along the ground, up to walls and past ledges", _test_wind_spread)
 	await _scenario("the wind preview shows the cone and the recoil", _test_wind_preview)
 	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
 	await _scenario("wind in the air: only ground within reach throws him", _test_wind_air)
@@ -1190,6 +1190,7 @@ func _test_wind_spread() -> void:
 	var caster: Node2D = player.get_node("WindCaster")
 	var start := _add_block(Vector2(0, -2000), Vector2(400, 16))  # -200 to 200
 	_add_block(start + Vector2(130, -20), Vector2(8, 40))
+	_add_block(start + Vector2(-240, 8), Vector2(50, 16))  # -265 to -215
 	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
 	# Where he stands, charged, the slimes around him and which ones are thrown;
 	# then how far the strip gets to the left and to the right.
@@ -1197,7 +1198,8 @@ func _test_wind_spread() -> void:
 			[0.0, false, {-20: true, 20: true, 32: false}, 18.0, 18.0],
 			[0.0, true, {-50: true, -20: true, 20: true, 50: true, 66: false}, 52.0, 52.0],
 			[100.0, true, {-40: true, 15: true, 42: false}, 52.0, 26.0],
-			[-180.0, true, {-14: true, 40: true}, 20.0, 52.0]]:
+			# Past the ledge, onto the platform across the gap.
+			[-180.0, true, {-45: true, -14: true, 40: true}, 52.0, 52.0]]:
 		var slimes := {}
 		player.global_position = start + Vector2(case[0], 0)
 		player.velocity = Vector2.ZERO
