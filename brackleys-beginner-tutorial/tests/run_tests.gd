@@ -59,6 +59,7 @@ func _run() -> void:
 	await _scenario("killzone kills and reloads the level", _test_killzone)
 	await _scenario("coins from a failed try don't count after the restart", _test_score_reset)
 	await _scenario("killzone kills even while invulnerable", _test_killzone_invulnerable)
+	await _scenario("there is no music", _test_no_music)
 	await _scenario("death stops the music, the level restarts it", _test_death_music)
 	await _scenario("pause action pauses and resumes", _test_pause)
 	await _scenario("options sliders change bus volumes", _test_volume)
@@ -523,8 +524,33 @@ func _test_killzone_invulnerable() -> void:
 	_check(await _wait_event("player", "state DAMAGE -> DEATH"), "dies anyway")
 
 
+## The old music is gone and the new one does not exist yet.
+func _test_no_music() -> void:
+	var music: AudioStreamPlayer = root.get_node("Music")
+	await _load(MAIN_MENU)
+	_check(not music.playing, "silent menu")
+	for path: String in game_state.LEVELS.keys() + game_state.SANDBOXES.keys():
+		game_state.start_level(path)
+		await _wait_event("scene", "game.tscn")
+		await _frames(2)
+		_check(not music.playing, "silent %s" % path)
+	await _tap_action("pause")
+	var menu := current_scene.get_node("PauseMenu")
+	menu.get_node("CenterContainer/VBoxContainer/OptionsButton").pressed.emit()
+	_check(not menu.get_node("%MusicSlider").is_visible_in_tree(), "no music volume in the options")
+	_check(menu.get_node("%SfxSlider").is_visible_in_tree(), "effects volume still there")
+	await _tap_action("pause")
+	await _tap_action("pause")
+	# Back to the level the other scenarios start in.
+	await _back_to_level_1()
+
+
+## The game has no track for now, so this one borrows a sound.
 func _test_death_music() -> void:
+	var music: AudioStreamPlayer = root.get_node("Music")
+	music.level_music = load("res://assets/sounds/fire_charge.wav")
 	await _load(GAME)
+	_check(music.playing, "music plays in the level")
 	var player := _player()
 	player.global_position = Vector2(player.global_position.x, 150)
 	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
@@ -532,6 +558,9 @@ func _test_death_music() -> void:
 	# The new level's _ready runs before the scene_changed event.
 	_check(await _wait_event("music", "level music started"), "music starts again")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
+	music.level_music = null
+	music.play_level()
+	_check(not music.playing, "silent again")
 
 
 func _test_score_reset() -> void:

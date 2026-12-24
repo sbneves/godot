@@ -7,7 +7,7 @@ sem mexer no que já funciona. Cada pasta junta a cena (`.tscn`) e o script
 ```
 autoload/    serviços globais, sempre carregados (ver project.godot)
   debug_log.gd     Debug: log de eventos para testes (desligado por padrão)
-  music.gd/.tscn   Music: música de fundo, de fase e de morte
+  music.gd/.tscn   Music: música de fundo, de fase e de morte (hoje sem nenhuma faixa)
   transition.gd    Transition: fade para preto ao trocar de cena
   game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
   impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
@@ -99,7 +99,7 @@ tests/       testes headless (fora da exportação)
 1. Duplique `levels/level_01.tscn` como `levels/level_02.tscn` e troque o nome
    do nó raiz (ex.: `Level02`).
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
-   `music` (vazio = música padrão).
+   `music` (vazio = música padrão, que hoje não existe: o jogo está sem música).
 3. Acrescente o caminho e o título em `GameState.LEVELS` (o botão no menu aparece
    sozinho). Fase só de teste vai em `GameState.SANDBOXES`, com o título do
    botão, e não precisa de chegada.
