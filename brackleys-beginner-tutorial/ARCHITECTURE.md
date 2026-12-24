@@ -13,7 +13,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
   warmup.gd        Warmup: na Web, prepara shaders e sons atrás do menu, para o jogo não travar no primeiro uso
   settings.gd      Settings: volumes, layout dos controles de toque e ajustes do Developer (salvos)
-  telemetry.gd     Telemetry: dados de jogo dos testes, enviados a um banco se o jogador aceitar (ver CLAUDE.md)
+  telemetry.gd     Telemetry: dados de jogo dos testes, enviados a um banco; o jogador pode desligar (ver CLAUDE.md)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
   health_bar.gd    HealthBar: barra de vida que aparece no primeiro dano e quebra na morte

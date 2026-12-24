@@ -4,7 +4,8 @@ extends Node
 ## Three things must be true before anything is recorded:
 ##   - this build may send: TELEMETRY=1 tools/export_web.sh on the Web, `-- --telemetry` elsewhere;
 ##   - URL and KEY below point to a database (tools/telemetry/schema.sql);
-##   - the player agreed (ui/telemetry_notice.tscn; Pause > Options changes it).
+##   - the player has read the notice (ui/telemetry_notice.tscn) and didn't turn it off in
+##     Pause > Options.
 ## To record something new: Telemetry.track("name", {...}) for an event, or
 ## Telemetry.count("name") for a number that goes along with the level's events.
 ## What is waiting to be sent is kept on the device, so it survives a crash or no connection.
@@ -74,27 +75,27 @@ func _exit_tree() -> void:
 		OS.remove_logger(_logger)
 
 
-## This build has somewhere to send to, so the player can be asked.
+## This build has somewhere to send to, so the player must be told.
 func can_record() -> bool:
 	return build != "" and url != ""
 
 
-func should_ask() -> bool:
-	return can_record() and Settings.share_data == Settings.ShareData.NOT_ASKED
+func should_tell() -> bool:
+	return can_record() and Settings.share_data == Settings.ShareData.NOT_TOLD
 
 
 func is_on() -> bool:
 	return can_record() and Settings.share_data == Settings.ShareData.YES
 
 
-## The player's answer, from the notice or from the options.
+## The OK of the notice, or the switch in the options.
 func set_allowed(value: bool) -> void:
 	Settings.share_data = Settings.ShareData.YES if value else Settings.ShareData.NO
 	Settings.save()
 	refresh()
 
 
-## Starts a session if the player agreed and there is none; drops everything if not.
+## Starts a session if it is allowed and there is none; drops everything if not.
 func refresh() -> void:
 	if not is_on():
 		if can_record():
@@ -348,7 +349,7 @@ func _load() -> Dictionary:
 	return data if data is Dictionary else {}
 
 
-## The player said no: nothing of it stays, not even the code.
+## The player turned it off: nothing of it stays, not even the code.
 func _forget() -> void:
 	_http.cancel_request()
 	_sending = 0

@@ -25,7 +25,7 @@ func _ready() -> void:
 	if DisplayServer.is_touchscreen_available():
 		hint_label.text = "Use the stick to move and the buttons to jump and pause"
 	level_buttons.get_child(0).grab_focus()
-	if Telemetry.should_ask():
+	if Telemetry.should_tell():
 		add_child(TELEMETRY_NOTICE.instantiate())
 
 

@@ -1,23 +1,16 @@
 extends CanvasLayer
-## Asks once, over the main menu, if the player agrees to send play data (Telemetry).
+## Tells the player once, over the main menu, that the game collects play data (Telemetry),
+## which starts with the OK. Who doesn't want it turns it off in Pause > Options.
 ## Only exists in builds that can send it.
 
-@onready var yes_button: Button = %YesButton
+@onready var ok_button: Button = %OkButton
 
 
 func _ready() -> void:
-	yes_button.grab_focus()
+	ok_button.grab_focus()
 
 
-func _on_yes_button_pressed() -> void:
-	_answer(true)
-
-
-func _on_no_button_pressed() -> void:
-	_answer(false)
-
-
-func _answer(value: bool) -> void:
-	Telemetry.set_allowed(value)
-	Debug.event("menu", "play data %s" % ("allowed" if value else "refused"))
+func _on_ok_button_pressed() -> void:
+	Telemetry.set_allowed(true)
+	Debug.event("menu", "play data notice read")
 	queue_free()

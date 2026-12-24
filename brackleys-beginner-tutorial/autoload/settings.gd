@@ -13,8 +13,8 @@ const PATH := "user://settings.cfg"
 ## Saved offsets are relative to the default spots in touch_controls.gd. Rename
 ## this key when those defaults change, so old offsets are not applied on top.
 const TOUCH_LAYOUT_KEY := "layout_v2"
-## The player's answer about sending play data (autoload Telemetry).
-enum ShareData {NOT_ASKED, YES, NO}
+## Sending play data (autoload Telemetry): YES once the player has read the notice.
+enum ShareData {NOT_TOLD, YES, NO}
 
 const MIN_TOUCH_SCALE := 0.6
 const MAX_TOUCH_SCALE := 1.8
@@ -32,7 +32,7 @@ var touch_layout := {}
 var tuning := {}
 ## The FPS counter on the HUD, also set in Pause > Developer.
 var show_fps := false
-var share_data := ShareData.NOT_ASKED
+var share_data := ShareData.NOT_TOLD
 ## Tests turn this off so they neither read nor overwrite the real file.
 var persist := true
 
@@ -129,14 +129,14 @@ func load_settings() -> void:
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
 		tuning = saved_tuning if saved_tuning is Dictionary else {}
 		show_fps = cfg.get_value("developer", "show_fps", false)
-		share_data = cfg.get_value("privacy", "share_data", ShareData.NOT_ASKED)
+		share_data = cfg.get_value("privacy", "share_data", ShareData.NOT_TOLD)
 	else:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
 		touch_layout = {}
 		tuning = {}
 		show_fps = false
-		share_data = ShareData.NOT_ASKED
+		share_data = ShareData.NOT_TOLD
 	touch_layout_changed.emit()
 	tuning_changed.emit()
 	show_fps_changed.emit()
