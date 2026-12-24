@@ -91,7 +91,7 @@ def leg(hip, foot, near, flat):
 
 def standing_leg(hip, foot, near):
     """One straight line from the hip to the ankle, 2 px wide in both legs, and the whole boot on the
-    ground: the heel 1 px behind the ankle and the toe 1 px ahead."""
+    ground, its toe 1 px ahead of the ankle."""
     layer = {}
     trousers, boot, sole = NEAR_LEG if near else FAR_LEG
     x, y = math.floor(foot[0]), math.floor(foot[1])
@@ -100,7 +100,9 @@ def standing_leg(hip, foot, near):
     for row in range(top, y):
         left = round(hip[0] + (end[0] - hip[0]) * (row - top) / (end[1] - top))
         layer[(left, row)] = layer[(left + 1, row)] = boot if row > y - 4 else trousers
-    layer[(x, y)] = layer[(x + 1, y)] = boot
+    layer[(x + 1, y)] = boot
+    if near:
+        layer[(x, y)] = boot  # In the far boot, a heel behind the ankle looked like a hole.
     layer[(x + 2, y)] = layer[(x + 3, y)] = sole
     return layer
 
