@@ -96,7 +96,7 @@ anims = {}          # name -> frames: (behind the far hand, in front of it, near
 
 
 def add(name, pose, kinds=(STILL, STILL), over=False):
-    if name == 'land_run' or name.startswith('recover_run'):           # bent so low, his foot would go into the ground
+    if name.startswith(('land', 'recover_run', 'dying')):              # bent so low, his foot would go into the ground
         pose = (pose[0], {z: c for z, c in pose[1].items() if z[1] <= p.GROUND + 1}, *pose[2:])
     anims.setdefault(name, []).append((p.to_image(pose[0]), p.to_image(pose[1]), pose[2], pose[3], *kinds, over))
 
@@ -141,16 +141,18 @@ def bake_poses():
         for k in range(3):
             w = ease(k, 3)
             add('ledge', p.body(('apex',), 0, 1.2, lerp(near, (-6.7, 2), w), lerp(far, (8.2, -1), w), i / 8, .85, .7), (RUNNING, RUNNING))
-    for k in range(4):
-        w = ease(k, 3)
-        add('land', p.body(('stand',), [3, 3, 2, 1][k], 1.5, lerp((-7, -1), REST['stand'][0], w), lerp((8, -1), REST['stand'][1], w),
-                           k / 8, .35 + [.9, .4, .1, 0][k], .7))
-    for i in range(8):
+    # landing: his knees take the blow, then he gets up; the cloak comes down after him
+    for k, sink in enumerate((3, 6, 7, 6, 4, 2, 1)):
+        w, up = ease(k, 2), max(0, (k - 4) / 3)
+        near, far = lerp((-7, -1), (-5.5, 3 + sink * .3), w), lerp((8, -1), (7.5, 2 + sink * .4), w)
+        add('land', p.body(('stand',), sink, 1 + sink * .6, lerp(near, REST['stand'][0], up), lerp(far, REST['stand'][1], up),
+                           k / 8, .35 + [1.2, .9, .5, .2, 0, 0, 0][k], .7, round(sink / 4)))
+    for i in range(8):           # the same while running, from each frame of the run
         near, far = p.run_arms(i)
-        for k in range(2):
-            w = ease(k, 3)
-            add('land_run', p.body(('run', i), p.BOB[i] + 2 - k, 2.5, lerp((-7, -1), near, w), lerp((8, -1), far, w),
-                                   i / 8, 1 + [.9, .4][k], .7), (RUNNING, RUNNING))
+        for k, sink in enumerate((2, 4, 5, 4, 3, 2, 1)):
+            w = ease(k, 2)
+            add('land_run', p.body(('run', i, sink), p.BOB[i] + sink, 2.5 + sink * .6, lerp((-7, -1), near, w), lerp((8, -1), far, w),
+                                   i / 8, 1 + [1, .7, .4, .2, 0, 0, 0][k], .8, round(sink / 3)), (RUNNING, RUNNING))
     # charging: 3 frames to join the hands behind him, then held: 8 with the cloak waving, each
     # still and shaking (2 while running, whose legs already move)
     for name in LEGS + ['low']:
@@ -191,10 +193,21 @@ def bake_poses():
     back, front, near, far = p.body(('hurt',), 0, -4, (5.6, 3), (9, -1.6), .25, -.35, .4)
     im = p.to_image({**back, **bare_hand(far), **front, **bare_hand(near)})
     add_image('hit', Image.merge('RGBA', [im.getchannel('A')] * 4))
-    for angle in (20, 45, 70):
-        add_image('death', p.falling_back(angle, bare_hand))
-    for settle in (1, 0):
-        add_image('dead', p.lying(settle, bare_hand))
+    # death: thrown up, then limp until he is on the ground
+    add('death', p.body(('hurt',), 0, -4, (5.6, 3), (9, -1.6), .25, -.35, .4))
+    add('death', p.body(('hurt',), 0, -2.4, (3, 2), (8.4, -2.6), .5, .2, .4, 1))
+    for k in range(4):
+        add('death', p.body(('fall',), 0, -.5, (-4, -1.5), (7, -3), k / 4, 1.3, .8, 1))
+    # his legs give way, he stays on his knees, and falls on his face
+    for frames, legs, bob, lean, near, far, look, lift in (
+            (1, 'stand', 3, 1.5, (-3, 5), (6, 3), 1, 1.1), (2, 'stand', 6, 3, (-2, 7.4), (5, 6.6), 2, .6),
+            (1, 'kneel', 4, 2.5, (-2, 7.8), (4, 7.5), 2, .5), (4, 'kneel', 3, .5, (-2.6, 7.6), (3, 7.6), 1, .15),
+            (4, 'kneel', 4, 1.5, (-1.8, 7.8), (3.4, 7.6), 2, .15), (2, 'kneel', 4, 5, (1.5, 7.6), (6, 6.8), 3, .4),
+            (1, 'kneel', 6, 9, (6, 5), (9, 4), 6, .8)):
+        for _ in range(frames):
+            add('dying', p.body((legs,), bob, lean, near, far, len(anims.get('dying', ())) * .075, lift, .4, look))
+    for settle in (2, 1, 0):
+        add_image('dead', p.prone(settle, bare_hand))
 
 
 def key_of(im, box):

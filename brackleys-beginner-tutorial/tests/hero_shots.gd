@@ -21,13 +21,24 @@ func _run() -> void:
 	var fire := player.get_node("FireCaster")
 	var wind := player.get_node("WindCaster")
 	await _strip("idle", [0, 12, 12, 12, 12, 12], func(): pass)
+	Input.action_press("jump")
+	await _landing()
+	Input.action_release("jump")
+	await _strip("land", [1, 3, 3, 3, 3, 3, 3, 6], func(): pass)
+	await _frames(30)
+	Input.action_press("move_right")
+	Input.action_press("jump")
+	await _landing()
+	await _strip("land_run", [1, 3, 3, 3, 3, 3, 3, 3], func(): Input.action_release("jump"))
+	Input.action_release("move_right")
+	await _frames(30)
 	await _strip("run", [6, 3, 3, 3, 3, 3, 3, 3], func(): Input.action_press("move_right"))
 	await _strip("run_fire_front", [1, 3, 3, 3, 3, 3, 3, 6], func(): fire.cast(Vector2.RIGHT, 0.0))
 	await _strip("run_wind_back", [1, 5, 5, 5, 6, 8, 8, 8], func(): wind.cast(Vector2(-1, 1).normalized(), 1.0))
 	await _frames(30)
 	await _strip("run_fire_back", [1, 3, 3, 3, 3, 3, 3, 6], func(): fire.cast(Vector2.LEFT, 0.0))
 	Input.action_release("move_right")
-	await _frames(30)
+	await _frames(40)
 	await _strip("jump", [2, 5, 6, 6, 8, 8, 5, 3], func(): Input.action_press("jump"))
 	Input.action_release("jump")
 	await _frames(30)
@@ -41,8 +52,15 @@ func _run() -> void:
 	await _frames(30)
 	await _strip("hurt", [1, 4, 8, 8, 8, 8, 5, 5], func(): player.take_damage(1))
 	await _frames(130)
-	await _strip("death", [1, 10, 8, 8, 8, 8, 8, 30], func(): player.take_damage(99))
+	await _strip("death", [1, 28, 8, 12, 14, 14, 4, 12], func(): player.take_damage(99))
 	quit()
+
+
+func _landing() -> void:
+	while player.is_on_floor():
+		await process_frame
+	while not player.is_on_floor():
+		await process_frame
 
 
 func _frames(count: int) -> void:

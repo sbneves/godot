@@ -52,6 +52,14 @@ const AHEAD := 0.38
 ## Speed up (px/s) where the rise ends and where the fall begins.
 const TOP_START := 70.0
 const TOP_END := -90.0
+## Landing: his knees bend for this many frames. Falling slower than SOFT_LANDING (px/s),
+## as off a one-tile step, he only shows the last ones, which bend little.
+const LAND_FRAMES := 7
+const SOFT_LANDING := 200.0
+const SOFT_LANDING_START := 4
+## Dying on his knees: seconds on the ground until his hands go out, and when they fail before.
+const HANDS_OUT := 0.5
+const SPUTTER: Array[Vector2] = [Vector2(0.32, 0.37), Vector2(0.42, 0.47)]
 const HIT_FLASH := 50  # real milliseconds, as the hit stop slows the game
 
 var _time := 0.0
@@ -60,6 +68,9 @@ var _run_distance := 0.0
 var _air_time := 0.0
 var _fall_time := 0.0
 var _ground_time := 1.0
+## Speed of the fall he is in, and time on the ground since he died.
+var _fall_speed := 0.0
+var _down_time := 0.0
 ## Left the ground upwards, and by casting down.
 var _took_off := false
 var _by_cast := false
@@ -149,6 +160,8 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 
 func _follow_state(delta: float) -> void:
 	_state_time += delta
+	if _state == Player.PlayerState.DEATH and player.is_on_floor() and _state_time > 0.1:
+		_down_time += delta
 	if player.player_state == _state:
 		return
 	_recovering = _state == Player.PlayerState.DAMAGE
@@ -162,7 +175,8 @@ func _follow_state(delta: float) -> void:
 func _follow_ground(delta: float) -> void:
 	if player.is_on_floor():
 		if _air_time > 0.1:
-			_ground_time = 0.0
+			_ground_time = SOFT_LANDING_START * FRAME if _fall_speed < SOFT_LANDING else 0.0
+			_run_distance = 0.0  # he lands on a foot, not in the middle of a step
 		_ground_time += delta
 		_air_time = 0.0
 		_fall_time = 0.0
@@ -171,6 +185,7 @@ func _follow_ground(delta: float) -> void:
 	if _air_time == 0.0:
 		_took_off = player.velocity.y < TOP_END
 	_air_time += delta
+	_fall_speed = player.velocity.y
 	if -player.velocity.y < TOP_END:
 		_fall_time += delta
 	else:
@@ -232,11 +247,11 @@ func _choose_pose(charging: Node) -> void:
 			elif _recovering and _state_time < 4 * FRAME:
 				_show("recover_" + legs, int(_state_time / FRAME))
 			elif legs != "stand":
-				if _ground_time < 2 * FRAME:
-					_show("land_run", _stride() * 2 + int(_ground_time / FRAME))
+				if _ground_time < LAND_FRAMES * FRAME:
+					_show("land_run", _stride() * LAND_FRAMES + int(_ground_time / FRAME))
 				else:
 					_show("run", _stride())
-			elif _ground_time < 4 * FRAME:
+			elif _ground_time < LAND_FRAMES * FRAME:
 				_show("land", int(_ground_time / FRAME))
 			else:
 				_show("idle", int(_time / IDLE_FRAME))
@@ -289,18 +304,22 @@ func _choose_charge(caster: Node, legs: String) -> void:
 
 
 func _choose_death() -> void:
-	if player.is_on_floor() and _state_time > 0.1:
-		_show("dead", 0 if _ground_time < 2 * FRAME else 1)
-	elif _state_time < 2 * FRAME:
-		_show("hurt", 0)
+	var frame := int(_down_time / FRAME)
+	var dying: int = HeroFrames.POSES["dying"].size()
+	if frame >= dying:
+		_show("dead", mini(frame - dying, 2))
+	elif _down_time > 0.0:
+		_show("dying", frame)
+	elif _state_time < 0.23:
+		_show("death", 0 if _state_time < 0.13 else 1)
 	else:
-		_show("death", mini(int(_state_time / (2 * FRAME)) - 1, 2))
+		_show("death", 2 + int(_state_time / (2 * FRAME)) % 4)
 
 
 func _light_hands(charging: Node) -> void:
 	for hand in 2:
 		var element := HAND_ELEMENTS[hand]
-		if _state == Player.PlayerState.DEATH or _state == Player.PlayerState.DAMAGE:
+		if _state == Player.PlayerState.DAMAGE or _state == Player.PlayerState.DEATH and _down_time > HANDS_OUT:
 			element = NONE
 		elif _cast_time < CAST_KEEP:
 			element = _cast_element
@@ -358,10 +377,15 @@ func _draw_hand(hand: int, at: Vector2, kind: int) -> void:
 	if kind == NONE:
 		return
 	var cell := Vector2(kind, ELEMENTS.size() * 5)  # bare
-	if _hands[hand] != NONE:
+	if _hands[hand] != NONE and not _sputtering():
 		var frame := int(_time * EFFECT_FPS) + (NEAR_HAND_OFFSET if hand == NEAR else 0)
 		cell = Vector2(frame % HAND_FRAMES, _hands[hand] * 5 + kind)
 	draw_texture_rect_region(HANDS, Rect2(at - Vector2(16, 18), Vector2(32, 32)), Rect2(cell * 32.0, Vector2(32, 32)))
+
+
+## Dying, his hands fail like a flame at its end.
+func _sputtering() -> bool:
+	return SPUTTER.any(func(gap: Vector2): return _down_time > gap.x and _down_time < gap.y)
 
 
 ## The ball of energy that grows between his hands, over them.
