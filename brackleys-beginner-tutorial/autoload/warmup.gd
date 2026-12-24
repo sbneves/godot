@@ -72,6 +72,11 @@ func draw_effects() -> CanvasLayer:
 	layer.add_child(splash)
 	wind.free()
 	layer.add_child(WIND_GUST.instantiate())
+	# The hero's images, so that the first cast doesn't have to send them to the GPU.
+	for texture in Hero.TEXTURES:
+		var part := Sprite2D.new()
+		part.texture = texture
+		layer.add_child(part)
 	# An enemy, whose flash shader is its own from the start.
 	var enemy := Sprite2D.new()
 	enemy.texture = SLIME

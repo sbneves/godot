@@ -52,8 +52,8 @@ extends Resource
 @export var invulnerable_time := 2.0
 
 @export_group("Look")
-## Animations idle, run, jump, damage and death. Empty = the ones in
-## player.tscn (the default knight). A new skin is a SpriteFrames .tres with
+## Animations idle, run, jump, damage and death. Empty = the hooded
+## hero, drawn by player/hero.gd. A new skin is a SpriteFrames .tres with
 ## those five animation names.
 @export var sprite_frames: SpriteFrames
 ## Tint over the sprite (white = no change). A cheap way to make variants.
