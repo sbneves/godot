@@ -11,3 +11,4 @@ func _ready() -> void:
 		texture = Level.current_platform_skin
 		region_enabled = false
 		position.y = SKIN_Y
+		material = Level.current_scenery_material
