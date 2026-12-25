@@ -130,7 +130,7 @@ func _run() -> void:
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
 	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
 	await _scenario("tutorial: text, enemies and gate fit in one screen", _test_tutorial_view)
-	await _scenario("tutorial: only aimed fire opens the third gate", _test_tutorial_aim)
+	await _scenario("tutorial: without auto-aim, only aimed fire opens the third gate", _test_tutorial_aim)
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
@@ -1089,6 +1089,7 @@ func _test_auto_aim() -> void:
 	var to := func(slime: Node2D) -> Vector2:
 		return (slime.global_position + Vector2(0, -6) - fire.global_position).normalized()
 	fire.sprite.flip_h = true
+	settings.set_fire_auto_aim(false)
 	_check(fire.cast_direction() == Vector2.LEFT, "off: the way he faces")
 	settings.set_fire_auto_aim(true)
 	_check(fire.cast_direction().is_equal_approx(to.call(near)), "the nearest that isn't behind a wall")
@@ -1144,16 +1145,17 @@ func _test_auto_aim_option() -> void:
 	var menu := current_scene.get_node("PauseMenu")
 	menu.get_node("CenterContainer/VBoxContainer/OptionsButton").pressed.emit()
 	var button: Button = menu.get_node("%AutoAimButton")
-	_check(button.text == "Fire Auto-Aim: Off" and not settings.fire_auto_aim, "off by default")
-	button.button_pressed = true
-	_check(button.text == "Fire Auto-Aim: On" and settings.fire_auto_aim, "switched on")
+	_check(button.text == "Fire Auto-Aim: On" and button.button_pressed and settings.fire_auto_aim, "on by default")
+	button.button_pressed = false
+	_check(button.text == "Fire Auto-Aim: Off" and not settings.fire_auto_aim, "switched off")
 	menu.get_node("%BackButton").pressed.emit()
 	_check(await _wait_event("settings", "saved"), "saved on back")
 	await _load(GAME)
 	button = current_scene.get_node("PauseMenu").get_node("%AutoAimButton")
-	_check(settings.fire_auto_aim and button.button_pressed and button.text == "Fire Auto-Aim: On", "kept after a reload")
-	button.button_pressed = false
-	_check(not settings.fire_auto_aim, "switched off")
+	_check(not settings.fire_auto_aim and not button.button_pressed and button.text == "Fire Auto-Aim: Off",
+		"kept after a reload")
+	button.button_pressed = true
+	_check(settings.fire_auto_aim, "switched back on")
 
 
 func _test_wind_button() -> void:
@@ -2413,6 +2415,7 @@ func _mouse_ready() -> CharacterBody2D:
 
 func _test_mouse_click() -> void:
 	var player := await _mouse_ready()
+	root.get_node("Settings").set_fire_auto_aim(false)
 	var at := root.get_canvas_transform() * player.global_position + Vector2(100, -150)
 	_mouse_move(at)
 	_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
@@ -2812,6 +2815,8 @@ func _test_tutorial_view() -> void:
 
 
 func _test_tutorial_aim() -> void:
+	# With auto-aim any shot would find them.
+	root.get_node("Settings").set_fire_auto_aim(false)
 	# From the middle and from closer to either side.
 	for x: float in [78.0, 75.5, 79.5]:
 		await _start_tutorial()
@@ -2838,6 +2843,7 @@ func _test_tutorial_aim() -> void:
 			_check(not is_instance_valid(slime) or slime.is_dead, "three aimed shots from %.1f kill it" % x)
 		_check(player.health == player.stats.max_health, "unhurt")
 		_check(gate.is_open, "third gate open")
+	root.get_node("Settings").load_settings()
 	await _end_tutorial()
 
 
