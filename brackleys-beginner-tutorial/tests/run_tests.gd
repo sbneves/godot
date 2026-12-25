@@ -1841,10 +1841,29 @@ func _test_wind_air() -> void:
 	for case: Array in [[0.0, 150.0], [1.0, 225.0]]:
 		player.global_position = start - Vector2(0, 300)
 		player.velocity = Vector2.ZERO
+		player._air_push_used = false
 		await _frames(20)
 		player.get_node("WindCaster").cast(Vector2.DOWN, case[0])
 		_check(await _wait_event("player", "pushed (0.0, -%.1f)" % case[1]), "charge %.0f: half the push in the air" % case[0])
 	await _frames(20)
+	# Once until he lands: after a jump with the wind, one more push and no other.
+	player.global_position = start
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	player.get_node("WindCaster").cast(Vector2.DOWN, 0.0)
+	_check(await _wait_event("player", "pushed (0.0, -300.0)"), "jumps with the wind")
+	for again: bool in [true, false]:
+		await _frames(18)
+		var from := events.size()
+		player.get_node("WindCaster").cast(Vector2.DOWN, 0.0)
+		await _frames(3)
+		_check(not player.is_on_floor(), "still in the air")
+		_check(events.slice(from).any(func(e): return "pushed (0.0, -150.0)" in e[1]) == again,
+			"%s in the air" % ("one push" if again else "no more pushes"))
+	_check(player._air_push_used, "used up")
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(20)
+	_check(not player._air_push_used, "back once he lands")
 	settings.set_tuning("wind/air_recoil", 1.0)
 	player.global_position = start - Vector2(0, 300)
 	player.velocity = Vector2.ZERO

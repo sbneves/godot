@@ -12,7 +12,7 @@ extends Spell
 ## the cone meets one (see find_surface()) and it is close to his body
 ## (`push_distance`), he goes the opposite way he shot, always at the same speed.
 ## Standing, enemies, empty air and farther surfaces never throw him back. In the
-## air any shot does, with `air_recoil` of that speed.
+## air any shot does, with `air_recoil` of that speed, once until he lands.
 ## The exception is the coyote time: for `coyote_time` after walking off a ledge,
 ## shooting down throws him as if the floor were still under his feet.
 ##
@@ -50,7 +50,7 @@ extends Spell
 ## let go, not when it is pressed.
 @export var coyote_time := 0.15
 ## The part of that speed he gets in the air, with no ground or wall that near: 0 =
-## none, 1 = the same. Standing on the floor he never gets it, so shooting at an
+## none, 1 = the same. Only once until he lands. Standing on the floor he never gets it, so shooting at an
 ## enemy doesn't throw him back.
 @export_range(0.0, 1.0) var air_recoil := 0.0
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
@@ -178,7 +178,7 @@ func _start() -> void:
 	var recoil := _recoil(_surface, global_position, direction, charge)
 	var player := get_tree().get_first_node_in_group("player") as Player
 	if player and recoil:
-		player.push(recoil)
+		player.push(recoil, not _has_support(_surface, global_position, direction))
 	_draw_cone(world, global_position, reach, cone_half_angle(charge))
 
 
@@ -233,14 +233,23 @@ func _play_burst() -> void:
 
 ## The speed he is thrown at, or zero.
 func _recoil(surface: Dictionary, from: Vector2, way: Vector2, at_charge: float) -> Vector2:
-	var strength := air_recoil if off_floor_time > 0.0 else 0.0
-	if surface:
-		var middle: Vector2 = from + PLAYER_MIDDLE - surface.contact
-		if middle.dot(surface.normal) - PLAYER_RADIUS <= push_distance:
-			strength = 1.0
-	if off_floor_time <= coyote_time and way.y >= sin(deg_to_rad(GRAZING_ANGLE)):
+	var strength := 0.0
+	if _has_support(surface, from, way):
 		strength = 1.0
+	elif can_air_push:
+		strength = air_recoil
 	return -way * strength * lerpf(player_push, charged_player_push, at_charge)
+
+
+## Whether there is something to push him: ground or a wall right next to him, or
+## the floor he has just walked off (`coyote_time`).
+func _has_support(surface: Dictionary, from: Vector2, way: Vector2) -> bool:
+	if off_floor_time <= coyote_time and way.y >= sin(deg_to_rad(GRAZING_ANGLE)):
+		return true
+	if surface.is_empty():
+		return false
+	var middle: Vector2 = from + PLAYER_MIDDLE - surface.contact
+	return middle.dot(surface.normal) - PLAYER_RADIUS <= push_distance
 
 
 func _touches_cone(offset: Vector2, reach: float, half: float) -> bool:
