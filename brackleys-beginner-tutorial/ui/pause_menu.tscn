@@ -170,6 +170,15 @@ theme_override_fonts/font = ExtResource("3_regular")
 theme_override_font_sizes/font_size = 22
 text = "Adjust Buttons"
 
+[node name="ShareButton" type="Button" parent="CenterContainer/OptionsBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 52)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_fonts/font = ExtResource("3_regular")
+theme_override_font_sizes/font_size = 22
+text = "Play Data: Off"
+
 [node name="BackButton" type="Button" parent="CenterContainer/OptionsBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(280, 52)
@@ -202,4 +211,5 @@ bus = &"SFX"
 [connection signal="value_changed" from="CenterContainer/OptionsBox/SfxSlider" to="." method="_on_sfx_slider_value_changed"]
 [connection signal="drag_ended" from="CenterContainer/OptionsBox/SfxSlider" to="." method="_on_sfx_slider_drag_ended"]
 [connection signal="pressed" from="CenterContainer/OptionsBox/AdjustButton" to="." method="_on_adjust_button_pressed"]
+[connection signal="pressed" from="CenterContainer/OptionsBox/ShareButton" to="." method="_on_share_button_pressed"]
 [connection signal="pressed" from="CenterContainer/OptionsBox/BackButton" to="." method="_on_back_button_pressed"]

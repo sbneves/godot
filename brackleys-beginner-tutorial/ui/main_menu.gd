@@ -6,6 +6,7 @@ extends Control
 const BUTTON_SIZE := Vector2(220, 56)
 const BUTTON_FONT := preload("res://assets/fonts/PixelOperator8.ttf")
 const BUTTON_FONT_SIZE := 24
+const TELEMETRY_NOTICE := preload("res://ui/telemetry_notice.tscn")
 
 @onready var level_buttons: Container = %LevelButtons
 @onready var sandbox_buttons: Container = %SandboxButtons
@@ -24,6 +25,8 @@ func _ready() -> void:
 	if DisplayServer.is_touchscreen_available():
 		hint_label.text = "Use the stick to move and the buttons to jump and pause"
 	level_buttons.get_child(0).grab_focus()
+	if Telemetry.should_tell():
+		add_child(TELEMETRY_NOTICE.instantiate())
 
 
 func _add_button(container: Container, title: String, path: String) -> void:

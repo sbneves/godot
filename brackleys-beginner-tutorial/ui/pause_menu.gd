@@ -19,6 +19,7 @@ const DIM_DEVELOPER := 0.88
 @onready var music_slider: Range = %MusicSlider
 @onready var sfx_slider: Range = %SfxSlider
 @onready var adjust_button: Button = %AdjustButton
+@onready var share_button: Button = %ShareButton
 @onready var back_button: Button = %BackButton
 @onready var sfx_preview: AudioStreamPlayer = %SfxPreview
 
@@ -28,6 +29,8 @@ func _ready() -> void:
 	quit_button.visible = GameState.can_quit()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
+	share_button.visible = Telemetry.can_record()
+	_update_share_button()
 
 
 func _touch_controls() -> Node:
@@ -66,6 +69,7 @@ func _on_restart_button_pressed() -> void:
 	set_paused(false)
 	Debug.event("pause", "restart level")
 	GameState.forget_checkpoint()  # "Restart" is the whole level.
+	Telemetry.restart_level()
 	get_tree().reload_current_scene()
 
 
@@ -140,6 +144,15 @@ func _on_sfx_slider_value_changed(value: float) -> void:
 
 func _on_sfx_slider_drag_ended(_value_changed: bool) -> void:
 	sfx_preview.play()
+
+
+func _on_share_button_pressed() -> void:
+	Telemetry.set_allowed(not Telemetry.is_on())
+	_update_share_button()
+
+
+func _update_share_button() -> void:
+	share_button.text = "Play Data: %s" % ("On" if Telemetry.is_on() else "Off")
 
 
 ## Hides the menu (the game stays paused) while the player drags the touch

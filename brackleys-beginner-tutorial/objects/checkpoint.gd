@@ -30,6 +30,7 @@ func _on_body_entered(body: Node2D) -> void:
 	is_active = true
 	Debug.event("checkpoint", "%s reached by %s" % [name, body.name])
 	GameState.reach_checkpoint(self)
+	Telemetry.checkpoint(name)
 	flag.play("up")
 	sparks.restart()
 	sound.play()

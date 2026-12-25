@@ -5,6 +5,8 @@
 # Usage: tools/export_web.sh [path-to-godot-binary]
 # With CRASH_LOG=1 (previews only) the page also records what happened before a
 # crash and shows it with a copy button: see tools/crash_log.js.
+# With TELEMETRY=1 (the itch.io build only) the game may ask the player to send play
+# data: see autoload/telemetry.gd.
 set -euo pipefail
 GODOT="${1:-${GODOT:-godot}}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -78,6 +80,14 @@ python3 - "$OUT/index.html" "$ROOT/tools/crash_log.js" <<'PY'
 import sys
 html = open(sys.argv[1], encoding="utf-8").read()
 script = "</title>\n<script>\n" + open(sys.argv[2], encoding="utf-8").read() + "</script>"
+open(sys.argv[1], "w", encoding="utf-8").write(html.replace("</title>", script, 1))
+PY
+fi
+if [ "${TELEMETRY:-0}" = 1 ]; then
+BUILD="$(git -C "$ROOT" rev-parse --short HEAD)" python3 - "$OUT/index.html" <<'PY'
+import os, sys
+html = open(sys.argv[1], encoding="utf-8").read()
+script = "</title>\n<script>window.telemetryBuild = '%s';</script>" % os.environ["BUILD"]
 open(sys.argv[1], "w", encoding="utf-8").write(html.replace("</title>", script, 1))
 PY
 fi

@@ -252,6 +252,7 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	_cooldown = cooldown
 	_face(direction)
 	casted.emit(direction, with_charge)
+	Telemetry.count("%s_%s" % [_probe.tuning_name, "charged" if with_charge > 0.0 else "quick"])
 	var spell := _new_spell()
 	spell.direction = direction
 	spell.charge = with_charge
