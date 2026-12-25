@@ -21,6 +21,7 @@ const LEVELS: Dictionary[String, String] = {
 	"res://levels/level_01.tscn": "Level 1",
 	"res://levels/level_02.tscn": "Level 2",
 	"res://levels/level_03.tscn": "Level 3",
+	"res://levels/level_04.tscn": "Level 4",
 }
 ## Test levels: path -> title in the menu. They are not part of the game, so
 ## they never come up as the "next level".

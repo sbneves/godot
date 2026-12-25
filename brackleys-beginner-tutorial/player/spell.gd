@@ -24,6 +24,7 @@ const CHARGED_SCALE := 1.6
 const SOUND_PITCH := Vector2(1.25, 0.85)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
+const BURST_LIGHT_TIME := 1.1
 
 ## It starts this far ahead of the knight.
 @export var muzzle := 8.0
@@ -42,6 +43,10 @@ const SOUND_PITCH_VARIATION := 0.06
 ## The frames of the burst (see spell_blast.gd).
 @export var blast_sheet: Texture2D
 
+## How far it shines in a dark level: the projectile, and what it leaves where it ends.
+@export var light_reach := 0.0
+@export var burst_light_reach := 0.0
+
 ## Optional sounds of the cast and of the burst. Charged, they are lower and
 ## louder.
 @export var cast_sound: AudioStream
@@ -59,6 +64,8 @@ var _done := false
 func _ready() -> void:
 	scale = Vector2.ONE * lerpf(SMALL_SCALE, CHARGED_SCALE, charge)
 	_play_sound(cast_sound)
+	if light_reach > 0.0:
+		shed_light(self, light_reach)
 
 
 func _physics_process(delta: float) -> void:
@@ -182,6 +189,8 @@ func _burst_at(center: Vector2, direct: Node) -> void:
 	blast.z_index = z_index
 	get_parent().add_child(blast)
 	_play_sound(burst_sound)
+	if burst_light_reach > 0.0:
+		shed_light(blast.get_parent(), burst_light_reach + size, BURST_LIGHT_TIME, center)
 
 	var hits := 0
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
@@ -204,6 +213,18 @@ func _burst_at(center: Vector2, direct: Node) -> void:
 		var offset := player.cast_origin() - center
 		if _reaches(center, offset, size):
 			_affect_player(player, offset.normalized() if offset.length() > 1.0 else -direction)
+
+
+## A light that goes with `parent`, or stays at `at` and goes out in `time`. Only in a dark
+## level, where nothing else shows the way.
+func shed_light(parent: Node, reach: float, time := 0.0, at := Vector2.ZERO) -> void:
+	if Level.current_scenery_material == null:
+		return
+	var lamp := Lamp.new()
+	lamp.reach = reach
+	lamp.fade_time = time
+	lamp.position = at
+	parent.add_child(lamp)
 
 
 ## In the level, because the sound outlives the spell.

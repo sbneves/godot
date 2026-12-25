@@ -39,6 +39,10 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O preset "Web" em `export_presets.cfg` é **single-threaded** (`variant/thread_support=false`): a hospedagem não envia os cabeçalhos de cross-origin isolation exigidos pela versão com threads.
 - O projeto usa o renderer Forward Plus no desktop; na Web o Godot usa Compatibility automaticamente.
 
+### Crash na Web por nó já liberado
+
+Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Godot do computador, mas **na build Web fecha o jogo** (`call_indirect to a signature that does not match`, sem dizer onde). Antes de usar um nó guardado que se apaga sozinho, confira `is_instance_valid()`. Para achar um caso desses, exporte com `--export-debug`: o console do navegador diz o arquivo e a linha.
+
 ### Desempenho na Web
 
 - O primeiro uso de um shader ou de um som trava o jogo por um instante (medido: 100 a 165 ms). O autoload `Warmup` (`autoload/warmup.gd`) usa todos uma vez, escondido atrás do menu: **ao criar um shader, tipo de partícula ou som de efeito novo, acrescente-o lá**.
@@ -136,6 +140,9 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - **Fase 2**, `levels/level_02.tscn`, a catedral em ruínas: 156 tiles (nave, buraco onde o sino caiu, cruzeiro sobre um pilar, coro com o órgão, altar sob a rosácea), 7 slimes, 4 checkpoints. Mesmo esquema da fase 1, com `tools/scenery/cathedral.py`. O que os cenários têm em comum (mapa, pedra do chão, blocos) está em `tools/scenery/stage.py`: para uma fase nova, copie `cathedral.py` e a cena.
 - **Fase 3**, `levels/level_03.tscn`, a vila abandonada: 164 tiles (praça do poço, casas, ponte quebrada, moinho, igreja), 9 slimes, 5 checkpoints, com `tools/scenery/village.py`.
 - **Lampiões** (`objects/lamp.gd`, `Lamp`): a chama e a luz no cenário são pintadas pelo script (`LAMPS`, `Layer.lamp()`); o nó `Lamp` na cena, no mesmo lugar (há um teste), ilumina o personagem e os inimigos. Só o mais próximo de cada um conta. Precisa de `light` no `Level`.
+- **Fase 4**, `levels/level_04.tscn`, a cripta: 224 tiles (ossário, parede alta, fosso com plataformas móveis, catacumbas, poço de ossos, altar), 17 slimes, 4 checkpoints, com `tools/scenery/crypt.py`. **É a primeira difícil** (pedido do dono: as fases 4 e 5 mais difíceis): paredes de 4 tiles e um vão de 6 que só o vento carregado vence, e vãos de 4 para o rápido. O robô dos testes a joga usando também o vento carregado.
+- **Moedas** (pedido do dono): nenhuma pode depender do jeito de chegar. Ponha-a 10 px acima de onde ele pisa (a 18 px ele passa por baixo sem pegar) e, numa plataforma móvel, como filha dela, para andar junto. O teste "every coin can be picked up" confere a fase 4.
+- **Fase escura** (`levels/darkness.gd`, nó `Darkness`, e `darkness.gdshader`): o cenário só ganha cor perto de uma luz. As luzes são todas `Lamp`: as velas, as mãos dele (as duas no vento = luz verde-azulada; carregar aumenta o alcance; feridas, apagam) e o fogo que ele lança, que deixa um clarão onde explode (`light_reach` e `burst_light_reach` no `Spell`). As imagens da cripta **não têm cor**: são dados para o shader (vermelho = claridade da pedra, azul = chama), por isso parecem estranhas abertas à parte; `crypt.py --preview` mostra o resultado. As cores ficam no material `Scenery` da cena, que vai também em `scenery_material` do `Level`, para as plataformas.
 - Faixa de fundo mais alta que a tela (paredes e pilares): desenhe linhas a mais em cima e ponha a quantidade em `above` do `Backdrop`.
 - Não ponha um checkpoint na mesma plataforma de um inimigo (há um teste).
 - A fase 1 antiga virou `tests/test_level.tscn`, fora do jogo e da exportação: a maioria dos testes usa o chão, os slimes e as moedas dela. Assim as fases do jogo podem mudar sem quebrar os testes.
