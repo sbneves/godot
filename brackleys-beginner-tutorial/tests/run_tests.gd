@@ -3289,6 +3289,10 @@ func _test_thorns() -> void:
 	var picture := sprite.texture.get_image()
 	var thorns := _level().get_node("Thorns").get_children()
 	for thorn: Node2D in thorns:
+		for side: float in [-1.0, 1.0]:  # Always in a hole, from wall to wall.
+			for up: float in [8.0, 24.0]:
+				var inside := thorn.global_position + Vector2(side * (thorn.scale.x * 8.0 - 2.0), -up)
+				_check(not _ray(inside, inside + Vector2(side * 4.0, 0)).is_empty(), "%s: wall on the side %d, %d px up" % [thorn.name, side, up])
 		for i in int(thorn.scale.x):
 			var tile := Vector2i(thorn.global_position - sprite.global_position) + Vector2i(int((i - thorn.scale.x / 2.0) * 16), -16)
 			var pale := 0

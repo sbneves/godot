@@ -16,18 +16,19 @@ OUT, LEVEL = GAME / 'assets/scenery/blood', GAME / 'levels/level_05.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
 TERRAIN = [
-    (0, 6, 13), (6, 20, 0), (20, 22, 2), (22, 29, 1), (29, 31, 3), (31, 38, 1),        # the breach in the outer wall
+    (0, 6, 13), (6, 14, 0), (14, 17, -2), (17, 20, 0), (20, 22, 2), (22, 29, 1), (29, 31, 3), (31, 38, 1),        # the breach in the outer wall
     (42, 45, 1), (49, 51, 2), (54, 56, 3), (64, 70, 3),                                 # what is left of a bridge
-    (70, 74, 7), (74, 90, 8), (90, 94, 4), (94, 98, 1), (98, 104, 3),                   # over the battlements
+    (70, 74, 7), (74, 80, 8), (80, 83, 6), (83, 90, 8), (90, 94, 4), (94, 98, 1), (98, 104, 3),                   # over the battlements
     (113, 115, 3), (121, 124, 2), (128, 133, 2),                                        # the abyss
-    (133, 152, 0), (152, 156, 4), (156, 170, 5), (170, 175, 2),                         # the battlefield and the keep
-    (178, 180, 3), (183, 185, 4), (188, 190, 5), (196, 199, 5), (207, 217, 4),          # the pillars under the moon
-    (217, 229, 5), (229, 231, 14)]                                                      # the throne
-BRIDGE = [(42, 45), (64, 70), (207, 217)]
+    (133, 141, 0), (141, 144, -2), (144, 152, 0), (152, 156, 4), (156, 162, 5), (162, 164, 3), (164, 170, 5), (170, 175, 2),                         # the battlefield and the keep
+    (178, 180, 3), (183, 185, 4), (188, 190, 5), (196, 199, 5), (207, 214, 4), (214, 217, 2),          # the pillars under the moon
+    (217, 219, 4), (219, 229, 5), (229, 231, 14)]                                                      # the throne
+BRIDGE = [(42, 45), (64, 70), (207, 214)]
 TILES, BOTTOM = 231, 7                    # width, and the row where the ground ends
 TOP = -208                                # y of the top row of the picture in the level
 STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
-THORNS = [(14, 2, 0), (80, 3, 8), (94, 4, 1), (141, 3, 0), (162, 2, 5), (211, 2, 4)]    # from tile, how many, height
+# from tile, how many, height. Always at the bottom of a hole, 2 tiles under the path or more, wall to wall (there is a test).
+THORNS = [(14, 3, -2), (80, 3, 6), (94, 4, 1), (141, 3, -2), (162, 2, 3), (214, 3, 2)]
 
 SKY = '0a0406 16070b 280c12 41121a 631a21 8c2a2a b54838 d9774f f2b07a ffe3b8'
 STONE = '050304 0c0608 160b0e 251116 3c1a1e 5f2a29 95443a d17f5c f8c792'
@@ -123,6 +124,8 @@ def ground():
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
     y_of, solid = STAGE.y_of, STAGE.solid()
     D = STAGE.darkness(solid, '080305')
+    pits = [(a, n, h) for a, n, h in THORNS if a != 94]    # dug in the ground: dark stone behind them. The other one is between two ruins
+    for a, n, h in pits: D.a &= ~((XX >= a * 16) & (XX < (a + n) * 16))
     R = Layer(SKY, .4)                                     # what stands right behind the path, not solid
 
     def wall(a, b, h, top, seed, windows=(), base=.2, ends=(10, 14)):
@@ -145,22 +148,24 @@ def ground():
 
     def dead_tree(x, h, size, seed, lean=0.): tree(R, x, y_of(h) + 1, size, seed, .1, lean, 6, (-1, .24))
 
+    for a, n, h in pits:
+        q = R.box(a * 16, y_of(h + 2), (a + n) * 16, y_of(h)); R.masonry(q, .13, 7, 11, a, .02, .06, .02); R.add(q & (YY < y_of(h + 2) + 5), -.05)
     wall(96, 200, 0, 96, 4, [(150, 20, 66, 44)], ends=(4, 40)); field(248, 312, 0, 3); banner(300, 0, 44)      # the breach
     dead_tree(388, 1, 42, 3, .1); field(410, 460, 1, 4); keep(480, 26, 3, 52, 5, 'broken'); field(506, 600, 1, 5); dead_tree(584, 1, 38, 11, -.1)
     for a, b in BRIDGE:                                    # posts under what is left of the bridges, and torn ropes
         for cx in (a * 16 + 10, b * 16 - 10):
             q = R.box(cx - 5, y_of(1), cx + 5, H) & ~solid; R.masonry(q, .2, 7, 10, cx, .03, .08, .03); R.rim(q, -1, 0, .12); R.add(q, -np.clip((YY - y_of(0)) / 60, 0, 1) * .2)
     keep(1052, 30, 3, 88, 7); banner(1090, 3, 46)
-    for x in range(74 * 16 + 4, 90 * 16 - 8, 22): q = R.box(x, y_of(8) - 13, x + 12, y_of(8)); R.masonry(q, .24, 6, 9, x, .03, .08, .04); R.rim(q, 0, -1, .18); R.rim(q, -1, 0, .12)
+    for x in [*range(1188, 1270, 22), *range(1332, 1430, 22)]: q = R.box(x, y_of(8) - 13, x + 12, y_of(8)); R.masonry(q, .24, 6, 9, x, .03, .08, .04); R.rim(q, 0, -1, .18); R.rim(q, -1, 0, .12)
     banner(1200, 8, 52); keep(1400, 34, 8, 70, 9, 'broken')
     wall(1444, 1500, 4, 58, 12, [(1474, 14, 42, 26)]); wall(1572, 1660, 3, 82, 13, [(1614, 20, 60, 42)]); banner(1650, 3, 40)
     keep(1824, 20, 3, 60, 14, 'broken'); dead_tree(1968, 2, 34, 17, .05); wall(2052, 2126, 2, 76, 15, [(2090, 18, 54, 36)])
     field(2140, 2250, 0, 6); banner(2190, 0, 52); dead_tree(2240, 0, 48, 8, .1); field(2310, 2420, 0, 7); banner(2350, 0, 40); wall(2376, 2440, 0, 58, 16, ends=(30, 4))
-    keep(2470, 30, 4, 96, 17); wall(2508, 2716, 5, 74, 18, [(2560, 18, 54, 36), (2626, 18, 54, 36), (2684, 16, 50, 32)]); banner(2590, 5, 56)
+    keep(2470, 30, 4, 96, 17); wall(2508, 2716, 5, 74, 18, [(2560, 18, 54, 36), (2626, 18, 54, 36), (2684, 16, 50, 32)]); banner(2572, 5, 56)
     wall(2722, 2796, 2, 88, 19, [(2758, 18, 62, 42)])
-    keep(2864, 16, 3, 40, 20, 'broken'); keep(3160, 24, 5, 56, 21, 'broken'); field(3330, 3460, 4, 8); banner(3440, 4, 44)
+    keep(2864, 16, 3, 40, 20, 'broken'); keep(3160, 24, 5, 56, 21, 'broken'); field(3330, 3420, 4, 8); banner(3408, 4, 44)
     y = y_of(5)                                            # the throne, between two towers
-    keep(3496, 34, 5, 118, 22, 'spire'); keep(3640, 34, 5, 126, 23, 'spire'); wall(3514, 3622, 5, 70, 24, ends=(8, 8), base=.17)
+    keep(3496, 34, 4, 134, 22, 'spire'); keep(3640, 34, 5, 126, 23, 'spire'); wall(3514, 3622, 5, 70, 24, ends=(8, 8), base=.17)
     f = round_arch(3568, 62, y - 78, y); R.masonry(f, .28, 6, 7, 25, .03, .09, .04, .9); R.put(round_arch(3568, 50, y - 72, y), .05)
     q = R.poly([(3552, y), (3552, y - 44), (3558, y - 56), (3568, y - 48), (3578, y - 56), (3584, y - 44), (3584, y)]); R.masonry(q, .32, 9, 12, 26, .03, .1, .05); R.rim(q, 0, -1, .2); R.rim(q, -1, 0, .14)
     R.put(R.box(3558, y - 38, 3578, y - 14), .44); q = R.box(3546, y - 14, 3590, y); R.masonry(q, .36, 7, 14, 27, .03, .1, .05); R.rim(q, 0, -1, .2)
