@@ -32,12 +32,13 @@ TUTORIAL = Stage(GAME / 'levels/tutorial.tscn', up(
     (101, 108, -9, -8), (116, 120, -9, -8), (104, 129, -30, -14)], -3)    # the long jumps, under a low ceiling
 COMBAT = Stage(GAME / 'levels/sandbox_combat.tscn', up((-4, 0, -16), (0, 32, 0), (32, 36, -16)), [], 7, -208, [(0, 32, -16, -12)], -1)
 SHELVES = [(1, 5, -7), (13, 19, -7), (27, 31, -7), (8, 14, -5), (18, 24, -5), (3, 9, -3), (13, 19, -3), (23, 29, -3)]      # the Bridges of the level: from tile, to tile, row
-MOVEMENT = Stage(GAME / 'levels/sandbox_movement.tscn', up((-4, 0, -32), (0, 72, 0), (72, 75, -1), (75, 236, 0), (236, 240, -32)), [], 7, -288, [
+MOVEMENT = Stage(GAME / 'levels/sandbox_movement.tscn', up((-20, -16, -32), (-16, 72, 0), (72, 75, -1), (75, 236, 0), (236, 240, -32)), [], 7, -288, [
+    (-12, -10, -14, -2), (-7, -5, -14, -2),               # the two walls to climb between with the wind
     (14, 17, -2, -1), (18, 21, -2, -1), (23, 26, -2, -1), (29, 32, -2, -1), (36, 39, -2, -1), (44, 47, -2, -1), (53, 56, -2, -1), (63, 66, -2, -1),
     (78, 81, -2, -1), (84, 87, -3, -2), (90, 93, -4, -3), (100, 103, -2, -1), (105, 108, -4, -3), (110, 112, -6, -5), (114, 116, -8, -7), (118, 121, -10, -9),
     (125, 128, -10, -9), (133, 136, -8, -7), (142, 145, -6, -5), (152, 155, -2, -1), (160, 161, -2, -1), (163, 164, -2, -1), (167, 168, -3, -2), (171, 172, -4, -3),
-    (174, 175, -3, -2), (178, 179, -2, -1), (184, 189, -3, -2), (191, 196, -3, -2), (197, 202, -4, -3), (221, 227, -7, -6), (230, 233, -4, -3)], -1)
-LAMPS = [(90, 1), (670, 1), (1096, -1), (1670, 1), (2070, 1), (2510, -1), (2900, 1), (3250, 1), (3750, -1)]      # of the movement sandbox: x of the post, side; the Lamp nodes light the characters
+    (174, 175, -3, -2), (178, 179, -2, -1), (184, 189, -3, -2), (191, 196, -3, -2), (197, 202, -4, -3), (221, 227, -7, -6), (230, 233, -4, -3)], -17)
+LAMPS = [(90, 1), (670, 1), (1096, -1), (1670, 1), (2070, 1), (2510, -1), (2900, 1), (3250, 1), (3750, -1), (-24, -1)]      # of the movement sandbox: x of the post, side; the Lamp nodes light the characters
 
 
 class Ruins(Layer):
@@ -179,6 +180,7 @@ def movement():
         for q in range(x + 62, x + (100 if i % 2 else 160), 8):
             if r.random() < .2: continue
             X, t = R.x(q), int(r.integers(12, 19)); R.put(R.box(X, y - t, X + 3, y), .17); R.put(R.box(X, y - t, X + 3, y - t + 1), .32); R.put(R.box(X, y - 10, X + 9, y - 8), .22)
+    R.dead_tree(-226, 0, 44, 29, .08)
     P = Layer(village.STONE, .45, village.STONE_WARM)
     Q = stone(S, village.STONE); P.v, P.a = Q.v, Q.a
     F = Layer(village.FLAMES, 1)

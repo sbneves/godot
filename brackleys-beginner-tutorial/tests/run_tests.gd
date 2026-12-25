@@ -136,6 +136,7 @@ func _run() -> void:
 	await _scenario("checkpoint: the tutorial's open gates stay open", _test_checkpoint_gate)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
+	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
 	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
 	await _scenario("tutorial: text, enemies and gate fit in one screen", _test_tutorial_view)
@@ -262,16 +263,16 @@ func _test_sandbox_movement() -> void:
 	_check(_level().find_children("*", "Area2D", true, false).is_empty(), "nothing that hurts")
 	# Safe ground under the whole level, and walls at both ends.
 	var missing := 0
-	for x in range(8, 236 * 16, 16):
+	for x in range(-16 * 16 + 8, 236 * 16, 16):
 		if _ray(Vector2(x, 24), Vector2(x, 8)).is_empty() and _ray(Vector2(x, -4), Vector2(x, 8)).is_empty():
 			missing += 1
 	_check(missing == 0, "ground everywhere (%d holes)" % missing)
-	for end: Array in [[20.0, "move_left"], [236.0 * 16 - 20.0, "move_right"]]:
+	for end: Array in [[-16 * 16 + 20.0, "move_left"], [236.0 * 16 - 20.0, "move_right"]]:
 		player.global_position = Vector2(end[0], -2)
 		Input.action_press(end[1])
 		await _frames(40)
 		Input.action_release(end[1])
-		_check(player.global_position.x > 0.0 and player.global_position.x < 236 * 16, "wall at %s" % end[1])
+		_check(player.global_position.x > -16 * 16 and player.global_position.x < 236 * 16, "wall at %s" % end[1])
 	# A fall from the highest platform.
 	player.global_position = Vector2(122.5 * 16, -200)
 	await _frames(5)
@@ -291,6 +292,37 @@ func _test_sandbox_movement() -> void:
 		_check((player.global_position.y < -30.0) == gap[2], "gap of %d tiles %s" % [
 			gap[1] - gap[0], "crossed" if gap[2] else "too far"])
 		await _frames(10)
+	await _back_to_test_level()
+
+
+## From one wall to the other: the stick toward a wall and quick wind at it, aimed
+## 60 degrees down, three times a second.
+func _test_wind_climb() -> void:
+	await _start(SANDBOX_MOVEMENT)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	player.global_position = Vector2(-8.5 * 16, -2)
+	_check(await _wait_until(func(): return player.is_on_floor()), "on the floor, between the walls")
+	caster.cast(Vector2.DOWN)
+	var side := 1.0
+	var top := -14 * 16.0
+	for i in 20:
+		_bot_move(side)
+		await _frames(20)
+		if player.global_position.y < top:
+			break
+		caster.cast(Vector2(side, 0.0).rotated(deg_to_rad(60.0) * side))
+		side = -side
+	_check(player.global_position.y < top, "above the walls (%s)" % player.global_position.round())
+	await _wait_until(func(): return player.is_on_floor())
+	_bot_move(0.0)
+	_check(absf(player.global_position.y - top) < 1.0, "lands on top of one (%s)" % player.global_position.round())
+	# Down again on either side, never shut in.
+	for x: float in [-14.0, -8.5]:
+		player.global_position = Vector2(x * 16, -2)
+		_bot_move(1.0)
+		_check(await _wait_until(func(): return player.global_position.x > -4 * 16), "walks out under the walls from %.1f" % x)
+		_bot_move(0.0)
 	await _back_to_test_level()
 
 

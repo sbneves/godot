@@ -165,6 +165,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 - Sandboxes são fases de teste, fora da sequência do jogo (nunca aparecem como "Next Level"):
   - `levels/sandbox_combat.tscn`: caixa fechada com plataformas que se atravessam por baixo; `enemies/enemy_spawner.gd` cria um slime no piso a cada 3 s, longe do cavaleiro, até 30 vivos.
   - `levels/sandbox_movement.tscn`: plataformas em distâncias e alturas variadas (numeradas em tiles), sem inimigos e sem morte: há chão em toda a fase. Os vãos de 6 e 7 tiles ficam no limite ou além do pulo atual de propósito, para testar valores do menu Developer.
+    À esquerda do início fica a **coluna do vento** (pedido do dono): duas paredes a 3 tiles uma da outra, de 2 a 14 tiles de altura, para subir de uma à outra com o vento rápido. Medido: dá com um tiro a cada 0,3 a 0,4 s, uns 60 graus para baixo, trocando de parede; mais devagar que isso, ou com 5 tiles entre elas, ele cai (o teste "quick wind climbs between the two walls" a sobe).
 - Na sandbox de combate, os tiles de ponte com alternativa 1 (camada `Bridges`, invisível) são plataformas de mão única. As prateleiras que se veem são pintadas a partir de `SHELVES` em `training.py`: mude os dois (há um teste).
 - Os lampiões da sandbox de movimento estão em `LAMPS` (`training.py`) e nos nós `Lamp` da cena, como na fase 3.
 
