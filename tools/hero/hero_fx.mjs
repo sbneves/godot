@@ -5,6 +5,7 @@
 // charge_<element>.png: 12 columns (15 fps, 0.8 s loop), 6 rows (charge 0, 0.2 ... 1), 40x40 cells, middle (20,20).
 // swap_<element>.png: 6 columns (30 fps), 24x24 cells, middle (12,12): a hand changes to that element.
 // cast_<element>.png: 7 columns (30 fps), 2 rows (quick, charged), 48x48 cells, hand at (16,24), pointing right.
+// grip.png: 12 columns (15 fps, 0.8 s loop), 3 rows (sliding ... braking), 40x40 cells, hand at (12,26), wall on its left.
 // fade_<element>.png: 10 columns (15 fps), 32x32 cells, hand at (16,22): a hand goes out.
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -226,6 +227,33 @@ function fade(p, u, name) {
     p.px(x, y, c); if (i % 3 === 0 && u > 0.2) p.px(x + 1, y, c), p.px(x, y - 1, c);
   }
 }
+// the wind that holds his hand to a wall as he slides down it. k: 0 = only sliding, 1 = braking
+function grip(p, t, k) {
+  const C = E.wind.C, u0 = t / DC, WALL = -2;
+  p.glow(WALL + 1, 0, 6 + 4 * k, C[2], 0.2 + 0.25 * k);
+  // an eddy flat against the wall, seen from its side: it sucks the hand to it
+  for (let ring = 0; ring < 1 + Math.round(k); ring++) {
+    const H = 5.5 + 1.5 * k + 2 * ring, W = 1.8 + 0.6 * k + ring;
+    for (let i = 0; i < 2; i++) for (let d = 0; d < (ring ? 0.9 : 1.5 + 0.4 * k); d += 0.05) {
+      const a = (ring ? -1 : 1) * (u0 * TAU + i * Math.PI - d);
+      p.px(WALL + 1 + Math.cos(a) * W, Math.sin(a) * H, C[d < 0.4 ? 0 : d < 0.9 ? 1 : d < 1.5 ? 2 : 3]);
+    }
+  }
+  // the air he leaves behind, up the wall
+  const n = 3 + Math.round(2 * k);
+  for (let i = 0; i < n; i++) {
+    const q = rng(41, i), u = (u0 + i / n) % 1, x = WALL + 1 + q.range(0, 2 + 2.5 * k), y = -5 - (12 + 4 * k) * u, L = (3.5 + 1.5 * k) * (1 - u * 0.6);
+    for (let l = 0; l < L; l++) p.px(x + 0.9 * Math.sin((y + l) * 0.5 + i), y + l, C[u < 0.35 ? 1 : u < 0.7 ? 2 : 4]);
+  }
+  // braking, it piles up under the hand and curls away from the wall
+  if (k > 0) for (let i = 0; i < 2; i++) {
+    const u = (u0 * 2 + i / 2) % 1, R = 3 + 4 * k * u;
+    for (let a = 0; a < 1.9 * k; a += 0.08) {
+      if (u > 0.6 && Math.sin(a * 9) < 0) continue;
+      p.px(WALL + Math.sin(a) * R, 4 + Math.cos(a) * R * 0.75, C[u < 0.3 ? 0 : u < 0.6 ? 1 : 3]);
+    }
+  }
+}
 function sheet(file, S, cols, rows, ox, oy, draw) {
   const W = S * cols, H = S * rows, img = new Uint8ClampedArray(W * H * 4), frame = fx.createFrame(S, S), p = fx.painterFor(frame);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -237,6 +265,7 @@ function sheet(file, S, cols, rows, ox, oy, draw) {
   }
   writeFileSync(join(out, file), encodePNG(W, H, img));
 }
+sheet("grip.png", 40, 12, 3, 12, 26, (p, c, r) => grip(p, c / 15, r / 2));
 for (const n of ["fire", "wind"]) {
   sheet(`charge_${n}.png`, 40, 12, 6, 20, 20, (p, c, r) => charge(p, c / 15, r / 5, n));
   sheet(`fade_${n}.png`, 32, 10, 1, 16, 22, (p, c) => fade(p, c / 10, n));      // 10 columns, 15 fps, middle (16,22)

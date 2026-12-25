@@ -15,6 +15,7 @@ const SPELLS: Array[PackedScene] = [
 	preload("res://player/fire_spell.tscn"),
 ]
 const WIND_SPELL := preload("res://player/wind_spell.tscn")
+const WallDust := preload("res://player/wall_dust.gd")
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 ## Kept here, they stay loaded and so stay decoded. Music does not
 ## belong here: it starts with the menu.
@@ -76,7 +77,7 @@ func draw_effects() -> CanvasLayer:
 	wind.free()
 	layer.add_child(WIND_GUST.instantiate())
 	# The images of the hero and of a dying slime, so that the first use doesn't have to send them to the GPU.
-	for texture: Texture2D in Hero.TEXTURES + SlimeSplat.TEXTURES + SlimeDrops.TEXTURES:
+	for texture: Texture2D in Hero.TEXTURES + SlimeSplat.TEXTURES + SlimeDrops.TEXTURES + [WallDust.SHEET]:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)

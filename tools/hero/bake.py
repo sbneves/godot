@@ -9,6 +9,7 @@ poses.py draws the body and hero_fx.mjs the effects; the game only uses the resu
 - hero_body.png: every pose without hands, packed. hero_frames.gd says where each one is.
 - hero_hands.png: 24 columns (15 fps), one row per element and kind of hand, then the bare hands.
 - hero_charge.png, hero_swap.png, hero_cast.png, hero_fade.png: the effects, one element after the other.
+- hero_grip.png: the wind that holds his hand to a wall.
 """
 import math
 import subprocess
@@ -145,6 +146,19 @@ def bake_poses():
     for k in range(11):          # 3 to get there, 8 with the cloak waving
         w = min(1, (k + 1) / 4)
         add('air_fall', body(('fall',), 0, 1, lerp((-7, 1), (-7, -3), w), lerp((8, 0), (8, -3), w), k / 8, 1 + 1.1 * w, .7))
+    # down a wall: the near hand always holds on, the far one balances, charges and casts
+    rest = (7, 3)
+    for k in range(10):          # 2 to grab it, 8 with the cloak waving
+        w = min(1, (k + 1) / 3)
+        add('slide', p.on_wall(lerp((-7, -1), p.GRIP, w), lerp((8, -3), (7, 3 + .6 * math.sin(math.pi * k / 4)), w), k / 8))
+    for k in range(19):          # as the other charges: 3, then 8 still and shaking
+        w, shake, ph = (ease(k, 4), 0, k / 8) if k < 3 else (1, (k - 3) % 2, (k - 3) // 2 / 8)
+        add('charge_slide', p.on_wall(p.GRIP, lerp(rest, (6.4, 4 - shake), w), ph))
+    for direction, blow in CASTS.items():
+        for k in range(7):
+            (near, far, _, look), w = blow[min(k, 3)], ease(k - 4, 4) if k > 3 else 0
+            over = direction.endswith('back') and k < 3
+            add(direction + '_slide', p.on_wall(p.GRIP, lerp(far, rest, w), k / 8, look, over), over=over)
     for i in range(8):           # off a ledge, from each frame of the run
         near, far = p.run_arms(i)
         for k in range(3):
@@ -259,6 +273,7 @@ def main():
         subprocess.run(['node', p.HERE / 'hero_fx.mjs', sys.argv[1], tmp], check=True)
         fx = {(n, e): Image.open(Path(tmp) / f'{n}_{e}.png').convert('RGBA')
               for n in ('hand', 'charge', 'swap', 'cast', 'fade') for e in ELEMENTS}
+        Image.open(Path(tmp) / 'grip.png').convert('RGBA').save(SPRITES / 'hero_grip.png')
     hands = Image.new('RGBA', (24 * 32, (len(ELEMENTS) * len(HANDS) + 1) * 32))
     for i, element in enumerate(ELEMENTS):
         for kind in range(len(HANDS)):

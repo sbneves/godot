@@ -146,13 +146,14 @@ def swing(u):
     return lerp(a[1], b[1], u - a[0]), lerp(a[2], b[2], u - a[0])
 
 
-def cloak(source, bob, shift, lift, wave):
-    """lift: 1 = streaming behind, 0 = hanging, more = blown up. wave(u): ripple u px behind the back."""
+def cloak(source, bob, shift, lift, wave, width=18):
+    """lift: 1 = streaming behind, 0 = hanging, more = blown up. wave(u): ripple u px behind the back.
+    width: how far behind him it goes, less than 18 = pressed against a wall."""
     cloth = {(x, y): source.getpixel((x, y)) for x in range(19) for y in range(20, 36)
              if is_cloth(source.getpixel((x, y)))}
     layer = {}
-    for x in range(2, 21):
-        u = 20 - x
+    for x in range(20 - width, 21):
+        u = (20 - x) * 18 / width
         up = .36 * u * lift + min(1, u / 6) * wave(u)
         for y in range(-2, 40):
             c = cloth.get((round(18 - u / 1.18), y - bob + round(up)))
@@ -234,6 +235,68 @@ def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, be
         front.update({z: LIGHT if z[1] > shoulder[1] + 2 else MID for z in fold})
     else:
         outline(front, arm, lambda z: z in chest and z[1] < shoulder[1] + 1)
+    front.update(arm)
+    close_outline(front)
+    return back, front, (round(near[0]), round(near[1])), (round(far[0]), round(far[1]))
+
+
+def wall_leg(hip, foot, near):
+    """A leg with the foot braking on a wall behind him, the sole against it."""
+    layer = {}
+    trousers, boot, sole = NEAR_LEG if near else FAR_LEG
+    knee = joint(hip, foot, 4.4, -1)
+    segment(layer, hip, knee, trousers, 2)
+    shin = lerp(knee, foot, .3)
+    segment(layer, knee, shin, trousers, 2)
+    segment(layer, shin, foot, boot, 2)
+    x, y = math.floor(foot[0]), math.floor(foot[1])
+    layer[(x, y + 1)] = boot
+    for dy in (-1, 0, 1):
+        layer[(x - 1, y + dy)] = sole
+    return layer
+
+
+WALL_SHOULDER = (24, 21)
+GRIP = (-9, -7)            # the near fist, on the wall over his head
+
+
+def on_wall(near, far, phase=0., head_down=0, behind=False):
+    """Sliding down a wall behind him, at x = 13: he hangs from the near hand, leaning out, and brakes with
+    the feet. near, far: fists from the shoulder. The rest is as in body()."""
+    hip, shoulder = (18, 27), WALL_SHOULDER
+    back, front = {}, {}
+    near, far = ((shoulder[0] + f[0], shoulder[1] + f[1]) for f in (near, far))
+
+    def put(part, own=()):
+        outline(front, part, lambda z: z in own)
+        front.update(part)
+
+    start = (shoulder[0] + 1, shoulder[1] + (1 if behind else 0))
+    elbow, far_arm = joint(start, far, 4.6, 1), {}
+    segment(far_arm, start, elbow, DARK, 2)
+    segment(far_arm, elbow, far, DARK, 2)
+    if not behind:
+        outline(back, far_arm)
+        back.update(far_arm)
+    # the cloak, blown up by the fall, fills the gap between his back and the wall
+    put(cloak(SOURCE[0], 0, 1, 2.2, lambda u: .8 * math.sin(2 * math.pi * phase + u * .55), 7))
+    put(wall_leg((hip[0] + 1, hip[1]), (21, 31), False))
+    put(wall_leg(hip, (15, 34), True))
+    colours = {'d': DARK, 't': MID, 'l': LIGHT, **BELT}
+    chest = {(hip[0] - 1 + round((5 - j) / 5 * (shoulder[0] - hip[0] - 2)) + k, 21 + j): colours[ch]
+             for j, row in enumerate(TORSO) for k, ch in enumerate(row) if ch != '.'}
+    put(chest, {z for z in front if z[0] <= hip[0]})
+    front.update(head(5, head_down))
+    for x in range(22, 28):
+        for y in (20, 20 + head_down):
+            front.setdefault((x, y), DARK)
+    if behind:
+        outline(front, far_arm, lambda z: z in chest and z[1] < shoulder[1] + 2)
+        front.update(far_arm)
+    arm, elbow = {}, joint(shoulder, near, 5.6, 1)
+    segment(arm, shoulder, elbow, MID, 2)
+    segment(arm, elbow, near, MID, 2)
+    outline(front, arm, lambda z: z in chest)
     front.update(arm)
     close_outline(front)
     return back, front, (round(near[0]), round(near[1])), (round(far[0]), round(far[1]))

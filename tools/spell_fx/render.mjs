@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire, the cone of the wind, the slimes and their death into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slimes and their death into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -20,6 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
 import { body, POSES } from "./slime_body.mjs";
 import * as death from "./slime_death.mjs";
+import * as wallDust from "./wall_dust.mjs";
 import * as windCone from "./wind_cone.mjs";
 import * as windSplash from "./wind_splash.mjs";
 
@@ -38,6 +39,8 @@ const SLIME = {
   splat: { width: 16, height: 8, x: 8, y: 7, rows: slime.DROPS },
   drip: { width: 8, height: 24, x: 0, y: 7, rows: slime.DROPS },
 };
+// The dust of a slide down a wall: the wall is on the right of x. In player/wall_dust.gd too.
+const DUST = { width: 16, height: 26, x: 14, y: 20, rows: [1, 2, 3] }; // seeds
 const MARGIN = 1;
 const FPS = 30;
 
@@ -109,7 +112,12 @@ const slimePart = (part) => {
   })));
 };
 
-const sheets = [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)]];
+const dust = ({ rows, ...cell }) => sheet(wallDust.duration, rows.map((seed) => ({
+  ...cell, inside: (x) => x < 0, make: () => wallDust.create(fx, seed),
+})));
+
+const sheets = [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)],
+  ["wall_dust", dust(DUST)]];
 for (const part of Object.keys(SLIME)) sheets.push([`slime_${part}`, slimePart(part)]);
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);

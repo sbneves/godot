@@ -4,7 +4,7 @@ extends Node2D
 ## and WindCaster, each with its own spell, actions and cooldown.
 ## Both work the same way:
 ## - A quick press and release casts a small spell to where it goes without
-##   aiming: straight ahead, or `default_direction` (the wind goes down, or at a wall
+##   aiming: straight ahead (away from the wall he slides down), or `default_direction` (the wind goes down, or at a wall
 ##   next to him in the air: see WindSpell.unaimed_direction()).
 ## - Holding charges it (a ball of energy grows between his hands, see hero.gd), aiming or not:
 ##   released, it has a bigger area and a stronger effect (see Spell.charge).
@@ -466,10 +466,13 @@ func _draw_flight() -> void:
 
 
 func _face(direction: Vector2) -> void:
-	if absf(direction.x) > 0.1:
+	# Sliding down a wall he keeps his back to it.
+	if absf(direction.x) > 0.1 and not player.slide_side():
 		sprite.flip_h = direction.x < 0
 
 
 func _facing() -> Vector2:
+	if player.slide_side():
+		return Vector2(-player.slide_side(), 0.0)
 	return Vector2.LEFT if sprite.flip_h else Vector2.RIGHT
 

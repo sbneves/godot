@@ -139,6 +139,8 @@ func _run() -> void:
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
 	await _scenario("movement sandbox: tapping the wind climbs the walls without aiming", _test_wind_climb_taps)
 	await _scenario("in the air by a wall, wind that is not aimed goes at it", _test_wind_wall_aim)
+	await _scenario("falling right next to a wall he slides down it", _test_wall_slide)
+	await _scenario("movement sandbox: sliding gives more time for each tap of the climb", _test_wall_slide_climb)
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
 	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
 	await _scenario("tutorial: text, enemies and gate fit in one screen", _test_tutorial_view)
@@ -355,6 +357,189 @@ func _test_wind_climb_taps() -> void:
 	await _back_to_test_level()
 
 
+## Steering to nowhere, he slides from the top of the fall to the ground.
+func _test_wall_slide() -> void:
+	await _load(GAME)
+	var player := _player()
+	var hero: Node2D = player.get_node("AnimatedSprite2D/Hero")
+	var floor_top := _add_block(Vector2(0, -2000), Vector2(400, 16))
+	_add_block(Vector2(116, -2160), Vector2(32, 240))  # on his right, from x = 100, and with its end 32 px over the floor
+	_add_block(Vector2(-116, -2160), Vector2(32, 240))  # on his left, up to x = -100
+	_add_block(Vector2(-30, -2160), Vector2(30, 8))  # thin, as a platform: its side is not a wall
+	var speed: float = player.stats.wall_slide_speed
+	# x, speed, steering, the side he slides on
+	for case: Array in [
+			[94.0, Vector2.ZERO, 0.0, 1.0], [91.0, Vector2.ZERO, 0.0, 1.0], [91.0, Vector2.ZERO, 1.0, 1.0],
+			[-91.0, Vector2.ZERO, 0.0, -1.0], [94.0, Vector2(0, 340), 0.0, 1.0], [94.0, Vector2(0, -150), 0.0, 1.0],
+			[86.0, Vector2.ZERO, 0.0, 0.0], [92.0, Vector2.ZERO, -1.0, 0.0], [93.0, Vector2(-150, 0), 0.0, 0.0],
+			[-8.0, Vector2.ZERO, 0.0, 0.0]]:
+		_bot_move(case[2])
+		player.global_position = Vector2(case[0], floor_top.y - 200.0 + (40.0 if case[0] == -8.0 else 0.0))
+		player.velocity = case[1]
+		player._slide = 0.0  # not going on from the case before
+		var rising := false
+		for i in 60:
+			await physics_frame
+			rising = rising or (player.velocity.y < 0.0 and player.slide_side() != 0.0)
+			if player.slide_side():
+				break
+		_check(not rising and player.slide_side() == case[3], "%s: slides on %s" % [case, player.slide_side()])
+		if case[3]:
+			await _frames(12)
+			var least: float = speed if case[2] == 0.0 else player.stats.wall_slide_hold_speed
+			_check(player.velocity.y > least - 0.1 and player.velocity.y < least + 0.1,
+				"%s: at the speed of the slide (%.0f px/s)" % [case, player.velocity.y])
+			_check(absf(player.global_position.x) > 93.5, "%s: against the wall (x=%.1f)" % [case, player.global_position.x])
+			_check(hero.pose() == "slide" and hero.side() == -case[3], "%s: with his back to it (%s, %s)" % [case, hero.pose(), hero.side()])
+	await _wall_slide_fire(player, hero, floor_top)
+	# With acceleration (Developer menu), faster and faster up to the top speed.
+	root.get_node("Settings").set_tuning("wall_slide_acceleration", 100.0)
+	_bot_move(0.0)
+	var long_wall := _add_block(Vector2(516, -2900), Vector2(32, 1800))  # from x = 500
+	player.global_position = Vector2(494.0, long_wall.y + 100.0)
+	player.velocity = Vector2.ZERO
+	var before := 0.0
+	var grew := true
+	await _wait_until(func(): return player.slide_side() == 1.0)
+	await _frames(8)
+	for i in 150:
+		await physics_frame
+		grew = grew and player.velocity.y >= before
+		before = player.velocity.y
+		if i == 40:
+			_check(before > speed + 40.0 and before < player.stats.wall_slide_max_speed * 0.75, "little by little (%.0f px/s)" % before)
+	_check(grew and is_equal_approx(before, player.stats.wall_slide_max_speed), "up to the top speed (%.0f px/s)" % before)
+	_check(before < player.stats.max_fall_speed, "slower than a fall")
+	# Steering at the wall slows him down, and he speeds up again when it stops.
+	_bot_move(1.0)
+	await _frames(10)
+	_check(player.velocity.y < before - 50.0 and player.velocity.y > player.stats.wall_slide_hold_speed, "holding on, he slows down (%.0f px/s)" % player.velocity.y)
+	await _frames(30)
+	_check(player.slide_side() == 1.0 and is_equal_approx(player.velocity.y, player.stats.wall_slide_hold_speed), "to the held speed (%.0f px/s)" % player.velocity.y)
+	_bot_move(0.0)
+	await _frames(30)
+	_check(is_equal_approx(player.velocity.y, before), "and letting go gives him his speed back (%.0f px/s)" % player.velocity.y)
+	# Even if he was holding on from the start.
+	_bot_move(1.0)
+	player.global_position = Vector2(494.0, long_wall.y + 100.0)
+	player.velocity = Vector2.ZERO
+	player._slide = 0.0
+	await _frames(60)
+	_check(is_equal_approx(player.velocity.y, player.stats.wall_slide_hold_speed), "holding on from the start (%.0f px/s)" % player.velocity.y)
+	_bot_move(0.0)
+	await _frames(20)
+	_check(player.velocity.y > speed + 80.0, "then the speed of someone who never did (%.0f px/s)" % player.velocity.y)
+	root.get_node("Settings").reset_tuning(["wall_slide_acceleration"] as Array[String])
+	# Letting go: steering away, and the end of the wall.
+	_bot_move(0.0)
+	player.global_position = Vector2(94.0, floor_top.y - 200.0)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	_bot_move(-1.0)
+	await _frames(12)
+	_check(player.slide_side() == 0.0 and player.velocity.y > speed + 60.0 and player.global_position.x < 90.0, "steering away he falls")
+	_bot_move(0.0)
+	player.global_position = Vector2(94.0, floor_top.y - 60.0)
+	player.velocity = Vector2.ZERO
+	await _frames(10)
+	_check(player.slide_side() == 1.0, "slides near the end of the wall")
+	_check(await _wait_until(func(): return player.slide_side() == 0.0) and not player.is_on_floor(), "and falls from it")
+	# A step no taller than him doesn't hold him, nor a jump beside it.
+	await _wait_until(func(): return player.is_on_floor())
+	_add_block(floor_top + Vector2(40, -8), Vector2(16, 16))
+	player.global_position = floor_top + Vector2(25.9, -40)
+	player.velocity = Vector2.ZERO
+	var held := false
+	for i in 40:
+		await physics_frame
+		held = held or player.slide_side() != 0.0
+	_check(player.is_on_floor() and not held, "not by a low step")
+	# Hurt, he falls as always.
+	player.global_position = Vector2(94.0, floor_top.y - 200.0)
+	player.velocity = Vector2.ZERO
+	await _frames(10)
+	player.take_damage(1)
+	await _frames(2)
+	_check(player.slide_side() == 0.0, "a hit takes him off the wall")
+	await _wait_until(func(): return player.can_act() and player.is_on_floor())
+	# Off in the Developer menu.
+	root.get_node("Settings").set_tuning("wall_slide_distance", 0.0)
+	player.global_position = Vector2(94.0, floor_top.y - 200.0)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	_check(player.slide_side() == 0.0 and player.velocity.y > speed * 2.0, "distance 0: no slide")
+	root.get_node("Settings").reset_tuning(["wall_slide_distance"] as Array[String])
+
+
+## The fire that isn't aimed goes away from the wall he slides down, even while he steers at
+## it; aimed at the wall, it goes there and he keeps his back to it.
+func _wall_slide_fire(player: CharacterBody2D, hero: Node2D, floor_top: Vector2) -> void:
+	var fire: Node2D = player.get_node("FireCaster")
+	var wind: Node2D = player.get_node("WindCaster")
+	for side: float in [1.0, -1.0]:
+		for steering: float in [0.0, side]:
+			for held in [1, 40]:
+				_bot_move(steering)
+				player.global_position = Vector2(94.0 * side, floor_top.y - 200.0)
+				player.velocity = Vector2.ZERO
+				player._slide = 0.0
+				await _wait_until(func(): return player.slide_side() == side)
+				await _frames(3)
+				fire.press()
+				await _frames(held)
+				_check(held == 1 or hero.pose() == "charge_slide" and hero.side() == -side, "charging: %s, %s" % [hero.pose(), hero.side()])
+				_check(hero.hands() == [1, 0], "the hand on the wall keeps the wind, the other one has the fire: %s" % [hero.hands()])
+				fire.release(Vector2.ZERO)
+				_check(await _wait_event("spell", "cast dir (%.2f, 0.00)" % -side), "wall on %s, steering %s, held %d: fire goes away from it" % [side, steering, held])
+				await _frames(2)
+				_check(player.slide_side() == side and hero.pose() == "front_slide" and hero.side() == -side, "and so does he (%s)" % hero.pose())
+				_check(hero.hands() == [1, 0], "casting too: %s" % [hero.hands()])
+				_check(held == 1 or hero.grip() == (1.0 if steering else 0.0), "the wind holds him harder when he brakes (%.1f)" % hero.grip())
+				await _frames(20)
+	_bot_move(0.0)
+	for caster: Node2D in [fire, wind]:
+		player.global_position = Vector2(94.0, floor_top.y - 200.0)
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.slide_side() == 1.0)
+		await _frames(3)
+		caster.press()
+		caster.release(Vector2(1.0, 1.0))
+		_check(await _wait_event("spell", "cast dir (0.71, 0.71)"), "%s aimed at the wall goes there" % caster.name)
+		await _frames(1)
+		_check(hero.side() == -1.0 and hero.pose().begins_with("down_back"), "his back still to it (%s, %s)" % [hero.pose(), hero.side()])
+		await _frames(30)
+
+
+## As _test_wind_climb_taps(), but each tap up to 0.35 s after he gets to the wall, or up
+## to a second if he keeps steering at it.
+func _test_wall_slide_climb() -> void:
+	for case: Array in [[18, false], [22, false], [30, true], [60, true]]:
+		var late: int = case[0]
+		await _start(SANDBOX_MOVEMENT)
+		var player := _player()
+		var caster: Node2D = player.get_node("WindCaster")
+		player.global_position = Vector2(-7.5 * 16, -5 * 16)
+		player.velocity = Vector2.ZERO
+		var side := 1.0
+		var top := -11 * 16.0  # near the end of the walls
+		for i in 40:
+			_bot_move(side)
+			await _wait_until(func(): return absf(caster._default_dir().x) > 0.1, 60)
+			if not case[1]:
+				await _wait_until(func(): return player.is_on_wall(), 30)
+				_bot_move(0.0)
+			await _frames(late)
+			if player.global_position.y < top or player.is_on_floor():
+				break
+			caster.press()
+			caster.release(Vector2.ZERO)
+			side = -side
+			await _frames(9)
+		_check(player.global_position.y < top, "climbs, %d frames late, holding on: %s (%s)" % [late, case[1], player.global_position.round()])
+		_bot_move(0.0)
+	await _back_to_test_level()
+
+
 func _test_wind_wall_aim() -> void:
 	await _load(GAME)
 	var player := _player()
@@ -393,6 +578,7 @@ func _test_wind_wall_aim() -> void:
 	player._reset_jump()
 	await _frames(2)
 	_check(caster._line_dir.is_equal_approx(at_wall) and caster._line_recoil.x < 0.0, "the preview goes at the wall (%s)" % caster._line_dir)
+	_check(not caster._line_area.is_empty() and caster._line_strip.is_empty(), "with the cone drawn, cut by the wall, and not the spread")
 	caster.drop_button()
 	# Switched off in the Developer menu, straight down as before.
 	root.get_node("Settings").set_tuning("wind/wall_aim", 0.0)
@@ -921,7 +1107,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 20, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 22, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -1867,7 +2053,9 @@ func _test_wind_flight() -> void:
 						off = maxf(off, player.global_position.distance_to(flight[i]))
 					if flight.size() < 180:
 						landed += 1
-						_check(player.is_on_floor(), "x %.0f, %.0f degrees, run %.0f: lands when predicted" % [x, degrees, run])
+						if not player.is_on_floor():
+							await process_frame  # it stops where he starts to slide
+						_check(player.is_on_floor() or player.slide_side(), "x %.0f, %.0f degrees, run %.0f: lands when predicted" % [x, degrees, run])
 					_check(off < 2.0, "x %.0f, %.0f degrees, charged %s, run %.0f: off by %.1f px" % [x, degrees, charged, run, off])
 					worst = maxf(worst, off)
 	_bot_move(0.0)
@@ -1902,7 +2090,7 @@ func _test_wind_flight() -> void:
 		_press_vector("wind_aim", Vector2.ZERO)
 		await _wait_event("player", "pushed")
 		await _frames(5)
-		await _wait_until(func(): return player.is_on_floor())
+		await _wait_until(func(): return player.is_on_floor() or player.slide_side())
 		var miss := (player.global_position + Vector2(0, -6)).distance_to(drawn[-1])
 		_check(miss < 3.0, "%.0f degrees: lands in the ring (off by %.1f)" % [degrees, miss])
 	player.global_position = start
@@ -2107,7 +2295,7 @@ func _test_hero_poses() -> void:
 				_check(sheet.encloses(part), "%s outside the sheet" % title)
 				_check("push" in title or data[at + 5] + data[at + 3] <= 37, "%s goes into the ground" % title)
 	# Whatever his legs do, he can charge and cast in any direction.
-	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall"]:
+	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall", "slide"]:
 		_check(poses["charge_" + legs].size() == (5 if legs.begins_with("run") else 19), "charge " + legs)
 		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back"]:
 			_check(poses["%s_%s" % [direction, legs]].size() == 7, "%s %s" % [direction, legs])

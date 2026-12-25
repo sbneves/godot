@@ -17,8 +17,9 @@ const CHARGE := preload("res://assets/sprites/hero_charge.png")
 const SWAP := preload("res://assets/sprites/hero_swap.png")
 const CAST := preload("res://assets/sprites/hero_cast.png")
 const FADE := preload("res://assets/sprites/hero_fade.png")
+const GRIP := preload("res://assets/sprites/hero_grip.png")
 const LIGHT_SHADER := preload("res://player/hero.gdshader")
-const TEXTURES: Array[Texture2D] = [BODY, HANDS, CHARGE, SWAP, CAST, FADE]
+const TEXTURES: Array[Texture2D] = [BODY, HANDS, CHARGE, SWAP, CAST, FADE, GRIP]
 
 ## The order of the elements in the sheets: the `tuning_name` of their spells.
 const ELEMENTS: Array[String] = ["fire", "wind"]
@@ -60,6 +61,12 @@ const TOP_END := -90.0
 ## Landing: his knees bend for this many frames. Falling slower than SOFT_LANDING (px/s),
 ## as off a one-tile step, he only shows the last ones, which bend little.
 const LAND_FRAMES := 7
+## On a wall, hanging from his near hand with his back to it: frames until he has grabbed it. Then his cloak waves.
+const SLIDE_START := 2
+## The wind that holds him there: rows of hero_grip.png, from sliding to braking, and the
+## seconds from one to the other.
+const GRIP_ROWS := 3
+const GRIP_TIME := 0.15
 const SOFT_LANDING := 200.0
 const SOFT_LANDING_START := 4
 ## Dying on his knees: seconds on the ground until his hands go out, and when they fail before.
@@ -73,6 +80,9 @@ var _run_distance := 0.0
 var _air_time := 0.0
 var _fall_time := 0.0
 var _ground_time := 1.0
+var _slide_time := 0.0
+## 0 = only sliding down the wall, 1 = braking.
+var _grip := 0.0
 ## Speed of the fall he is in, and time on the ground since he died.
 var _fall_speed := 0.0
 var _down_time := 0.0
@@ -186,8 +196,11 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 		_cast_name = "front"
 	else:
 		_cast_name = "down_front" if direction.y > 0.0 else "up_front"
-	# The wind throws him forward: he doesn't turn to blow it behind him.
-	_cast_behind = ELEMENTS[_cast_element] == "wind" and going * direction.x < 0.0
+	if player.slide_side():
+		going = -player.slide_side()
+	# The wind throws him forward: he doesn't turn to blow it behind him. Nor does he
+	# turn to the wall he slides down.
+	_cast_behind = (ELEMENTS[_cast_element] == "wind" or player.slide_side()) and going * direction.x < 0.0
 	if _cast_behind:
 		sprite.flip_h = going < 0.0
 		match _cast_name:
@@ -211,6 +224,8 @@ func _follow_state(delta: float) -> void:
 
 
 func _follow_ground(delta: float) -> void:
+	_slide_time = _slide_time + delta if player.slide_side() else 0.0
+	_grip = move_toward(_grip, float(player.holds_wall()), delta / GRIP_TIME) if player.slide_side() else 0.0
 	if player.is_on_floor():
 		if _air_time > 0.1:
 			_ground_time = SOFT_LANDING_START * FRAME if _fall_speed < SOFT_LANDING else 0.0
@@ -247,6 +262,8 @@ func _element_of(caster: Node) -> int:
 
 
 func _facing(charging: Node) -> float:
+	if player.slide_side():
+		return -player.slide_side()  # his back to the wall
 	if _casting() and not _cast_behind and absf(_cast_direction.x) > 0.1:
 		return signf(_cast_direction.x)
 	# Charging or aiming, he keeps looking where he goes.
@@ -307,6 +324,8 @@ func _stride() -> int:
 func _legs() -> String:
 	if player.is_on_floor():
 		return "stand" if absf(player.velocity.x) < 1.0 else "run%d" % _stride()
+	if player.slide_side():
+		return "slide"
 	if _took_off and _air_time < 2 * FRAME:
 		return "push"
 	var up := -player.velocity.y
@@ -315,7 +334,10 @@ func _legs() -> String:
 
 func _choose_flight() -> void:
 	var up := -player.velocity.y
-	if _took_off and _air_time < 2 * FRAME:
+	if _slide_time > 0.0:
+		var frame := int(_slide_time / FRAME)
+		_show("slide", frame if frame < SLIDE_START else SLIDE_START + (frame - SLIDE_START) / 2 % 8)
+	elif _took_off and _air_time < 2 * FRAME:
 		_show("air_push", 0)
 	elif not _took_off and _air_time < 3 * FRAME:
 		_show("ledge", _stride() * 3 + int(_air_time / FRAME))
@@ -359,6 +381,8 @@ func _light_hands(charging: Node) -> void:
 		var element := HAND_ELEMENTS[hand]
 		if _state == Player.PlayerState.DAMAGE or _state == Player.PlayerState.DEATH and _down_time > HANDS_OUT:
 			element = NONE
+		elif hand == NEAR and player.slide_side():
+			element = ELEMENTS.find("wind")  # it holds him to the wall, whatever the other one does
 		elif _cast_time < CAST_KEEP:
 			element = _cast_element
 		elif charging:
@@ -394,10 +418,14 @@ func _draw() -> void:
 	_draw_part(data, 6)
 	if far_in_front:
 		_draw_hand(FAR, far, data[17])
+	if _pose.ends_with("slide"):
+		_draw_grip(near)
 	_draw_hand(NEAR, near, data[16])
 	var middle := ((near + far) / 2.0).round()
+	if _pose.ends_with("_slide"):
+		middle = far  # the near hand holds on to the wall
 	if _pose.begins_with("charge"):
-		_draw_ball(middle if far_in_front else near)
+		_draw_ball(near if _pose != "charge_slide" and not far_in_front else middle)
 	for hand in 2:
 		var at := near if hand == NEAR else far
 		if data[16] == NONE:
@@ -453,6 +481,17 @@ func _draw_ball(at: Vector2) -> void:
 	var row := 5 if amount >= 1.0 else mini(int(amount * 5.0), 4)
 	var cell := Vector2(int(_time * EFFECT_FPS) % 12, _element_of(caster) * 6 + row)
 	draw_texture_rect_region(CHARGE, Rect2(at - Vector2(20, 20), Vector2(40, 40)), Rect2(cell * 40.0, Vector2(40, 40)))
+
+
+## The wind between his hand and the wall he slides down.
+func _draw_grip(at: Vector2) -> void:
+	var cell := Vector2(int(_time * EFFECT_FPS) % 12, roundi(_grip * (GRIP_ROWS - 1)))
+	draw_texture_rect_region(GRIP, Rect2(at - Vector2(12, 26), Vector2(40, 40)), Rect2(cell * 40.0, Vector2(40, 40)))
+
+
+## How hard the wind holds him to a wall: 0 = he slides, 1 = he brakes.
+func grip() -> float:
+	return _grip
 
 
 ## A frame of an effect that plays once, if it isn't over.
