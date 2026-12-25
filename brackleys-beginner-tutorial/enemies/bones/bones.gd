@@ -53,7 +53,8 @@ func _begin_attack() -> void:
 	var shot := BoneShot.new()
 	shot.gravity = shot_gravity
 	shot.velocity = throw
-	get_parent().add_child(shot)
+	shot.name = &"Bone"
+	get_parent().add_child(shot, true)
 	shot.global_position = hand
 	Debug.event(debug_category, "%s throws a bone %s" % [name, shot.velocity.round()])
 

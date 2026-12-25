@@ -5,7 +5,6 @@ extends SceneTree
 ## Prints PASS/FAIL per scenario and exits with code 1 if any failed.
 ## Add `-- --verbose-events` to also print every Debug event.
 ## Add `-- --only=<text>` to run just the scenarios with that text in the title.
-## Add `-- --part=1/4` to run one scenario in four: with 2/4, 3/4 and 4/4 at the same time, all.
 ## Events are matched by frame order; with --fixed-fps the run is fast and
 ## deterministic (the "t=" wall-clock time in the lines is then meaningless).
 ## (tests/ is left out of the Web export by export_presets.cfg.)
@@ -31,7 +30,6 @@ var events: Array = []  # [category, message]
 var cursor := 0  # events before this index were already matched
 var failures: Array[String] = []
 var current := ""
-var scenario_count := 0
 
 
 func _initialize() -> void:
@@ -4133,12 +4131,7 @@ class ScriptErrors extends Logger:
 # --- helpers -----------------------------------------------------------------
 
 func _scenario(title: String, body: Callable) -> void:
-	scenario_count += 1
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--part="):
-			var part := arg.trim_prefix("--part=").split("/")
-			if scenario_count % int(part[1]) != int(part[0]) % int(part[1]):
-				return
 		if arg.begins_with("--only=") and not arg.trim_prefix("--only=") in title:
 			return
 	current = title
