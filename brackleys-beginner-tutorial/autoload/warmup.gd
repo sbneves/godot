@@ -6,6 +6,8 @@ extends Node
 ## A new shader, kind of particles or sound effect should be added here.
 
 const FLASH_SHADER := preload("res://components/flash.gdshader")
+const SlimeSplat := preload("res://enemies/slime/slime_splat.gd")
+const SlimeDrops := preload("res://enemies/slime/slime_drops.gd")
 const SLIME := preload("res://assets/sprites/slime_green.png")
 ## The projectiles: their Trail and Burst particles are drawn, and the frames of their bursts.
 const SPELLS: Array[PackedScene] = [
@@ -72,8 +74,8 @@ func draw_effects() -> CanvasLayer:
 	layer.add_child(splash)
 	wind.free()
 	layer.add_child(WIND_GUST.instantiate())
-	# The hero's images, so that the first cast doesn't have to send them to the GPU.
-	for texture in Hero.TEXTURES:
+	# The images of the hero and of a dying slime, so that the first use doesn't have to send them to the GPU.
+	for texture: Texture2D in Hero.TEXTURES + SlimeSplat.TEXTURES + SlimeDrops.TEXTURES:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)

@@ -104,6 +104,7 @@ func _run() -> void:
 	await _scenario("fire bursts where the aim line ends, with any charge", _test_aim_matches)
 	await _scenario("the fire burst doesn't hurt the knight", _test_fire_self)
 	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
+	await _scenario("a popped slime: its goo stays on the ground and out of the walls", _test_slime_goo)
 	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
 	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
 	await _scenario("a slime thrown onto a moving platform rides it", _test_slime_ride)
@@ -785,7 +786,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 14, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 19, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -2104,10 +2105,11 @@ func _test_slime_death() -> void:
 	_check(slime.global_position.x > start.x + 5.0, "and away (%.1f)" % (slime.global_position.x - start.x))
 	_check(await _wait_event("slime", "Slime landed"), "lands")
 	_check(await _wait_event("slime", "Slime popped"), "pops")
-	var nodes := _level().get_node("Enemies").get_children().size()
-	_check(await _wait_until(func():
-		return _level().get_node("Enemies").get_children().size() == nodes - 2, 120),
-		"slime and drops are gone")
+	# The slime is replaced by its burst, and its drops stay a little longer.
+	var enemies := _level().get_node("Enemies")
+	var nodes := enemies.get_child_count()
+	_check(await _wait_until(func(): return enemies.get_child_count() == nodes - 3, 240),
+		"slime, puddle and drops are gone")
 	# Freezes that overlap: the short one must not end the long one.
 	var impact := root.get_node("Impact")
 	impact.freeze(0.25)
@@ -2118,6 +2120,47 @@ func _test_slime_death() -> void:
 	for i in 12:
 		await process_frame
 	_check(Engine.time_scale == 1.0, "back to normal speed")
+
+
+## The sheets come from tools/spell_fx/render.mjs, with the cells of the scripts.
+func _test_slime_goo() -> void:
+	var splat_script: Script = load("res://enemies/slime/slime_splat.gd")
+	var drops_script: Script = load("res://enemies/slime/slime_drops.gd")
+	for sheet in [[splat_script.BURST, splat_script.BURST_CELL], [splat_script.MELT, splat_script.MELT_CELL],
+			[drops_script.DROP, drops_script.DROP_CELL], [drops_script.SPLAT, drops_script.SPLAT_CELL],
+			[drops_script.DRIP, drops_script.DRIP_CELL]]:
+		var size: Vector2 = sheet[0].get_size()
+		_check(size.posmodv(sheet[1]) == Vector2.ZERO, "%s in cells of %s" % [size, sheet[1]])
+	await _load(GAME)
+	# A floor with its edge 10 px to the left and a wall 16 px to the right.
+	var start := _add_block(Vector2(190, -2000), Vector2(400, 16))
+	start.x = 0.0
+	_add_block(Vector2(116, -2060), Vector2(200, 160))
+	await _frames(2)
+	var splat: Node2D = splat_script.new()
+	splat.position = start
+	_level().add_child(splat)
+	_check(splat._left >= 8.0 and splat._left <= 10.0, "the puddle ends at the edge (%.0f)" % splat._left)
+	_check(splat._right >= 12.0 and splat._right <= 16.0, "and at the wall (%.0f)" % splat._right)
+	_check(splat._open[0].end.x == 16.0 and not splat._open[2].has_area(), "nothing of the burst in the wall (%s)" % [splat._open])
+	var drops: Node2D = drops_script.new()
+	_level().add_child(drops)
+	for i in 24:
+		drops.throw(start + Vector2(0, -4), Vector2.from_angle(-PI * i / 23.0) * 180.0)
+	drops.finish()
+	var on_wall := 0
+	for i in 40:
+		await physics_frame
+		for drop in drops._drops:
+			if drop.position.x > start.x + 17.0 and drop.position.y > start.y - 100.0:
+				_check(false, "a drop inside the wall (%s)" % drop.position)
+	for drop in drops._drops:
+		if drop.normal.x < -0.7:
+			on_wall += 1
+			_check(drop.position.y + drop.room <= start.y + 1.0, "runs down no further than the floor")
+	_check(on_wall > 2, "%d drops on the wall" % on_wall)
+	var ids := [drops.get_instance_id(), splat.get_instance_id()]
+	_check(await _wait_until(func(): return not ids.any(is_instance_id_valid), 240), "all gone")
 
 
 func _test_slime_knockback_limits() -> void:
