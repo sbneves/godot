@@ -1,28 +1,35 @@
 // The death of a slime: its goo bursts into a crown of strings and blobs, the face
 // is thrown out of it, falls back and sinks in the puddle that is left, and drops
-// fly off and stick to the ground and walls. Everything is one kind of goo, in the four colors
-// of assets/sprites/slime_green.png and shaded like it: a dark outline, a green rim
-// below and on the right, a white glint at the top left. Made for this game with
+// fly off and stick to the ground and walls. Everything is one kind of goo, in the colors
+// of the slime (slime_body.mjs) and shaded like it: a black outline, a darker rim
+// below and on the right, a pale glint at the top left. Made for this game with
 // pixelfx's drawing tools. The ground is at y = 0. There is only as much goo as fits in
-// the slime, 14 px wide and 12 px tall: nothing here should look bigger than it was.
+// the slime, 20 px wide and 16 px tall: nothing here should look bigger than it was.
 
-const OUTLINE = "#161320", RIM = "#6da200", BODY = "#bad200", GLINT = "#f3f1e2";
+import { BODY as RIM, DEEP, EYE, EYE_CORE, GLINT, LIGHT, OUTLINE } from "./slime_body.mjs";
+
+// Thin goo lets more light through than the slime.
+const BODY = "#4a4368";
+/** Its eyes go out as it sinks. */
+const EYE_OUT = "#7a1c20";
 const GRAVITY = 620;
-/** The face of the slime, as in its sprite. */
+/** The head of the slime, as in its sprite. */
 const FACE = [
-  ".########.",
-  "#wwwddddd#",
-  "#wlllllld#",
-  "#dl##lll##",
-  "#dl##lll##",
-  "#dlllllld#",
-  "#d#l#l#l##",
-  ".##l###l#.",
-  "...#...#..",
+  "..########..",
+  "##lllwwwll#.",
+  ".#dbblllbbl#",
+  ".#dbbbbbbbb#",
+  ".#dbeebbbbe#",
+  "#ddbbeceebe#",
+  "#ddbbbbebcb#",
+  "#dbbt#t#t#t#",
+  ".#db######d#",
+  "..#d#dt#t##.",
+  "...#.#.#....",
 ];
 
 /** Radius of the drops, from small to big. */
-export const DROPS = [0.8, 1.1, 1.6];
+export const DROPS = [0.9, 1.3, 1.8];
 export const DIRECTIONS = 16;
 
 export const burst = { duration: 0.6, create: makeBurst };
@@ -64,25 +71,25 @@ const dome = (middle, half, height) => (x, y) =>
 
 function makeBurst(fx, seed) {
   const { Rng, clamp, ease, hex } = fx, rng = new Rng(seed);
-  const jets = [], count = 6;
+  const jets = [], count = 7;
   for (let i = 0; i < count; i++) {
     const a = -Math.PI * (0.1 + 0.8 * (i + rng.range(0.2, 0.8)) / count);
     // Up more than to the sides: a crown.
-    const v = rng.range(95, 150);
-    jets.push({ vx: Math.cos(a) * v * 0.62, vy: Math.sin(a) * v * (0.75 + 0.25 * Math.abs(Math.sin(a))) - 25, x: Math.cos(a) * 3, r: rng.range(1.1, 1.9), snap: rng.range(0.13, 0.2) });
+    const v = rng.range(100, 160);
+    jets.push({ vx: Math.cos(a) * v * 0.62, vy: Math.sin(a) * v * (0.75 + 0.25 * Math.abs(Math.sin(a))) - 25, x: Math.cos(a) * 4, r: rng.range(1.3, 2.3), snap: rng.range(0.13, 0.2) });
   }
   const flecks = Array.from({ length: 6 }, () => {
     const a = -Math.PI * rng.range(0.04, 0.96), v = rng.range(80, 140);
     return { vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rng.range(0.16, 0.36) };
   });
-  const place = (j, t) => ({ x: j.x + j.vx * t, y: -4 + j.vy * t + GRAVITY * t * t / 2 });
+  const place = (j, t) => ({ x: j.x + j.vx * t, y: -5 + j.vy * t + GRAVITY * t * t / 2 });
   let t = 0;
   return {
     update(dt) { t += dt; },
     draw(p) {
       const list = [];
       // The body: bulges, and sinks into the puddle.
-      const body = 4.6 * (0.7 + 0.5 * ease.outCubic(clamp(t / 0.06))) * (1 - ease.inQuad(clamp((t - 0.05) / 0.2)));
+      const body = 5.4 * (0.7 + 0.5 * ease.outCubic(clamp(t / 0.06))) * (1 - ease.inQuad(clamp((t - 0.05) / 0.2)));
       if (body > 1) for (const x of [-0.75, 0, 0.75]) list.push({ x: x * body, y: -body * 0.55, r: body * 0.72 });
       for (const j of jets) {
         const head = place(j, t), size = j.r * (1 - 0.35 * clamp(t / 0.5));
@@ -104,11 +111,11 @@ function makeBurst(fx, seed) {
         const x = f.vx * t, y = -5 + f.vy * t + GRAVITY * t * t / 2;
         if (y < -1) p.px(x, y, hex(t < f.life * 0.6 ? GLINT : BODY));
       }
-      goo(fx, p, [-32, -35, 32, 0], balls(list));
+      goo(fx, p, [-36, -41, 36, 0], balls(list));
       // The skin of the bubble that bursts: a dome that opens and comes apart.
       const u = t / 0.15;
       if (u < 1) {
-        const r = 8 + 7 * ease.outCubic(u), pieces = 7;
+        const r = 10.5 + 8 * ease.outCubic(u), pieces = 7;
         for (let a = 0; a < Math.PI; a += 0.5 / r) {
           const piece = (a / Math.PI * pieces + seed * 0.37) % 1;
           if (Math.abs(piece - 0.5) < 0.52 * (1 - u)) p.px(Math.cos(a) * r, -Math.sin(a) * r * 0.9 - 1, hex(u < 0.55 ? GLINT : BODY));
@@ -120,35 +127,36 @@ function makeBurst(fx, seed) {
 
 function makeMelt(fx, half) {
   const { clamp, ease, lerp, hex } = fx;
-  const palette = { "#": OUTLINE, d: RIM, l: BODY, w: GLINT };
+  const palette = { "#": OUTLINE, d: DEEP, b: RIM, l: LIGHT, w: GLINT, t: "#c9c2b4", e: EYE, c: EYE_CORE };
   // Where, when it swells, when it pops, and its size.
-  const bubbles = [[-0.6, 0.45, 0.72, 1.4], [0.55, 0.66, 0.94, 1.7], [-0.1, 1, 1.26, 1.5]];
-  const FALL = 0.4, SUNK = 1.05, DRY = 1.2;
+  const bubbles = [[-0.6, 0.45, 0.72, 1.7], [0.55, 0.66, 0.94, 2.1], [-0.1, 1, 1.26, 1.8]];
+  const FALL = 0.4, SUNK = 1.05, DRY = 1.2, EYES_OUT = 0.72;
   let t = 0;
   const face = () => {
     if (t < FALL) return -1 - 124 * t + GRAVITY * t * t / 2;  // its lower edge
     const u = (t - FALL) / (SUNK - FALL);
-    return lerp(0, 12, u * u) + 2.2 * Math.sin(u * Math.PI * 2.5) * (1 - u);
+    return lerp(0, 14, u * u) + 2.2 * Math.sin(u * Math.PI * 2.5) * (1 - u);
   };
   return {
     update(dt) { t += dt; },
     draw(p) {
       const spread = half * (t < 0.2 ? lerp(0.45, 1.05, ease.outCubic(t / 0.2)) : 1.05 - 0.13 * clamp((t - 0.2) / 0.3));
       const dry = clamp((t - DRY) / (1.6 - DRY)), plop = clamp(1 - Math.abs(t - FALL - 0.07) / 0.09);
-      const height = lerp(3.6, 2.2, clamp(t / 0.35));
+      const height = lerp(4.4, 2.7, clamp(t / 0.35));
       // It dries up from the ends, and at last it is only a few patches.
       const parts = dry < 0.35 ? [dome(0, spread * (1 - dry * 0.6), height * (1 - dry))]
-        : [[-0.42, 0.34], [0.05, 0.3], [0.5, 0.24]].map(([x, w]) => dome(x * spread, w * spread * 1.25 * (1 - (dry - 0.35) / 0.65), 2.2 * (1.1 - dry * 0.6)));
-      const wave = (x) => 0.5 * Math.sin(x * 0.55 - t * 17) * (1 - clamp(t / 0.9)) + plop * 2 * Math.exp(-(((Math.abs(x) - 6.5) / 1.6) ** 2));
+        : [[-0.42, 0.34], [0.05, 0.3], [0.5, 0.24]].map(([x, w]) => dome(x * spread, w * spread * 1.25 * (1 - (dry - 0.35) / 0.65), 2.5 * (1.1 - dry * 0.6)));
+      const wave = (x) => 0.5 * Math.sin(x * 0.55 - t * 17) * (1 - clamp(t / 0.9)) + plop * 2 * Math.exp(-(((Math.abs(x) - 8) / 1.8) ** 2));
       const inside = (x, y) => parts.some((part) => part(x, y + wave(x)));
       const bottom = Math.round(face());
       if (t < SUNK) {
         FACE.forEach((row, i) => [...row].forEach((ch, k) => {
           const y = bottom - FACE.length + i;
-          if (ch !== "." && y < 0) p.px(k - 5, y, hex(palette[ch]));
+          const out = t > EYES_OUT && (ch === "e" || ch === "c");
+          if (ch !== "." && y < 0) p.px(k - 6, y, hex(out ? EYE_OUT : palette[ch]));
         }));
       }
-      goo(fx, p, [-half - 6, -14, half + 6, 0], inside);
+      goo(fx, p, [-half - 6, -16, half + 6, 0], inside);
       for (const [place, start, end, size] of bubbles) {
         const u = (t - start) / (end - start), x = Math.round(place * half), y = -1.5;
         if (u <= 0) continue;

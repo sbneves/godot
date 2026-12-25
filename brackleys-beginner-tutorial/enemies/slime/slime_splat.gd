@@ -7,13 +7,13 @@ extends Node2D
 const BURST := preload("res://assets/sprites/slime_burst.png")  # one row per variation
 const MELT := preload("res://assets/sprites/slime_melt.png")
 const TEXTURES: Array[Texture2D] = [BURST, MELT]
-const BURST_CELL := Vector2(64.0, 36.0)
-const MELT_CELL := Vector2(32.0, 28.0)
+const BURST_CELL := Vector2(72.0, 42.0)
+const MELT_CELL := Vector2(40.0, 34.0)
 ## Height of the origin in both cells, from the bottom. Sideways it is in the middle.
 const BELOW := 1.0
 const FPS := 30.0
 ## The puddle doesn't hang over a ledge, but there is always room for the face.
-const FACE_HALF := 6.0
+const FACE_HALF := 7.0
 const WORLD_MASK := 1
 
 ## Drawn facing left, like the slime was.

@@ -1,78 +1,103 @@
 [gd_scene format=3 uid="uid://br2hmnue5oqby"]
 
 [ext_resource type="Script" uid="uid://bcsc8s3tpskqs" path="res://enemies/slime/slime.gd" id="1_n6pvg"]
-[ext_resource type="Texture2D" uid="uid://d2to3uwt6jhct" path="res://assets/sprites/slime_green.png" id="1_p2gj0"]
+[ext_resource type="Texture2D" path="res://assets/sprites/slime_body.png" id="1_p2gj0"]
 [ext_resource type="Script" path="res://components/hitbox.gd" id="2_n6pvg"]
 [ext_resource type="AudioStream" uid="uid://cojhqgncr6n7p" path="res://assets/sounds/hurt.wav" id="3_hurt"]
 [ext_resource type="AudioStream" uid="uid://ceqp1u7adahix" path="res://assets/sounds/explosion.wav" id="4_expl"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_li2ur"]
-size = Vector2(10, 13)
+size = Vector2(12, 13)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_pjw23"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk0"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(0, 24, 24, 24)
+region = Rect2(0, 0, 32, 28)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_2npkn"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk1"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(24, 24, 24, 24)
+region = Rect2(32, 0, 32, 28)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_fd6lc"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk2"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(48, 24, 24, 24)
+region = Rect2(64, 0, 32, 28)
 
-[sub_resource type="AtlasTexture" id="AtlasTexture_gstla"]
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk3"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(72, 24, 24, 24)
+region = Rect2(96, 0, 32, 28)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk4"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(128, 0, 32, 28)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk5"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(160, 0, 32, 28)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk6"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(192, 0, 32, 28)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_walk7"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(224, 0, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit0"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(0, 48, 24, 24)
+region = Rect2(0, 28, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit1"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(24, 48, 24, 24)
+region = Rect2(32, 28, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit2"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(48, 48, 24, 24)
+region = Rect2(64, 28, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit3"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(72, 48, 24, 24)
+region = Rect2(96, 28, 32, 28)
 
 [sub_resource type="SpriteFrames" id="SpriteFrames_li2ur"]
 animations = [{
 "frames": [{
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_pjw23")
+"texture": SubResource("AtlasTexture_walk0")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_2npkn")
+"texture": SubResource("AtlasTexture_walk1")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_fd6lc")
+"texture": SubResource("AtlasTexture_walk2")
 }, {
 "duration": 1.0,
-"texture": SubResource("AtlasTexture_gstla")
+"texture": SubResource("AtlasTexture_walk3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk5")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk6")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk7")
 }],
 "loop": 1,
 "name": &"default",
-"speed": 10.0
+"speed": 12.0
 }, {
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_hit0")
-},
-{
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_hit1")
-},
-{
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_hit2")
-},
-{
+}, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_hit3")
 }],
@@ -83,6 +108,7 @@ animations = [{
 
 [node name="Slime" type="Node2D" unique_id=1701717516]
 script = ExtResource("1_n6pvg")
+health_bar_height = 20.0
 
 [node name="HitBox" type="Area2D" parent="." unique_id=290979141]
 collision_mask = 2
@@ -94,26 +120,24 @@ position = Vector2(0, -6.5)
 shape = SubResource("RectangleShape2D_li2ur")
 
 [node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="." unique_id=2121486377]
-position = Vector2(0, -12)
+position = Vector2(0, -14)
 sprite_frames = SubResource("SpriteFrames_li2ur")
 autoplay = "default"
-frame = 1
-frame_progress = 0.10755208
 
 [node name="RayCastRight" type="RayCast2D" parent="." unique_id=356946916]
 position = Vector2(0, -6)
-target_position = Vector2(9, 0)
+target_position = Vector2(11, 0)
 
 [node name="RayCastLeft" type="RayCast2D" parent="." unique_id=1738030671]
 position = Vector2(0, -6)
-target_position = Vector2(-9, 0)
+target_position = Vector2(-11, 0)
 
 [node name="RayCastGroundRight" type="RayCast2D" parent="."]
-position = Vector2(8, -4)
+position = Vector2(9, -4)
 target_position = Vector2(0, 8)
 
 [node name="RayCastGroundLeft" type="RayCast2D" parent="."]
-position = Vector2(-8, -4)
+position = Vector2(-9, -4)
 target_position = Vector2(0, 8)
 
 [node name="HitSound" type="AudioStreamPlayer2D" parent="." unique_id=1740502301]
