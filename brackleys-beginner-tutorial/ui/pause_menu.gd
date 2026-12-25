@@ -18,6 +18,7 @@ const DIM_DEVELOPER := 0.88
 @onready var music_label: Label = %MusicLabel
 @onready var music_slider: Range = %MusicSlider
 @onready var sfx_slider: Range = %SfxSlider
+@onready var auto_aim_button: Button = %AutoAimButton
 @onready var adjust_button: Button = %AdjustButton
 @onready var back_button: Button = %BackButton
 @onready var sfx_preview: AudioStreamPlayer = %SfxPreview
@@ -25,9 +26,17 @@ const DIM_DEVELOPER := 0.88
 
 func _ready() -> void:
 	hide()
+	auto_aim_button.toggled.connect(Settings.set_fire_auto_aim)
+	Settings.fire_auto_aim_changed.connect(_show_auto_aim_state)
+	_show_auto_aim_state()
 	quit_button.visible = GameState.can_quit()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
+
+
+func _show_auto_aim_state() -> void:
+	auto_aim_button.set_pressed_no_signal(Settings.fire_auto_aim)
+	auto_aim_button.text = "Fire Auto-Aim: On" if Settings.fire_auto_aim else "Fire Auto-Aim: Off"
 
 
 func _touch_controls() -> Node:

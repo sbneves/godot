@@ -39,6 +39,9 @@ const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 @export var knockback_drag := 300.0
 ## Where the health bar floats, above the enemy's origin (its feet).
 @export var health_bar_height := 17.0
+## Whether the fire's auto-aim looks for it. Off where the player must aim by hand
+## (the tutorial's aiming stretch).
+@export var auto_aim_target := true
 ## Debug event category; the scene name in lowercase by default ("slime").
 @export var debug_category := ""
 

@@ -8,6 +8,8 @@ extends Node2D
 ## - Holding charges it (a ball of energy grows between his hands, see hero.gd), aiming or not:
 ##   released, it has a bigger area and a stronger effect (see Spell.charge).
 ## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
+## - With `can_auto_aim` and the option on (Settings.fire_auto_aim), a spell that is
+##   not aimed goes to the nearest enemy on the screen that it can hit.
 ## - Aiming or charging shows a dotted line with the path and the area it affects:
 ##   the circle of the burst where the fire ends on something, the cone of the
 ##   wind. When it will throw him, yellow dots show his
@@ -37,6 +39,8 @@ signal casted(direction: Vector2, charge: float)
 ## A quick mouse click (no drag, no charge) casts from the knight toward the
 ## cursor instead of the default direction.
 @export var quick_click_at_cursor := false
+## Whether the player's auto-aim option (Settings.fire_auto_aim) works on it.
+@export var can_auto_aim := false
 ## Optional sound while charging, a loop: pitch and volume rise with the charge.
 @export var charge_sound: AudioStream
 
@@ -57,6 +61,10 @@ const BODY_MIDDLE := Vector2(0.0, -6.0)
 ## to aim, and how close it must come back to stop aiming.
 const MOUSE_AIM_START := 40.0
 const MOUSE_AIM_RETURN := 28.0
+
+## Auto-aim: from an enemy's middle to its head, tried when the edge of the platform
+## it stands on covers the middle.
+const AUTO_AIM_HEAD := Vector2(0.0, -5.0)
 
 ## Held for less than this is a quick cast; the charge is full after the spell's
 ## `charge_time` more.
@@ -156,6 +164,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _release_mouse() -> void:
 	var direction := _mouse_aim
+	if direction == Vector2.ZERO:
+		direction = _auto_aim_dir()
 	if direction == Vector2.ZERO and quick_click_at_cursor and _holding and charge() == 0.0:
 		var to_cursor := get_global_mouse_position() - global_position
 		if to_cursor.length() > 1.0:
@@ -297,7 +307,33 @@ func cast_direction() -> Vector2:
 
 
 func _default_dir() -> Vector2:
+	var to_enemy := _auto_aim_dir()
+	if to_enemy:
+		return to_enemy
 	return default_direction.normalized() if default_direction else _facing()
+
+
+## Toward the nearest enemy on the screen that a shot from here would hit, with
+## nothing in the way. Zero if there is none or auto-aim is off.
+func _auto_aim_dir() -> Vector2:
+	if not can_auto_aim or not Settings.fire_auto_aim:
+		return Vector2.ZERO
+	var screen := get_viewport_rect()
+	var best := Vector2.ZERO
+	var best_distance := INF
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		var middle := enemy.global_position + Spell.ENEMY_MIDDLE
+		var offset := middle - global_position
+		if enemy.is_dead or not enemy.auto_aim_target or offset.length() >= best_distance \
+				or not screen.has_point(get_canvas_transform() * middle):
+			continue
+		for point: Vector2 in [Vector2.ZERO, AUTO_AIM_HEAD]:
+			var way := (offset + point).normalized()
+			if way and _probe.aim(get_world_2d(), global_position, way, 0.0).target == enemy:
+				best = way
+				best_distance = offset.length()
+				break
+	return best
 
 
 func _start_hold() -> void:

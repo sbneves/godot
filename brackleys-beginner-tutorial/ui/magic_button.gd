@@ -1,7 +1,8 @@
 extends TouchScreenButton
 ## A magic button: one for fire (Aim) and one for wind (Jump, which is no longer
 ## a jump button but keeps the name because saved layouts use it).
-## - Quick tap: casts a small spell when the finger lifts: fire straight ahead,
+## - Quick tap: casts a small spell when the finger lifts: fire straight ahead (or
+##   to the nearest enemy, with auto-aim on),
 ##   wind down at the ground.
 ## - Hold: charges it; an arc around the button fills up meanwhile.
 ## - Drag out of the button, quickly or while charging: aims from the button's
