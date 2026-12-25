@@ -39,6 +39,7 @@ const ROWS := [
 	["wall_slide_speed", "First slide speed", "When he gets to the wall", 10.0, 350.0, 5.0, "px/s"],
 	["wall_slide_acceleration", "Slide speeding up", "0 = always the first speed", 0.0, 1000.0, 10.0, "px/s2"],
 	["wall_slide_max_speed", "Top slide speed", "Limit while sliding", 10.0, 800.0, 10.0, "px/s"],
+	["wall_slide_hold_speed", "Held slide speed", "Steering at the wall, 0 = stays", 0.0, 350.0, 5.0, "px/s"],
 	["wall_slide_distance", "Slide distance", "Max gap to the wall, 0 = no slide", 0.0, 16.0, 1.0, "px"],
 	"Run",
 	["speed", "Top speed", "Running speed", 50.0, 300.0, 5.0, "px/s"],

@@ -43,11 +43,13 @@ extends Resource
 @export_group("Wall slide")
 ## Falling with a wall this near his body (px), he slides down it instead:
 ## at `wall_slide_speed` (px/s) at first, gaining `wall_slide_acceleration` (px/s²) up to
-## `wall_slide_max_speed`, a little less than `max_fall_speed`. Distance 0 = never.
+## `wall_slide_max_speed`, a little less than `max_fall_speed`. While he steers at the
+## wall he slows down to `wall_slide_hold_speed`. Distance 0 = never.
 @export var wall_slide_distance := 4.0
 @export var wall_slide_speed := 45.0
 @export var wall_slide_acceleration := 100.0
 @export var wall_slide_max_speed := 280.0
+@export var wall_slide_hold_speed := 20.0
 
 @export_group("Health")
 @export var max_health := 5

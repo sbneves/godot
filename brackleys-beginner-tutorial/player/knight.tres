@@ -24,6 +24,7 @@ wall_slide_distance = 4.0
 wall_slide_speed = 45.0
 wall_slide_acceleration = 100.0
 wall_slide_max_speed = 280.0
+wall_slide_hold_speed = 20.0
 squash = 1.0
 max_health = 5
 knockback = Vector2(120, -160)

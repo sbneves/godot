@@ -386,7 +386,8 @@ func _test_wall_slide() -> void:
 		_check(not rising and player.slide_side() == case[3], "%s: slides on %s" % [case, player.slide_side()])
 		if case[3]:
 			await _frames(12)
-			_check(player.velocity.y >= speed and player.velocity.y < speed + 0.25 * player.stats.wall_slide_acceleration,
+			var least: float = speed if case[2] == 0.0 else player.stats.wall_slide_hold_speed
+			_check(player.velocity.y > least - 0.1 and player.velocity.y < least + 0.25 * player.stats.wall_slide_acceleration,
 				"%s: slowly (%.0f px/s)" % [case, player.velocity.y])
 			_check(absf(player.global_position.x) > 93.5, "%s: against the wall (x=%.1f)" % [case, player.global_position.x])
 			_check(hero.pose() == "slide" and hero.side() == case[3], "%s: with a hand on it (%s, %s)" % [case, hero.pose(), hero.side()])
@@ -407,6 +408,15 @@ func _test_wall_slide() -> void:
 			_check(before > speed * 1.5 and before < player.stats.wall_slide_max_speed * 0.75, "little by little (%.0f px/s)" % before)
 	_check(grew and is_equal_approx(before, player.stats.wall_slide_max_speed), "up to the top speed (%.0f px/s)" % before)
 	_check(before < player.stats.max_fall_speed, "slower than a fall")
+	# Steering at the wall slows him down, and he speeds up again when it stops.
+	_bot_move(1.0)
+	await _frames(10)
+	_check(player.velocity.y < before - 50.0 and player.velocity.y > player.stats.wall_slide_hold_speed, "holding on, he slows down (%.0f px/s)" % player.velocity.y)
+	await _frames(30)
+	_check(player.slide_side() == 1.0 and is_equal_approx(player.velocity.y, player.stats.wall_slide_hold_speed), "to the held speed (%.0f px/s)" % player.velocity.y)
+	_bot_move(0.0)
+	await _frames(30)
+	_check(player.velocity.y > player.stats.wall_slide_hold_speed + 30.0, "and speeds up again (%.0f px/s)" % player.velocity.y)
 	# Letting go: steering away, and the end of the wall.
 	_bot_move(0.0)
 	player.global_position = Vector2(94.0, floor_top.y - 200.0)
@@ -448,9 +458,11 @@ func _test_wall_slide() -> void:
 	root.get_node("Settings").reset_tuning(["wall_slide_distance"] as Array[String])
 
 
-## As _test_wind_climb_taps(), but each tap up to 0.45 s after he gets to the wall.
+## As _test_wind_climb_taps(), but each tap up to 0.45 s after he gets to the wall, or up
+## to a second if he keeps steering at it.
 func _test_wall_slide_climb() -> void:
-	for late: int in [18, 22, 26]:
+	for case: Array in [[18, false], [26, false], [30, true], [60, true]]:
+		var late: int = case[0]
 		await _start(SANDBOX_MOVEMENT)
 		var player := _player()
 		var caster: Node2D = player.get_node("WindCaster")
@@ -461,6 +473,9 @@ func _test_wall_slide_climb() -> void:
 		for i in 40:
 			_bot_move(side)
 			await _wait_until(func(): return absf(caster._default_dir().x) > 0.1, 60)
+			if not case[1]:
+				await _wait_until(func(): return player.is_on_wall(), 30)
+				_bot_move(0.0)
 			await _frames(late)
 			if player.global_position.y < top or player.is_on_floor():
 				break
@@ -468,7 +483,7 @@ func _test_wall_slide_climb() -> void:
 			caster.release(Vector2.ZERO)
 			side = -side
 			await _frames(9)
-		_check(player.global_position.y < top, "climbs, %d frames late (%s)" % [late, player.global_position.round()])
+		_check(player.global_position.y < top, "climbs, %d frames late, holding on: %s (%s)" % [late, case[1], player.global_position.round()])
 		_bot_move(0.0)
 	await _back_to_test_level()
 
