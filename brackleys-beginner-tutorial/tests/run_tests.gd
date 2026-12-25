@@ -997,6 +997,7 @@ func _test_floating_stick() -> void:
 	stick.visible = true  # Hidden without a touchscreen.
 	await _frames(2)
 	var rest: Vector2 = stick.position + stick.size / 2.0
+	var usual := rest
 	var compact := stick.size
 	var spot := StickSpot.new()
 	for style in ["normal_joystick", "pressed_joystick"]:
@@ -1024,18 +1025,21 @@ func _test_floating_stick() -> void:
 	_screen_drag(thumb + Vector2(30, 0))
 	await _frames(20)
 	_check(player.velocity.x == speed, "runs right")
-	# Past the edge the stick follows, so turning back takes a short pull.
+	# The center stays put, even with the thumb far past the edge.
 	_screen_drag(thumb + Vector2(-250, 0))
 	await _frames(25)
 	_check(player.velocity.x == -speed, "runs left")
-	_check((await _stick_center(stick)).distance_to(thumb + Vector2(-250, 0)) < 97.0, "follows the thumb")
-	_screen_drag(thumb + Vector2(-120, 0))
-	await _frames(25)
-	_check(player.velocity.x == speed, "turns with a short pull")
-	_screen_touch(thumb + Vector2(-120, 0), false)
+	_check((await _stick_center(stick)).is_equal_approx(thumb), "the center doesn't follow the thumb")
+	_screen_touch(thumb + Vector2(-250, 0), false)
 	await _frames(12)
 	_check(player.velocity.x == 0.0, "stops when released")
-	_check((await _stick_center(stick)).is_equal_approx(rest), "back to its spot")
+	_check((await _stick_center(stick)).is_equal_approx(thumb), "stays where it was touched")
+	# The next touch takes it somewhere else.
+	rest = Vector2(view.x * 0.2, 400.0)
+	_screen_touch(rest, true)
+	_check((await _stick_center(stick)).is_equal_approx(rest), "moves to the next touch")
+	_screen_touch(rest, false)
+	_check((await _stick_center(stick)).is_equal_approx(rest), "and stays there")
 
 	# The other half of the screen is not the stick's, nor is a button on this half.
 	var right := Vector2(view.x * 0.6, 150.0)
@@ -1050,7 +1054,8 @@ func _test_floating_stick() -> void:
 	_screen_touch(thumb, false)
 	settings.reset_touch_layout()
 
-	# Adjust Buttons still moves the stick itself; the touch area comes back after.
+	# Adjust Buttons still moves the stick's first spot; the touch area comes back after.
+	rest = usual
 	paused = true
 	touch.start_editing()
 	_check(stick.size == compact, "own size while editing")
@@ -1072,9 +1077,13 @@ func _test_floating_stick() -> void:
 	_mouse_button(thumb, MOUSE_BUTTON_LEFT, false)
 	_check(await _wait_event("spell", "cast"), "mouse clicks go through")
 
+	_screen_touch(thumb, true)
+	_screen_touch(thumb, false)
 	await _load(GAME)
 	touch = current_scene.get_node("TouchControls")
-	_check(touch.get_node("Joystick").size.x == view.x / 2.0, "kept after a reload")
+	stick = touch.get_node("Joystick")
+	_check(stick.size.x == view.x / 2.0, "kept after a reload")
+	_check((stick.position + stick.initial_offset_ratio * stick.size).is_equal_approx(thumb), "at the same spot")
 	settings.set_floating_stick(false)
 	_check(touch.get_node("Joystick").size == compact, "off restores the fixed stick")
 

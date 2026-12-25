@@ -23,7 +23,7 @@ var sfx_volume := 1.0
 ## Touch control name -> {"offset": Vector2, "scale": float}. The offset is
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
-## The move stick jumps to wherever the thumb lands (see touch_controls.gd).
+## The move stick moves to wherever the thumb lands (see touch_controls.gd).
 var floating_stick := false
 ## Set in Pause > Developer; only changed values are here. PlayerStats property
 ## -> number, which the player applies over player/knight.tres, or

@@ -6,9 +6,9 @@ extends CanvasLayer
 ## pause_menu.gd need no changes. The controls only show when a touchscreen is
 ## present.
 ##
-## With Settings.floating_stick on, the stick rests at its usual spot, jumps to
-## wherever the thumb lands on that half of the screen and follows it past the
-## edge (_float_joystick()).
+## With Settings.floating_stick on, the stick starts at its usual spot and
+## moves to wherever the thumb lands on that half of the screen, where it stays
+## until the next touch (_float_joystick(), move_stick.gd).
 ##
 ## The player can move and resize every control from the pause menu
 ## (Options > Adjust Buttons), which calls start_editing(). Every direct child
@@ -106,6 +106,7 @@ func _layout() -> void:
 	if Settings.floating_stick and not editing:
 		_float_joystick(view_size)
 	else:
+		MoveStick.spot = MoveStick.NO_SPOT
 		joystick.joystick_mode = VirtualJoystick.JOYSTICK_FIXED
 		joystick.initial_offset_ratio = Vector2(0.5, 0.5)
 	edit_overlay.queue_redraw()
@@ -114,17 +115,18 @@ func _layout() -> void:
 
 
 ## Grows the stick's touch area to the half of the screen it is on, still
-## drawing it at rest where the player put it. The other buttons stay out of
+## drawing it where the last touch left it, or where the player put it. The other buttons stay out of
 ## that area (move_stick.gd).
 func _float_joystick(view_size: Vector2) -> void:
 	var rest := joystick.position + joystick.size / 2.0
 	var area := Rect2(0.0, 0.0, view_size.x / 2.0, view_size.y)
 	if rest.x > area.end.x:
 		area.position.x = area.end.x
-	joystick.joystick_mode = VirtualJoystick.JOYSTICK_FOLLOWING
+	joystick.joystick_mode = VirtualJoystick.JOYSTICK_DYNAMIC
 	joystick.position = area.position
 	joystick.size = area.size
-	joystick.initial_offset_ratio = (rest - area.position) / area.size
+	joystick.initial_offset_ratio = (rest - area.position) / area.size \
+		if MoveStick.spot == MoveStick.NO_SPOT else MoveStick.spot
 
 
 func control_size(c: CanvasItem) -> Vector2:
