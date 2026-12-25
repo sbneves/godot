@@ -19,6 +19,7 @@ const DIM_DEVELOPER := 0.88
 @onready var music_slider: Range = %MusicSlider
 @onready var sfx_slider: Range = %SfxSlider
 @onready var adjust_button: Button = %AdjustButton
+@onready var floating_stick_button: Button = %FloatingStickButton
 @onready var back_button: Button = %BackButton
 @onready var sfx_preview: AudioStreamPlayer = %SfxPreview
 
@@ -28,6 +29,15 @@ func _ready() -> void:
 	quit_button.visible = GameState.can_quit()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
+	floating_stick_button.visible = adjust_button.visible
+	floating_stick_button.toggled.connect(Settings.set_floating_stick)
+	Settings.floating_stick_changed.connect(_show_floating_stick_state)
+	_show_floating_stick_state()
+
+
+func _show_floating_stick_state() -> void:
+	floating_stick_button.set_pressed_no_signal(Settings.floating_stick)
+	floating_stick_button.text = "Floating Stick: On" if Settings.floating_stick else "Floating Stick: Off"
 
 
 func _touch_controls() -> Node:

@@ -78,6 +78,7 @@ func _run() -> void:
 	await _scenario("the drawing of the wind fills its cone and no more", _test_cone_drawing)
 	await _scenario("touch controls are level by default", _test_touch_defaults)
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
+	await _scenario("the floating stick appears under the thumb", _test_floating_stick)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
 	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
@@ -980,6 +981,116 @@ func _test_touch_edit() -> void:
 	_check(is_equal_approx(jump.scale.x, 1.1), "scale kept after reload")
 	settings.reset_touch_layout()
 	_check(jump.position.is_equal_approx(start) and jump.scale.x == 1.0, "reset restores default")
+
+
+func _test_floating_stick() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	_check(not settings.floating_stick, "off by default")
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(900, 16))
+	await _wait_until(func(): return player.is_on_floor())
+	var speed: float = player.stats.speed
+	var touch := current_scene.get_node("TouchControls")
+	var view: Vector2 = touch.get_viewport().get_visible_rect().size
+	var stick: Control = touch.get_node("Joystick")
+	stick.visible = true  # Hidden without a touchscreen.
+	await _frames(2)
+	var rest: Vector2 = stick.position + stick.size / 2.0
+	var compact := stick.size
+	var spot := StickSpot.new()
+	for style in ["normal_joystick", "pressed_joystick"]:
+		stick.add_theme_stylebox_override(style, spot)
+	var thumb := Vector2(view.x * 0.4, 150.0)  # Far from the resting spot.
+
+	_screen_touch(thumb, true)
+	_screen_drag(thumb + Vector2(60, 0))
+	await _frames(20)
+	_check(player.velocity.x == 0.0, "fixed: a touch elsewhere does nothing")
+	_screen_touch(thumb + Vector2(60, 0), false)
+
+	# The switch in the pause menu.
+	await _tap_action("pause")
+	var button: Button = current_scene.get_node("PauseMenu").get_node("%FloatingStickButton")
+	button.button_pressed = true
+	_check(settings.floating_stick and button.text == "Floating Stick: On", "turned on in the options")
+	await _tap_action("pause")
+	_check((await _stick_center(stick)).is_equal_approx(rest), "rests at the usual spot")
+
+	_screen_touch(thumb, true)
+	_check((await _stick_center(stick)).is_equal_approx(thumb), "jumps under the thumb")
+	await _frames(10)
+	_check(player.velocity.x == 0.0, "landing the thumb doesn't move him")
+	_screen_drag(thumb + Vector2(30, 0))
+	await _frames(20)
+	_check(player.velocity.x == speed, "runs right")
+	# Past the edge the stick follows, so turning back takes a short pull.
+	_screen_drag(thumb + Vector2(-250, 0))
+	await _frames(25)
+	_check(player.velocity.x == -speed, "runs left")
+	_check((await _stick_center(stick)).distance_to(thumb + Vector2(-250, 0)) < 97.0, "follows the thumb")
+	_screen_drag(thumb + Vector2(-120, 0))
+	await _frames(25)
+	_check(player.velocity.x == speed, "turns with a short pull")
+	_screen_touch(thumb + Vector2(-120, 0), false)
+	await _frames(12)
+	_check(player.velocity.x == 0.0, "stops when released")
+	_check((await _stick_center(stick)).is_equal_approx(rest), "back to its spot")
+
+	# The other half of the screen is not the stick's, nor is a button on this half.
+	var right := Vector2(view.x * 0.6, 150.0)
+	_screen_touch(right, true)
+	_check((await _stick_center(stick)).is_equal_approx(rest), "the right half is free")
+	_screen_touch(right, false)
+	var wind: TouchScreenButton = touch.get_node("Jump")
+	var wind_center: Vector2 = wind.position + touch.control_size(wind) / 2.0
+	settings.set_touch("Jump", thumb - wind_center, 1.0)
+	_screen_touch(thumb, true)
+	_check((await _stick_center(stick)).is_equal_approx(rest), "a button in its half keeps its touches")
+	_screen_touch(thumb, false)
+	settings.reset_touch_layout()
+
+	# Adjust Buttons still moves the stick itself; the touch area comes back after.
+	paused = true
+	touch.start_editing()
+	_check(stick.size == compact, "own size while editing")
+	_screen_touch(rest, true)
+	_screen_drag(rest + Vector2(40, -60))
+	_screen_touch(rest + Vector2(40, -60), false)
+	touch.finish_editing()
+	paused = false
+	_check((await _stick_center(stick)).is_equal_approx(rest + Vector2(40, -60)), "rests where it was dragged")
+	_check(stick.size.x > compact.x, "half the screen again")
+	# A stick moved to the right half takes that half.
+	settings.set_touch("Joystick", Vector2(view.x * 0.6, 0), 1.0)
+	_check(stick.position.x == view.x / 2.0, "works on the right half too")
+	settings.reset_touch_layout()
+
+	# On a computer with both, a click on that half still casts.
+	_mouse_button(thumb, MOUSE_BUTTON_LEFT, true)
+	await _frames(3)
+	_mouse_button(thumb, MOUSE_BUTTON_LEFT, false)
+	_check(await _wait_event("spell", "cast"), "mouse clicks go through")
+
+	await _load(GAME)
+	touch = current_scene.get_node("TouchControls")
+	_check(touch.get_node("Joystick").size.x == view.x / 2.0, "kept after a reload")
+	settings.set_floating_stick(false)
+	_check(touch.get_node("Joystick").size == compact, "off restores the fixed stick")
+
+
+## Where the stick is drawn, on the screen. VirtualJoystick doesn't tell, so a
+## style on it takes note.
+func _stick_center(stick: Control) -> Vector2:
+	await _frames(2)
+	return stick.position + stick.get_theme_stylebox("normal_joystick").center
+
+
+class StickSpot extends StyleBox:
+	var center := Vector2.ZERO
+
+	func _draw(_canvas_item: RID, rect: Rect2) -> void:
+		center = rect.get_center()
 
 
 func _test_cast() -> void:

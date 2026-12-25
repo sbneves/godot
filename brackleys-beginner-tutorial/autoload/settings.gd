@@ -1,11 +1,12 @@
 extends Node
 ## Player preferences (autoload `Settings`): music and effects volume, the
-## position and size of each on-screen touch control, and the Developer menu's
-## movement and spell changes and FPS counter. Saved to
+## position and size of each on-screen touch control, the floating move stick,
+## and the Developer menu's movement and spell changes and FPS counter. Saved to
 ## user://settings.cfg (on the Web the browser keeps it in IndexedDB), so they
 ## survive reloads.
 
 signal touch_layout_changed
+signal floating_stick_changed
 signal tuning_changed
 signal show_fps_changed
 
@@ -22,6 +23,8 @@ var sfx_volume := 1.0
 ## Touch control name -> {"offset": Vector2, "scale": float}. The offset is
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
+## The move stick jumps to wherever the thumb lands (see touch_controls.gd).
+var floating_stick := false
 ## Set in Pause > Developer; only changed values are here. PlayerStats property
 ## -> number, which the player applies over player/knight.tres, or
 ## "<spell>/<property>" (such as "fire/radius") -> number, which Spell applies
@@ -74,6 +77,12 @@ func reset_touch_layout() -> void:
 	touch_layout_changed.emit()
 
 
+func set_floating_stick(value: bool) -> void:
+	floating_stick = value
+	Debug.event("settings", "floating stick %s" % ("on" if value else "off"))
+	floating_stick_changed.emit()
+
+
 func set_tuning(property: String, value: float) -> void:
 	tuning[property] = value
 	Debug.event("settings", "tuning %s %s" % [property, value])
@@ -108,6 +117,7 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
+	cfg.set_value("touch", "floating_stick", floating_stick)
 	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
 	cfg.set_value("developer", "tuning", tuning)
 	cfg.set_value("developer", "show_fps", show_fps)
@@ -119,6 +129,7 @@ func load_settings() -> void:
 	if persist and cfg.load(PATH) == OK:
 		set_music_volume(cfg.get_value("audio", "music", 1.0))
 		set_sfx_volume(cfg.get_value("audio", "sfx", 1.0))
+		floating_stick = cfg.get_value("touch", "floating_stick", false)
 		var layout = cfg.get_value("touch", TOUCH_LAYOUT_KEY, {})
 		touch_layout = layout if layout is Dictionary else {}
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
@@ -127,9 +138,11 @@ func load_settings() -> void:
 	else:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
+		floating_stick = false
 		touch_layout = {}
 		tuning = {}
 		show_fps = false
+	floating_stick_changed.emit()
 	touch_layout_changed.emit()
 	tuning_changed.emit()
 	show_fps_changed.emit()

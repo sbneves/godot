@@ -6,6 +6,7 @@
 [ext_resource type="FontFile" path="res://assets/fonts/PixelOperator8.ttf" id="6_regular"]
 [ext_resource type="Texture2D" path="res://assets/ui/touch_fire.svg" id="7_fire"]
 [ext_resource type="Script" path="res://ui/magic_button.gd" id="8_magic"]
+[ext_resource type="Script" path="res://ui/move_stick.gd" id="9_stick"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBox_base"]
 bg_color = Color(0, 0, 0, 0.35)
@@ -68,6 +69,8 @@ script = ExtResource("1_script")
 [node name="Joystick" type="VirtualJoystick" parent="."]
 offset_right = 240.0
 offset_bottom = 240.0
+mouse_filter = 1
+script = ExtResource("9_stick")
 action_left = &"move_left"
 action_right = &"move_right"
 action_up = &"move_up"
