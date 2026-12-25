@@ -8,6 +8,7 @@ extends Node
 const FLASH_SHADER := preload("res://components/flash.gdshader")
 const SlimeSplat := preload("res://enemies/slime/slime_splat.gd")
 const SlimeDrops := preload("res://enemies/slime/slime_drops.gd")
+const DARKNESS_SHADER := preload("res://levels/darkness.gdshader")
 const SLIME := preload("res://assets/sprites/slime_green.png")
 ## The projectiles: their Trail and Burst particles are drawn, and the frames of their bursts.
 const SPELLS: Array[PackedScene] = [
@@ -86,6 +87,12 @@ func draw_effects() -> CanvasLayer:
 	hero.material.shader = Hero.LIGHT_SHADER
 	hero.material.set_shader_parameter("has_light", true)
 	layer.add_child(hero)
+	# The scenery of a dark level.
+	var stone := Sprite2D.new()
+	stone.texture = SLIME
+	stone.material = ShaderMaterial.new()
+	stone.material.shader = DARKNESS_SHADER
+	layer.add_child(stone)
 	# An enemy, whose flash shader is its own from the start.
 	var enemy := Sprite2D.new()
 	enemy.texture = SLIME

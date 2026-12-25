@@ -12,6 +12,8 @@ extends Node2D
 @export var light: LevelLight
 ## The picture of the moving platforms and one-way blocks (see objects/platform_sprite.gd). Empty = the usual one.
 @export var platform_skin: Texture2D
+## A dark level: the material of its scenery, also for `platform_skin` (see levels/darkness.gd).
+@export var scenery_material: ShaderMaterial
 
 @export_group("Camera limits")
 ## World coordinates the camera may not show past. The defaults are Godot's
@@ -22,14 +24,16 @@ extends Node2D
 @export var camera_limit_bottom := 10000000
 
 
-## `light` and `platform_skin` of the level that is loaded, for what is in it.
+## `light`, `platform_skin` and `scenery_material` of the level that is loaded, for what is in it.
 static var current_light: LevelLight
 static var current_platform_skin: Texture2D
+static var current_scenery_material: ShaderMaterial
 
 
 func _enter_tree() -> void:
 	current_light = light
 	current_platform_skin = platform_skin
+	current_scenery_material = scenery_material
 
 
 ## Where the knight starts: the PlayerSpawn marker, or the level origin.

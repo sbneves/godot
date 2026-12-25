@@ -13,6 +13,7 @@ const GAME := "res://game/game.tscn"
 const LEVEL_1 := "res://levels/level_01.tscn"
 const LEVEL_2 := "res://levels/level_02.tscn"
 const LEVEL_3 := "res://levels/level_03.tscn"
+const LEVEL_4 := "res://levels/level_04.tscn"
 ## The first level the game had. Not in the game anymore: most scenarios count on its ground,
 ## slimes and coins, so that the levels can change without breaking them.
 const TEST_LEVEL := "res://tests/test_level.tscn"
@@ -107,6 +108,7 @@ func _run() -> void:
 	await _scenario("a popped slime: its goo stays on the ground and out of the walls", _test_slime_goo)
 	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
 	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
+	await _scenario("a slime killed by a spell can fall into a pit", _test_dead_fall)
 	await _scenario("a slime thrown onto a moving platform rides it", _test_slime_ride)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
@@ -134,12 +136,17 @@ func _run() -> void:
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
 	await _scenario("lamps light the hero and the enemies, where they are painted", _test_lamps)
-	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2], ["level 3", LEVEL_3]]:
+	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2], ["level 3", LEVEL_3], ["level 4", LEVEL_4]]:
 		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
-		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false))
-		await _scenario("%s can be played with quick wind instead of jumps" % level[0], _test_playthrough.bind(level[1], true))
+		# From level 4 on, some places ask for charged wind.
+		var charged: bool = level[1] == LEVEL_4
+		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false, charged))
+		await _scenario("%s can be played with %s wind instead of jumps" % [level[0], "quick and charged" if charged else "quick"],
+			_test_playthrough.bind(level[1], true, charged))
+	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
+	await _scenario("level 4: every coin can be picked up, however he arrives", _test_coins_in_reach)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
 
@@ -786,7 +793,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 19, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 20, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -2251,6 +2258,23 @@ func _test_wind_ledge() -> void:
 	_check(slime.is_dead, "and the fall kills it")
 
 
+## A long fall: its broken health bar is freed before it gets to the killzone. An error here
+## (it fails the scenario) is a crash on the Web.
+func _test_dead_fall() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	_add_block(Vector2(-1000, -600), Vector2(100, 20))
+	slime.global_position = Vector2(-1045, -610)
+	await _frames(2)
+	slime.take_hit(slime.max_health, null, Vector2(-210, -160))
+	var bar: WeakRef = weakref(slime.health_bar)
+	var gone: WeakRef = weakref(slime)
+	_check(await _wait_event("slime", "Slime fell out", 400), "falls out of the level")
+	_check(bar.get_ref() == null, "after its health bar is gone")
+	_check(await _wait_until(func(): return gone.get_ref() == null, 60), "and is freed")
+
+
 func _test_slime_ride() -> void:
 	await _load(GAME)
 	var slime: Node2D = _level().get_node("Enemies/Slime")
@@ -2572,7 +2596,7 @@ func _test_checkpoint_forgotten() -> void:
 
 
 func _test_checkpoints_safe() -> void:
-	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, TUTORIAL]:
+	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, TUTORIAL]:
 		game_state.start_level(path)
 		await _wait_event("scene", "game.tscn")
 		await _frames(60 * 12)
@@ -2879,6 +2903,8 @@ func _test_level_picture(path: String) -> void:
 	var ground: TileMapLayer = _level().get_node("Ground")
 	var sprite: Sprite2D = _level().get_node("GroundPicture")
 	var picture := sprite.texture.get_image()
+	# In a dark level the picture is data: its red is how pale the stone is.
+	var is_data := sprite.material != null
 	var missing := 0
 	for cell in ground.get_used_cells():
 		var at := Vector2i(ground.to_global(ground.map_to_local(cell)) - sprite.global_position)
@@ -2892,7 +2918,8 @@ func _test_level_picture(path: String) -> void:
 			if ground.get_cell_source_id(cell) >= 0 and ground.get_cell_source_id(cell + Vector2i.UP) < 0:
 				var corner := Vector2i(cell * 16) - Vector2i(sprite.position)
 				for i in 16:
-					if picture.get_pixelv(corner + Vector2i(i, 0)).get_luminance() > 0.2:
+					var pixel := picture.get_pixelv(corner + Vector2i(i, 0))
+					if (pixel.r if is_data else pixel.get_luminance()) > 0.2:
 						pale += 1
 				_check(pale >= 8, "pale edge on the tile %s" % cell)
 				pale = 0
@@ -2944,6 +2971,77 @@ func _test_lamps() -> void:
 	await _back_to_test_level()
 
 
+func _test_darkness() -> void:
+	await _start(LEVEL_4)
+	var scenery: ShaderMaterial = _level().scenery_material
+	for sprite: Sprite2D in [_level().get_node("GroundPicture"), _level().get_node("Background/Wall"), _level().get_node("Lifts/Lift/Sprite2D")]:
+		_check(sprite.material == scenery, "%s is in the dark" % sprite.name)
+	var sprite: Sprite2D = _level().get_node("GroundPicture")
+	var picture := sprite.texture.get_image()
+	for lamp: Node2D in _level().get_node("Lamps").get_children():
+		_check(picture.get_pixelv(Vector2i(lamp.global_position - sprite.global_position)).b > 0.8, "%s is on a painted flame" % lamp.name)
+	# Far from the candles, only his hands shine: one with fire, one with wind.
+	var player := _player()
+	player.global_position = Vector2(752, 0)
+	current_scene.camera.reset_smoothing()
+	await _frames(30)
+	var near := _lights_near(player.global_position)
+	_check(near.size() == 2, "two hands (%s)" % [near])
+	_check(near.any(func(l): return l.w > 0.5) and near.any(func(l): return l.w < -0.3), "fire and wind (%s)" % [near])
+	Input.action_press("attack_wind")
+	await _frames(40)
+	near = _lights_near(player.global_position)
+	_check(near.size() == 1 and near[0].w < -0.5, "only wind while he charges it (%s)" % [near])
+	Input.action_release("attack_wind")
+	await _frames(90)
+	await _tap_action("attack")
+	await _frames(12)
+	_check(_lights_near(player.global_position + Vector2(50, -10), 30.0).size() == 1, "his fire shines on its way")
+	await _frames(240)
+	_check(_lights_near(player.global_position).size() == 2, "and goes out")
+	await _start(LEVEL_3)
+	await _tap_action("attack")
+	await _frames(5)
+	_check(get_nodes_in_group("lamps").size() == _level().get_node("Lamps").get_child_count(), "no such lights in the other levels")
+	await _back_to_test_level()
+
+
+## No coin depends on the arc of one jump: he gets it by standing or riding under it, or by
+## jumping straight up from the ground.
+func _test_coins_in_reach() -> void:
+	await _start(LEVEL_4)
+	var player := _player()
+	var rides := 0
+	for coin: Node2D in get_nodes_in_group("coins"):
+		var from := coin.global_position
+		var ground := _ray(from, from + Vector2(0, 60))
+		_check(not ground.is_empty(), "%s has ground under it" % coin.get_path())
+		if ground.is_empty():
+			continue
+		var height: float = ground.position.y - from.y
+		if ground.collider is AnimatableBody2D:
+			rides += 1
+			_check(coin.get_parent() == ground.collider, "%s moves with its platform" % coin.get_path())
+			player.global_position = from + Vector2(0, height - 2.0)
+			player.velocity = Vector2.ZERO
+			var before: int = game_state.score
+			var coin_name := coin.get_path()
+			await _wait_until(func(): return game_state.score > before, 30)
+			_check(game_state.score == before + 1, "riding gets %s" % coin_name)
+		else:
+			_check(height <= 14.0 or height <= 45.0 and _ray(from, from + Vector2(0, -16)).is_empty(), "%s is %d px high" % [coin.name, height])
+	_check(rides == 5, "%d coins on platforms" % rides)
+	await _back_to_test_level()
+
+
+## The lights of a dark level that are close to `point`: place, reach and strength.
+func _lights_near(point: Vector2, distance := 40.0) -> Array:
+	var scenery: ShaderMaterial = _level().scenery_material
+	var lights: PackedVector4Array = scenery.get_shader_parameter("lights")
+	return Array(lights.slice(0, scenery.get_shader_parameter("light_count"))).filter(func(light: Vector4):
+		return Vector2(light.x, light.y).distance_to(point) < distance)
+
+
 func _test_level_light(path: String) -> void:
 	await _start(path)
 	var hero := _player().get_node("AnimatedSprite2D/Hero")
@@ -2965,7 +3063,8 @@ func _start(path: String) -> void:
 	await _frames(2)
 
 
-func _test_playthrough(path: String, wind: bool) -> void:
+## `charged`: where a jump or quick wind doesn't get, he may use charged wind.
+func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 	await _start(path)
 	var player := _player()
 	var jump_target: Node2D = null  # what the knight is jumping to...
@@ -2999,14 +3098,23 @@ func _test_playthrough(path: String, wind: bool) -> void:
 				# Land on top of it instead of flying past.
 				jump_target = wall.collider
 				jump_offset = wall.position + Vector2(14, 0) - jump_target.global_position
-				await _bot_jump(wind)
-			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 60)):
+				if charged and _ray(pos + Vector2(0, -56), pos + Vector2(14, -56)):
+					await _bot_charge()
+				else:
+					await _bot_jump(wind)
+			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 76 if charged else 60)):
 				var landing := _find_landing(pos)
 				if landing and not _slime_near(landing.position) \
 						and not await _is_leaving(landing.collider, pos):
 					jump_target = landing.collider
 					jump_offset = landing.position - jump_target.global_position
 					await _bot_jump(wind)
+				elif charged and landing.is_empty() and _find_landing(pos, true):
+					_bot_move(0.0)
+					landing = await _bot_charge(true)
+					if landing:
+						jump_target = landing.collider
+						jump_offset = landing.position - jump_target.global_position
 				else:
 					move = 0.0  # Wait for a platform, or for a slime to walk away.
 		_bot_move(move)
@@ -3182,6 +3290,28 @@ func _bot_jump(wind: bool) -> void:
 		await physics_frame
 
 
+## Charges the wind in full and shoots it at the ground. `gap`: only when it would take him
+## over the gap ahead; returns where to (see _find_landing()).
+func _bot_charge(gap := false) -> Dictionary:
+	var player := _player()
+	_bot_move(0.0)
+	Input.action_press("attack_wind")
+	await _frames(90)
+	var landing := {}
+	for i in 600:
+		landing = _find_landing(player.global_position, true) if gap else {}
+		if not gap or landing and not await _is_leaving(landing.collider, player.global_position):
+			break
+		await physics_frame
+	_bot_move(1.0)
+	Input.action_release("attack_wind")
+	for i in 15:
+		if player.velocity.y < -300.0:
+			break
+		await physics_frame
+	return landing
+
+
 ## Hit of a ray against the level (tiles and platforms), empty if none.
 func _ray(from: Vector2, to: Vector2) -> Dictionary:
 	var query := PhysicsRayQueryParameters2D.create(from, to, 1)
@@ -3190,15 +3320,17 @@ func _ray(from: Vector2, to: Vector2) -> Dictionary:
 
 ## First surface past the gap that a jump from `pos` reaches, with some slack
 ## so the bot never needs a pixel-perfect jump.
-func _find_landing(pos: Vector2) -> Dictionary:
-	for dx in range(18, 90, 4):
+func _find_landing(pos: Vector2, charged := false) -> Dictionary:
+	var top := 90.0 if charged else 40.0
+	var rise := 0.45 if charged else 0.306
+	for dx in range(18, 130 if charged else 90, 4):
 		var hit := _ray(pos + Vector2(dx, -36), pos + Vector2(dx, 60))
 		if hit and hit.normal.y < -0.5:
 			var above := Vector2(0, -6)
 			if _ray(Vector2(pos.x, hit.position.y) + above, hit.position + above):
 				continue  # That is inside a wall.
-			var fall: float = 40.0 + hit.position.y - pos.y  # from the top of the jump
-			if fall > 4.0 and dx + 4 < 130.0 * (0.306 + sqrt(2.0 * fall / 980.0)) * 0.95:
+			var fall: float = top + hit.position.y - pos.y  # from the top of the jump
+			if fall > 4.0 and dx + 4 < 130.0 * (rise + sqrt(2.0 * fall / 980.0)) * 0.95:
 				hit.position.x += 5.0  # not right on the edge
 				return hit
 	return {}

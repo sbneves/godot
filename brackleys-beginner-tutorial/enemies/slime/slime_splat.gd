@@ -36,7 +36,6 @@ func _ready() -> void:
 	material.shader = Enemy.FLASH_SHADER
 	if Level.current_light:
 		Level.current_light.apply(material)
-		Lamp.light(self, material)
 	if ride:
 		_ride_offset = global_position - ride.global_position
 	_variation = randi() % int(BURST.get_height() / BURST_CELL.y)
@@ -64,6 +63,8 @@ func _process(delta: float) -> void:
 	_age += delta
 	if frame() >= MELT.get_width() / MELT_CELL.x:
 		queue_free()
+	if Level.current_light:
+		Lamp.light(self, material)  # the lights can move and go out
 	queue_redraw()
 
 
