@@ -73,6 +73,10 @@ var _invulnerable_left := 0.0
 var _push_left := 0.0
 var _coyote_left := 0.0
 var _jump_buffer_left := 0.0
+## Seconds since he walked off the floor (see off_floor_time()).
+var _off_floor_time := INF
+## The wind has thrown him in the air since he last stood on the floor.
+var _air_push_used := false
 ## Rising or falling from a jump (not a ledge or a knockback).
 var _jumping := false
 var _jump_time := 0.0
@@ -153,6 +157,17 @@ func can_act() -> bool:
 	return player_state == PlayerState.NORMAL
 
 
+## Seconds since he walked off a ledge: 0 on the floor, INF once he jumped, was
+## thrown or was hurt, until he lands. For the coyote time of the wind.
+func off_floor_time() -> float:
+	return _off_floor_time
+
+
+## In the air, and not thrown there yet since he left the floor.
+func can_air_push() -> bool:
+	return _off_floor_time > 0.0 and not _air_push_used
+
+
 func is_invulnerable() -> bool:
 	return _invulnerable_left > 0.0
 
@@ -203,11 +218,14 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 
 
 ## Throws him at `push_velocity` without hurting him or taking the control away
-## (his own wind magic, wind_spell.gd).
-func push(push_velocity: Vector2) -> void:
+## (his own wind magic, wind_spell.gd). `in_air`: with nothing near to push
+## against, which works once until he lands (see can_air_push()).
+func push(push_velocity: Vector2, in_air := false) -> void:
 	if not can_act():
 		return
 	velocity = _pushed_velocity(push_velocity)
+	if in_air:
+		_air_push_used = true
 	if absf(push_velocity.x) > PUSH_MIN_SPEED:
 		_push_left = PUSH_TIME
 	# Not a jump: letting go of the button must not cut it.
@@ -344,9 +362,12 @@ func _handle_jump(delta: float) -> void:
 	# (velocity.y < 0: pushed up this very frame, already leaving the floor.)
 	if is_on_floor() and velocity.y >= 0.0:
 		_coyote_left = stats.coyote_time
+		_off_floor_time = 0.0
+		_air_push_used = false
 		_jumping = false
 	else:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)
+		_off_floor_time += delta
 
 	if Input.is_action_just_pressed("jump"):
 		_jump_buffer_left = stats.jump_buffer_time
@@ -388,6 +409,7 @@ func _spawn_wind_gust() -> void:
 
 func _reset_jump() -> void:
 	_coyote_left = 0.0
+	_off_floor_time = INF
 	_jump_buffer_left = 0.0
 	_jumping = false
 	_jump_time = 0.0

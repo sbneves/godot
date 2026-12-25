@@ -16,6 +16,9 @@ const PATH := "user://settings.cfg"
 ## Saved offsets are relative to the default spots in touch_controls.gd. Rename
 ## this key when those defaults change, so old offsets are not applied on top.
 const TOUCH_LAYOUT_KEY := "layout_v2"
+## Renamed when it became on by default: the old key was saved as off on every
+## device, chosen or not.
+const FLOATING_STICK_KEY := "floating_stick_v2"
 const MIN_TOUCH_SCALE := 0.6
 const MAX_TOUCH_SCALE := 1.8
 
@@ -26,7 +29,7 @@ var sfx_volume := 1.0
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
 ## The move stick moves to wherever the thumb lands (see touch_controls.gd).
-var floating_stick := false
+var floating_stick := true
 ## Fire cast without aiming goes to the nearest enemy (see spell_caster.gd).
 var fire_auto_aim := true
 ## Set in Pause > Developer; only changed values are here. PlayerStats property
@@ -127,7 +130,7 @@ func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
-	cfg.set_value("touch", "floating_stick", floating_stick)
+	cfg.set_value("touch", FLOATING_STICK_KEY, floating_stick)
 	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
 	cfg.set_value("controls", "auto_aim", fire_auto_aim)
 	cfg.set_value("developer", "tuning", tuning)
@@ -140,7 +143,7 @@ func load_settings() -> void:
 	if persist and cfg.load(PATH) == OK:
 		set_music_volume(cfg.get_value("audio", "music", 1.0))
 		set_sfx_volume(cfg.get_value("audio", "sfx", 1.0))
-		floating_stick = cfg.get_value("touch", "floating_stick", false)
+		floating_stick = cfg.get_value("touch", FLOATING_STICK_KEY, true)
 		var layout = cfg.get_value("touch", TOUCH_LAYOUT_KEY, {})
 		touch_layout = layout if layout is Dictionary else {}
 		fire_auto_aim = cfg.get_value("controls", "auto_aim", true)
@@ -150,7 +153,7 @@ func load_settings() -> void:
 	else:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
-		floating_stick = false
+		floating_stick = true
 		touch_layout = {}
 		fire_auto_aim = true
 		tuning = {}

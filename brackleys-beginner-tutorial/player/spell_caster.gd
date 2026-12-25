@@ -265,6 +265,8 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	var spell := _new_spell()
 	spell.direction = direction
 	spell.charge = with_charge
+	spell.off_floor_time = player.off_floor_time()
+	spell.can_air_push = player.can_air_push()
 	# Traced from inside the knight, so it never starts inside or beyond a wall.
 	spell.global_position = Spell.trace(
 		get_world_2d(), global_position, direction, spell.muzzle, spell.hit_radius).position
@@ -390,6 +392,8 @@ func _update_line() -> void:
 	# The same steps as the spell itself (see cast()), so it ends right there
 	# unless something moves in the meantime.
 	_line_dir = cast_direction()
+	_probe.off_floor_time = player.off_floor_time()
+	_probe.can_air_push = player.can_air_push()
 	var path := _probe.aim(get_world_2d(), global_position, _line_dir, charge())
 	_line_hits = path.hit
 	_line_end = to_local(path.position)

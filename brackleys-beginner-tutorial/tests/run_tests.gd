@@ -97,7 +97,8 @@ func _run() -> void:
 	await _scenario("the wind preview shows the cone and the recoil", _test_wind_preview)
 	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
 	await _scenario("slimes hit by the wind never throw the knight", _test_wind_no_contact)
-	await _scenario("wind in the air: only ground within reach throws him", _test_wind_air)
+	await _scenario("wind in the air: only ground within reach throws him in full", _test_wind_air)
+	await _scenario("wind just after leaving a ledge still throws him (coyote time)", _test_wind_coyote)
 	await _scenario("fire has sounds: charging, cast and burst",
 		_test_spell_sounds.bind("fire", "FireCaster", "aim", "attack"))
 	await _scenario("wind has sounds: charging, cast and burst",
@@ -956,6 +957,7 @@ func _test_developer_fps() -> void:
 func _test_touch_defaults() -> void:
 	await _load(GAME)
 	var settings := root.get_node("Settings")
+	settings.set_floating_stick(false)  # Floating, its touch area is bigger.
 	var touch := current_scene.get_node("TouchControls")
 	var view: Vector2 = touch.get_viewport().get_visible_rect().size
 	var centers := {}
@@ -970,6 +972,7 @@ func _test_touch_defaults() -> void:
 	settings.set_touch("Jump", Vector2.ZERO, 1.3)
 	var jump: CanvasItem = touch.get_node("Jump")
 	_check((jump.position + touch.control_size(jump) / 2.0).is_equal_approx(centers["Jump"]), "resize keeps the center")
+	settings.set_floating_stick(true)
 	settings.reset_touch_layout()
 
 
@@ -1007,7 +1010,8 @@ func _test_touch_edit() -> void:
 func _test_floating_stick() -> void:
 	await _load(GAME)
 	var settings := root.get_node("Settings")
-	_check(not settings.floating_stick, "off by default")
+	_check(settings.floating_stick, "on by default")
+	settings.set_floating_stick(false)
 	var player := _player()
 	player.global_position = _add_block(Vector2(0, -400), Vector2(900, 16))
 	await _wait_until(func(): return player.is_on_floor())
@@ -1121,6 +1125,7 @@ func _test_floating_stick() -> void:
 	_check((stick.position + stick.initial_offset_ratio * stick.size).is_equal_approx(thumb), "at the same spot")
 	settings.set_floating_stick(false)
 	_check(touch.get_node("Joystick").size == compact, "off restores the fixed stick")
+	settings.set_floating_stick(true)
 
 
 ## Where the stick is drawn, on the screen. VirtualJoystick doesn't tell, so a
@@ -1802,12 +1807,12 @@ func _test_wind_flight() -> void:
 	print("  prediction takes %.2f ms" % ((Time.get_ticks_usec() - from) / 100000.0))
 
 
-## In the air only the ground within reach throws him, unless `air_recoil` is set
-## in the Developer menu. And from the very edge of a platform it still works.
+## In the air only the ground within reach throws him in full; the rest is `air_recoil`. And from the very edge of a platform it still works.
 func _test_wind_air() -> void:
 	await _load(GAME)
 	var settings := root.get_node("Settings")
 	var player := _player()
+	settings.set_tuning("wind/air_recoil", 0.0)
 	var start := _add_block(Vector2(0, -2000), Vector2(200, 16))
 	for case: Array in [[8.0, false, true], [20.0, false, false], [8.0, true, true], [20.0, true, false], [80.0, true, false]]:
 		player.global_position = start - Vector2(0, 300)
@@ -1820,12 +1825,45 @@ func _test_wind_air() -> void:
 				await physics_frame
 		player.global_position = start - Vector2(0, case[0])
 		player.velocity = Vector2.ZERO
+		# Not a step off a ledge: no coyote time.
+		await _frames(2)
+		player._off_floor_time = INF
+		player.global_position = start - Vector2(0, case[0])
+		player.velocity = Vector2.ZERO
 		await _tap_action("attack_wind")
 		await _frames(2)
 		_check((player.velocity.y < -200.0) == case[2], "%.0f px up, charged %s: thrown %s (%.0f)" % [
 			case[0], case[1], case[2], player.velocity.y])
 		await _wait_until(func(): return player.is_on_floor())
 		await _frames(20)
+	# By default, half of it anywhere in the air.
+	settings.reset_tuning(["wind/air_recoil"] as Array[String])
+	for case: Array in [[0.0, 150.0], [1.0, 225.0]]:
+		player.global_position = start - Vector2(0, 300)
+		player.velocity = Vector2.ZERO
+		player._air_push_used = false
+		await _frames(20)
+		player.get_node("WindCaster").cast(Vector2.DOWN, case[0])
+		_check(await _wait_event("player", "pushed (0.0, -%.1f)" % case[1]), "charge %.0f: half the push in the air" % case[0])
+	await _frames(20)
+	# Once until he lands: after a jump with the wind, one more push and no other.
+	player.global_position = start
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	player.get_node("WindCaster").cast(Vector2.DOWN, 0.0)
+	_check(await _wait_event("player", "pushed (0.0, -300.0)"), "jumps with the wind")
+	for again: bool in [true, false]:
+		await _frames(18)
+		var from := events.size()
+		player.get_node("WindCaster").cast(Vector2.DOWN, 0.0)
+		await _frames(3)
+		_check(not player.is_on_floor(), "still in the air")
+		_check(events.slice(from).any(func(e): return "pushed (0.0, -150.0)" in e[1]) == again,
+			"%s in the air" % ("one push" if again else "no more pushes"))
+	_check(player._air_push_used, "used up")
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(20)
+	_check(not player._air_push_used, "back once he lands")
 	settings.set_tuning("wind/air_recoil", 1.0)
 	player.global_position = start - Vector2(0, 300)
 	player.velocity = Vector2.ZERO
@@ -1840,6 +1878,62 @@ func _test_wind_air() -> void:
 		_check(player.is_on_floor(), "standing on the edge (x %.1f)" % player.global_position.x)
 		await _tap_action("attack_wind")
 		_check(await _jump_top(start.y, 30) > 42.0, "jumps from the edge")
+
+
+## Off a ledge with nothing under him: in time the wind throws him, once, almost as
+## high as from the floor. Too late, aimed ahead or after a jump, it doesn't.
+func _test_wind_coyote() -> void:
+	await _load(GAME)
+	root.get_node("Settings").set_tuning("wind/air_recoil", 0.0)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(100, 16))
+	var ahead_down := Vector2.from_angle(deg_to_rad(45))
+	# Frames after the ledge, direction, charge, thrown.
+	for case: Array in [[1, Vector2.DOWN, 0.0, true], [7, Vector2.DOWN, 0.0, true], [7, Vector2.DOWN, 1.0, true],
+			[7, ahead_down, 1.0, true], [12, Vector2.DOWN, 0.0, false], [12, Vector2.DOWN, 1.0, false],
+			[3, Vector2.RIGHT, 1.0, false], [3, Vector2.from_angle(deg_to_rad(15)), 1.0, false]]:
+		player.global_position = start + Vector2(30, 0)
+		player.velocity = Vector2.ZERO
+		await _frames(20)
+		_bot_move(1.0)
+		_check(await _wait_event("player", "left floor"), "walked off the ledge")
+		await _frames(case[0])
+		var from := player.global_position.y
+		caster.cast(case[1], case[2])
+		await _frames(2)
+		_check((player.velocity.y < -200.0) == case[3], "%s: %.0f" % [case, player.velocity.y])
+		if case[3] and case[1] == Vector2.DOWN:
+			var top := await _jump_top(from, 40)
+			_check(top > (90.0 if case[2] else 38.0), "%s: rises %.1f px" % [case, top])
+			# Falling again, a second one finds no floor.
+			await _wait_until(func(): return player.velocity.y > 0.0)
+			caster.cast(Vector2.DOWN, 0.0)
+			await _frames(2)
+			_check(player.velocity.y > 0.0, "%s: only once" % [case])
+		_bot_move(0.0)
+	# The preview knows it: the flight shows in time, not later.
+	player.global_position = start + Vector2(30, 0)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	Input.action_press("attack_wind")
+	await _frames(40)
+	_bot_move(1.0)
+	await _wait_event("player", "left floor")
+	await _frames(3)
+	_check(caster._line_recoil != Vector2.ZERO, "the preview shows the flight")
+	await _frames(12)
+	_check(caster._line_recoil == Vector2.ZERO, "and stops when it is too late")
+	caster.cancel()
+	Input.action_release("attack_wind")
+	# A jump uses it up.
+	_bot_move(0.0)
+	player.global_position = start
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	await _tap_action("jump")
+	_check(player.off_floor_time() == INF, "no coyote time after a jump")
+	root.get_node("Settings").reset_tuning(["wind/air_recoil"] as Array[String])
 
 
 func _test_charge() -> void:
@@ -3119,6 +3213,18 @@ func _test_tutorial_diagonal() -> void:
 		await _frames(20)
 		await _wait_until(func(): return player.is_on_floor())
 		_check(_height() < 8.9, "not running with a charge straight down")
+		# Nor at the last moment of the coyote time.
+		for late: int in [3, 6, 8, 9]:
+			await _stand(edge - 3.0, TUTORIAL_TOP)
+			_bot_move(1.0)
+			await _wait_until(func(): return not player.is_on_floor())
+			await _frames(late)
+			player.get_node("WindCaster").cast(Vector2.DOWN, 1.0)
+			await _frames(20)
+			await _wait_until(func(): return player.is_on_floor())
+			_bot_move(0.0)
+			_check(_height() < 8.9, "not with a charge straight down %d frames after the ledge (x %.1f)" % [
+				late, player.global_position.x / 16.0])
 	await _end_tutorial()
 
 

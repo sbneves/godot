@@ -14,6 +14,7 @@ charged_player_push = 450.0
 cone_sheet = ExtResource("2_cone")
 splash_sheet = ExtResource("3_splash")
 muzzle = 0.0
+air_recoil = 0.5
 charge_time = 1.1
 tuning_name = "wind"
 cast_sound = ExtResource("4_cast")
