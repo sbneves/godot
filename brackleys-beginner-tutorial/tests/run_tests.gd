@@ -416,7 +416,17 @@ func _test_wall_slide() -> void:
 	_check(player.slide_side() == 1.0 and is_equal_approx(player.velocity.y, player.stats.wall_slide_hold_speed), "to the held speed (%.0f px/s)" % player.velocity.y)
 	_bot_move(0.0)
 	await _frames(30)
-	_check(player.velocity.y > player.stats.wall_slide_hold_speed + 30.0, "and speeds up again (%.0f px/s)" % player.velocity.y)
+	_check(is_equal_approx(player.velocity.y, before), "and letting go gives him his speed back (%.0f px/s)" % player.velocity.y)
+	# Even if he was holding on from the start.
+	_bot_move(1.0)
+	player.global_position = Vector2(494.0, long_wall.y + 100.0)
+	player.velocity = Vector2.ZERO
+	player._slide = 0.0
+	await _frames(60)
+	_check(is_equal_approx(player.velocity.y, player.stats.wall_slide_hold_speed), "holding on from the start (%.0f px/s)" % player.velocity.y)
+	_bot_move(0.0)
+	await _frames(20)
+	_check(player.velocity.y > speed * 2.5, "then the speed of someone who never did (%.0f px/s)" % player.velocity.y)
 	# Letting go: steering away, and the end of the wall.
 	_bot_move(0.0)
 	player.global_position = Vector2(94.0, floor_top.y - 200.0)
@@ -458,10 +468,10 @@ func _test_wall_slide() -> void:
 	root.get_node("Settings").reset_tuning(["wall_slide_distance"] as Array[String])
 
 
-## As _test_wind_climb_taps(), but each tap up to 0.45 s after he gets to the wall, or up
+## As _test_wind_climb_taps(), but each tap up to 0.35 s after he gets to the wall, or up
 ## to a second if he keeps steering at it.
 func _test_wall_slide_climb() -> void:
-	for case: Array in [[18, false], [26, false], [30, true], [60, true]]:
+	for case: Array in [[18, false], [22, false], [30, true], [60, true]]:
 		var late: int = case[0]
 		await _start(SANDBOX_MOVEMENT)
 		var player := _player()

@@ -62,8 +62,9 @@ const FLIGHT_FRAMES := 180
 ## px/s², and the speed that brings him to a wall he isn't touching.
 const SLIDE_BRAKE := 4000.0
 const SLIDE_PULL := 40.0
-## How fast he slows down while he holds on, steering at the wall, px/s².
-const SLIDE_HOLD_BRAKE := 600.0
+## How fast he slows down when he holds on, steering at the wall, and gets his speed
+## back when he stops, px/s².
+const SLIDE_HOLD_RATE := 600.0
 ## His body, a circle: its middle from his origin, and its radius.
 const BODY_MIDDLE := Vector2(0.0, -6.0)
 const BODY_RADIUS := 6.0
@@ -99,7 +100,9 @@ var _air_push_used := false
 var _jumping := false
 ## The wall he is sliding down: -1 left, 1 right, 0 none.
 var _slide := 0.0
-## The most he slides at now: it grows the longer he does, and shrinks while he holds on.
+## The speed of the slide if he doesn't hold on, which grows the longer he slides, and the
+## one he is allowed now.
+var _slide_speed := 0.0
 var _slide_limit := 0.0
 var _dust_left := 0.0
 var _jump_time := 0.0
@@ -468,16 +471,16 @@ func _handle_slide(delta: float) -> void:
 		Debug.event("player", "slides down the wall on the %s at %s" % ["left" if side < 0.0 else "right", position.round()]
 			if side else "off the wall at %s" % position.round())
 		_slide = side
-		_slide_limit = stats.wall_slide_speed
+		_slide_speed = stats.wall_slide_speed
+		_slide_limit = _slide_speed
 		_dust_left = 0.0
 	if side == 0.0:
 		return
 	velocity.x = side * maxf(velocity.x * side, SLIDE_PULL)
 	velocity.y = minf(velocity.y, maxf(_slide_limit, velocity.y - SLIDE_BRAKE * delta))
-	if _run_direction() == side:
-		_slide_limit = move_toward(_slide_limit, minf(stats.wall_slide_hold_speed, _slide_limit), SLIDE_HOLD_BRAKE * delta)
-	else:
-		_slide_limit = move_toward(_slide_limit, maxf(stats.wall_slide_max_speed, stats.wall_slide_speed), stats.wall_slide_acceleration * delta)
+	_slide_speed = move_toward(_slide_speed, maxf(stats.wall_slide_max_speed, stats.wall_slide_speed), stats.wall_slide_acceleration * delta)
+	var holding := _run_direction() == side
+	_slide_limit = move_toward(_slide_limit, minf(stats.wall_slide_hold_speed, _slide_speed) if holding else _slide_speed, SLIDE_HOLD_RATE * delta)
 	animated_sprite.flip_h = side < 0.0
 	_dust_left -= delta
 	if _dust_left <= 0.0:
