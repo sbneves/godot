@@ -3,7 +3,8 @@ its pictures from the map below, like moonlight.py does for level 1.
     python3 tools/scenery/crypt.py
 Writes the ground tiles of levels/level_04.tscn (collision only, invisible) and assets/scenery/crypt/*.png.
 Everything else in the level (enemies, coins, checkpoints, blocks) is placed by hand in the .tscn. The candles are in
-both: CANDLES below paints them, the Lamp nodes of the level are their light (there is a test).
+both: CANDLES below paints them, the Lamp nodes of the level are their light. So are the thorns: THORNS below paints them,
+the Thorns nodes of the level hurt him (there are tests).
 
 These pictures don't hold colours, because the light moves: they are data for levels/darkness.gdshader, which has the
 colours. Red: how pale the stone is (0 = the void). Blue: flames.
@@ -19,26 +20,42 @@ GAME = Path(__file__).resolve().parents[2] / 'brackleys-beginner-tutorial'
 OUT, LEVEL = GAME / 'assets/scenery/crypt', GAME / 'levels/level_04.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
+# It goes down and up by shafts, and asks for no fine movement: nothing narrow to land on, nothing that moves, and
+# every fall has a floor with a way back up (there is a test). Where he arrives blind, up a shaft or down a drop, there
+# is a clear ledge, and the enemies are on lower ground after it, where he sees them first.
 TERRAIN = [
-    (0, 6, 13), (6, 20, 0), (20, 23, 2), (23, 35, 1),                       # the stairs down and the ossuary
-    (39, 42, 1), (46, 48, 2), (52, 65, 1), (65, 70, 3),                     # broken pillars over the pit
-    (70, 86, 7), (86, 91, 3),                                               # the high wall: only charged wind gets there
-    (105, 111, 2),                                                          # the great pit, with platforms that move
-    (111, 119, 1), (119, 121, 3), (121, 130, 1), (136, 139, 1), (143, 148, 2),      # the catacombs, and a gap for charged wind
-    (148, 164, 0), (164, 177, 6), (177, 183, 2),                            # the well of bones
-    (191, 193, 3), (201, 212, 3), (212, 222, 4), (222, 224, 14)]            # the last pit and the altar
-BRIDGE = [(39, 42), (105, 111)]
-TILES, BOTTOM = 224, 7                    # width, and the row where the ground ends
-TOP = -208                                # y of the top row of the picture in the level
-STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
+    (0, 6, 26), (6, 22, 13),                                                # the way in, far above the ossuary
+    (22, 27, 2), (27, 36, 1), (36, 44, 3), (44, 57, 1),                     # a drop, and the ossuary
+    (57, 62, 12), (62, 75, 11), (75, 78, 2), (78, 85, 4), (85, 97, 3),      # out by a shaft; down again, over thorns; the catacombs
+    (97, 103, -1), (103, 115, 2),                                           # a wide pit, for charged wind
+    (115, 124, 12), (124, 131, 21), (131, 142, 19),                         # up to the highest gallery, in two shafts
+    (142, 148, 4), (148, 162, 2), (162, 170, 4),                            # the long drop and the well of bones
+    (170, 175, 9), (175, 182, 7), (182, 188, 3), (188, 199, 7),             # a high wall and another wide pit
+    (199, 204, 16), (204, 215, 15), (215, 217, 26)]                         # the last shaft and the altar
+TILES, BOTTOM = 217, 7                    # width, and the row where the ground ends
+TOP = -416                                # y of the top row of the picture in the level
+
+
+def hanging(a, b, low, high=None):
+    """A wall that doesn't get to the floor, between two heights: he walks in under it. With no `high`, up to the ceiling."""
+    return a, b, TOP // 16 if high is None else 2 - high, 2 - low
+
+
+# The other side of each shaft. He climbs from wall to wall with the wind, 3 tiles apart: 5 is too far.
+BLOCKS = [hanging(26, 29, 5), hanging(52, 54, 4, 16), hanging(78, 81, 7), hanging(110, 112, 5, 16),
+          hanging(119, 121, 15, 25), hanging(146, 149, 8), hanging(194, 196, 10, 20)]
+STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
+# from tile, how many, height. Always at the bottom of a hole, 2 tiles under the path or more, wall to wall (there is a test).
+THORNS = [(75, 3, 2)]
 # x of the first candle, height of the ground, how many.
-CANDLES = [(120, 0, 3), (326, 2, 2), (630, 1, 2), (1062, 3, 4), (1200, 7, 2), (1392, 3, 3), (1698, 2, 4), (1914, 3, 1),
-           (2190, 1, 2), (2316, 2, 4), (2560, 0, 1), (2720, 6, 2), (2866, 2, 4), (3068, 3, 1), (3270, 3, 2), (3412, 4, 5), (3500, 4, 5)]
+CANDLES = [(120, 13, 3), (330, 13, 2), (372, 2, 3), (590, 3, 2), (742, 1, 3), (880, 1, 2), (922, 12, 3), (1180, 11, 2), (1262, 4, 3), (1500, 3, 2),
+           (1592, -1, 4), (1664, 2, 2), (1812, 2, 3), (1852, 12, 2), (1956, 12, 3), (1994, 21, 3), (2130, 19, 2), (2256, 19, 2), (2290, 4, 3), (2480, 2, 2),
+           (2606, 4, 4), (2740, 9, 2), (2890, 7, 2), (2950, 3, 4), (3024, 7, 2), (3156, 7, 3), (3194, 16, 2), (3292, 15, 5), (3380, 15, 5)]
 FLAME = (1, 9)                            # of the first one's flame, from the ground
 
 GREY = '000000 ffffff'                    # the layers here only hold values
 WIDTH = 792                               # of the strips of the background
-ABOVE = 110
+ABOVE = 170                               # the camera climbs a lot here
 
 
 def data(layers, flames=None):
@@ -92,6 +109,7 @@ def background():
     for i, cx in enumerate(range(33, WW, 66)):
         niche(A, i % 3, cx, U + 38, U + 120, i)
         if i % 4 != 1: niche(A, (i + 1) % 3, cx, U - 62, U + 12, 20 + i)
+        if i % 3 != 2: niche(A, i % 2, cx, U - 160, U - 86, 40 + i)
     for y in (U + 20, U - 78): A.put(A.box(0, y, WW, y + 4), .27); A.rim(A.box(0, y, WW, y + 4), 0, -1, .08); A.put(A.box(0, y + 4, WW, y + 5), .06)
     A.add(wall, -.12 * np.clip((YY - U - 116) / 40, 0, 1))
     pictures = {'wall': data([A])}
@@ -145,26 +163,28 @@ def ground():
         b = R.box(x - 9, 0, x + 9, y) if top is None else broken(x - 9, x + 9, y - top, 12, seed, 4, (0, 10)) & (YY < y)
         b |= R.box(x - 13, y - 11, x + 13, y); R.masonry(b, .25, 11, 18, seed, .03, .09, .05, 1); R.rim(b, -1, 0, .09); R.rim(b, 1, 0, .09)
 
-    y = y_of(0)                                            # the way in: a grille, shut behind him
+    def shelves(k, x, h, seed): niche(R, k, x, y_of(h) - 72, y_of(h), seed, .3)
+
+    y = y_of(13)                                           # the way in: a grille, shut behind him
     g = round_arch(116, 44, y - 58, y); R.masonry(round_arch(116, 56, y - 64, y) & ~g, .33, 6, 8, 2, .03, .1, .06, 1); R.put(g, .05)
     for x in range(97, 138, 7): R.put(g & R.box(x, 0, x + 2, H), .3)
     for up in (18, 40): R.put(g & R.box(0, y - up, WW, y - up + 2), .3)
-    niche(R, 0, 190, y_of(0) - 72, y_of(0), 31, .3); column(250, 0, 5); niche(R, 0, 290, y_of(0) - 72, y_of(0), 32, .3)
-    pile(420, 1, 18, 3); niche(R, 0, 480, y_of(1) - 72, y_of(1), 33, .3); column(530, 1, 6, 66)
-    statue(894, 1); tomb(930, 1); tomb(990, 1, 34, True); column(1096, 3, 7, 50)
-    niche(R, 1, 1170, y_of(7) - 72, y_of(7), 34, .3); tomb(1236, 7); pile(1310, 7, 16, 4); statue(1356, 7, 42, False)
-    column(1430, 3, 8, 60); statue(1768, 2)
-    niche(R, 0, 1810, y_of(1) - 72, y_of(1), 35, .3); tomb(1846, 1, 40, True); niche(R, 0, 1972, y_of(1) - 72, y_of(1), 36, .3); pile(2024, 1, 18, 5); column(2066, 1, 9, 58)
-    column(2348, 2, 10)
-    pile(2404, 0, 26, 6); pile(2476, 0, 32, 7); pile(2596, 0, 24, 8); niche(R, 1, 2536, y_of(0) - 72, y_of(0), 37, .3); 
-    niche(R, 0, 2668, y_of(6) - 72, y_of(6), 38, .3); tomb(2744, 6); column(2808, 6, 11, 50); statue(2912, 2)
-    tomb(3232, 3); tomb(3300, 3, 40, True); niche(R, 1, 3364, y_of(3) - 72, y_of(3), 39, .3)
-    y = y_of(4)                                            # the altar
-    column(3404, 4, 12); column(3540, 4, 13)
-    g = round_arch(3472, 60, y - 92, y); R.masonry(round_arch(3472, 74, y - 100, y) & ~g, .36, 7, 9, 14, .03, .1, .06, 1); R.put(g, .08 + .03 * noise(15, 9, 9, 1))
-    for x in (3452, 3492): statue(x, 4, 40)
-    q = R.box(3440, y - 13, 3504, y); R.masonry(q, .36, 13, 16, 16, .02, .1, .06, 1); q = R.box(3436, y - 17, 3508, y - 13); R.put(q, .46); R.rim(q, 0, -1, .14)
-    for x, h, up in ((560, 1, 150), (700, 1, 118), (806, 2, 132), (1500, 3, 126), (1590, 3, 96), (2110, 1, 120), (2250, 1, 104), (2420, 0, 150), (2560, 0, 168), (2976, 2, 118), (3120, 3, 92)):
+    shelves(0, 190, 13, 31); column(250, 13, 5); shelves(0, 300, 13, 32)
+    pile(480, 1, 18, 3); shelves(0, 520, 1, 33); tomb(620, 3); column(684, 3, 6, 66); shelves(0, 776, 1, 40)
+    statue(962, 12); tomb(1010, 11); shelves(1, 1090, 11, 34); tomb(1130, 11, 34, True); column(1186, 11, 7, 50)
+    statue(1340, 4); shelves(0, 1400, 3, 35); tomb(1436, 3, 40, True); pile(1494, 3, 16, 4); column(1530, 3, 8, 60)
+    pile(1620, -1, 14, 9); tomb(1688, 2); statue(1748, 2, 42, False)
+    shelves(0, 1880, 12, 36)
+    column(2040, 21, 9, 58); tomb(2060, 21, 34); shelves(1, 2150, 19, 37); shelves(0, 2214, 19, 38)
+    shelves(0, 2416, 2, 41); pile(2412, 2, 26, 6); pile(2500, 2, 32, 7); shelves(1, 2548, 2, 42); pile(2570, 2, 18, 8)
+    statue(2676, 4); tomb(2756, 9); column(2830, 7, 11, 50); pile(2976, 3, 14, 5)
+    tomb(3040, 7, 24); shelves(0, 3078, 7, 39)
+    y = y_of(15)                                           # the altar
+    column(3284, 15, 12); column(3420, 15, 13)
+    g = round_arch(3352, 60, y - 92, y); R.masonry(round_arch(3352, 74, y - 100, y) & ~g, .36, 7, 9, 14, .03, .1, .06, 1); R.put(g, .08 + .03 * noise(15, 9, 9, 1))
+    for x in (3332, 3372): statue(x, 15, 40)
+    q = R.box(3320, y - 13, 3384, y); R.masonry(q, .36, 13, 16, 16, .02, .1, .06, 1); q = R.box(3316, y - 17, 3388, y - 13); R.put(q, .46); R.rim(q, 0, -1, .14)
+    for x, h, up in ((420, 1, 150), (640, 3, 118), (980, 12, 132), (1470, 3, 126), (1600, -1, 170), (1730, 2, 120), (2120, 19, 104), (2404, 2, 168), (2524, 2, 140), (2950, 3, 180), (3060, 7, 118)):
         chain(R, x, 0, y_of(h) - up + 60)
 
     P = Layer(GREY)
@@ -175,6 +195,7 @@ def ground():
     for _ in range(9): deep = deep & shift(deep, 1, 0) & shift(deep, -1, 0) & shift(deep, 0, 1) & shift(deep, 0, -1)
     ys, xs = np.where(deep & (P.v > .1))
     for k in r.integers(0, len(ys), 190): skull(P, xs[k], ys[k], .34)      # bones in the ground
+    STAGE.thorns(P, THORNS)
     F = Layer(GREY)
     for x, h, many in CANDLES:
         for i in range(many):

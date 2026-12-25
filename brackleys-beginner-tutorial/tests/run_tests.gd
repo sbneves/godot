@@ -164,9 +164,12 @@ func _run() -> void:
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
-	for level: Array in [["level 4", LEVEL_4, 5], ["level 5", LEVEL_5, 4]]:
+	for level: Array in [["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
 		await _scenario("%s: every coin can be picked up, however he arrives" % level[0], _test_coins_in_reach.bind(level[1], level[2]))
-	await _scenario("thorns hurt him where they are painted, and let him out", _test_thorns)
+	for level: Array in [["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
+		await _scenario("%s: thorns hurt him where they are painted, and let him out" % level[0], _test_thorns.bind(level[1]))
+	await _scenario("level 4: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_4))
+	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
 
@@ -3656,7 +3659,7 @@ func _test_lamps(path: String) -> void:
 func _test_darkness() -> void:
 	await _start(LEVEL_4)
 	var scenery: ShaderMaterial = _level().scenery_material
-	for sprite: Sprite2D in [_level().get_node("GroundPicture"), _level().get_node("Background/Wall"), _level().get_node("Lifts/Lift/Sprite2D")]:
+	for sprite: Sprite2D in [_level().get_node("GroundPicture"), _level().get_node("Background/Wall"), _level().get_node("Blocks/Block/Sprite2D")]:
 		_check(sprite.material == scenery, "%s is in the dark" % sprite.name)
 	var sprite: Sprite2D = _level().get_node("GroundPicture")
 	var picture := sprite.texture.get_image()
@@ -3664,7 +3667,7 @@ func _test_darkness() -> void:
 		_check(picture.get_pixelv(Vector2i(lamp.global_position - sprite.global_position)).b > 0.8, "%s is on a painted flame" % lamp.name)
 	# Far from the candles, only his hands shine: one with fire, one with wind.
 	var player := _player()
-	player.global_position = Vector2(752, 0)
+	player.global_position = Vector2(1720, -48)
 	current_scene.camera.reset_smoothing()
 	await _frames(30)
 	var near := _lights_near(player.global_position)
@@ -3716,10 +3719,11 @@ func _test_coins_in_reach(path: String, riding: int) -> void:
 	await _back_to_test_level()
 
 
-func _test_thorns() -> void:
-	await _start(LEVEL_5)
+func _test_thorns(path: String) -> void:
+	await _start(path)
 	var sprite: Sprite2D = _level().get_node("GroundPicture")
 	var picture := sprite.texture.get_image()
+	var is_data := sprite.material != null  # see _test_level_picture()
 	var thorns := _level().get_node("Thorns").get_children()
 	for thorn: Node2D in thorns:
 		for side: float in [-1.0, 1.0]:  # Always in a hole, from wall to wall.
@@ -3731,10 +3735,11 @@ func _test_thorns() -> void:
 			var pale := 0
 			for x in 16:
 				for y in 13:
-					pale += int(picture.get_pixelv(tile + Vector2i(x, y)).get_luminance() > 0.7)
+					var pixel := picture.get_pixelv(tile + Vector2i(x, y))
+					pale += int((pixel.r if is_data else pixel.get_luminance()) > 0.7)
 			_check(pale >= 4, "%s is painted on its tile %d (%d)" % [thorn.name, i, pale])
 	for i in thorns.size():
-		await _start(LEVEL_5)
+		await _start(path)
 		get_nodes_in_group("enemies").map(func(slime): slime.free())
 		var thorn: Node2D = _level().get_node("Thorns").get_child(i)
 		var player := _player()
@@ -3758,6 +3763,61 @@ func _test_thorns() -> void:
 		_check(player.global_position.x > edge and player.health == player.stats.max_health - 1,
 			"%s lets him out (x %.0f, hp %d)" % [thorn.name, player.global_position.x, player.health])
 	await _back_to_test_level()
+
+
+## Levels made for the touch stick: nothing moves, there is ground under everything, and what he has
+## to land on is at least 5 tiles wide, unless a wall stops him there.
+func _test_wide_ground(path: String) -> void:
+	await _start(path)
+	_check(_level().find_children("*", "AnimatableBody2D", true, false).is_empty(), "no moving platforms")
+	var ground: TileMapLayer = _level().get_node("Ground")
+	var heights: Array[int] = []  # The row of the floor, from the left: the lowest ground of each column.
+	for x in int(_level().camera_limit_right / 16.0):
+		var row := ground.get_used_rect().end.y - 1
+		_check(ground.get_cell_source_id(Vector2i(x, row)) >= 0, "a floor on the tile %d" % x)
+		while ground.get_cell_source_id(Vector2i(x, row - 1)) >= 0:
+			row -= 1
+		heights.append(row)
+	var start := 0
+	for x in range(1, heights.size()):
+		if heights[x] == heights[start]:
+			continue
+		var is_ledge := start > 0 and heights[start - 1] > heights[start] and heights[x] > heights[start]
+		_check(not is_ledge or x - start >= 5, "room to land on the tiles %d to %d" % [start, x - 1])
+		start = x
+	await _back_to_test_level()
+
+
+## Climbs that forgive: a third and two thirds of a second after he gets to each wall, holding on.
+func _test_shafts() -> void:
+	for late: int in [20, 40]:
+		await _start(LEVEL_4)
+		get_nodes_in_group("enemies").map(func(slime): slime.free())
+		for tile: int in [55, 113, 122, 197]:
+			await _drop_on_floor(tile)
+			await _bot_climb(late)
+			_bot_move(0.0)
+	for tile: int in [99, 184]:  # The wide pits: a full charge.
+		await _drop_on_floor(tile)
+		var from := _player().global_position.y
+		await _bot_charge()
+		await _frames(10)
+		await _wait_until(func(): return _player().is_on_floor())
+		_bot_move(0.0)
+		_check(_player().global_position.y < from - 40.0, "out of the pit at the tile %d" % tile)
+	await _back_to_test_level()
+
+
+## Puts him on the lowest ground of that column.
+func _drop_on_floor(tile: int) -> void:
+	var player := _player()
+	var y := 100.0
+	while _level().get_node("Ground").get_cell_source_id(Vector2i(tile, floori(y / 16))) >= 0:
+		y -= 16.0
+	player.global_position = Vector2(tile * 16 + 8, y)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	await _wait_until(func(): return player.is_on_floor())
 
 
 ## The lights of a dark level that are close to `point`: place, reach and strength.
@@ -3821,6 +3881,9 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 			var wall := _ray(pos + Vector2(0, -8), pos + Vector2(14, -8))
 			if wall:
 				# Land on top of it instead of flying past.
+				if charged and [48, 72, 96].all(func(up): return _ray(pos + Vector2(0, -up), pos + Vector2(14, -up))):
+					await _bot_climb()
+					continue
 				jump_target = wall.collider
 				jump_offset = wall.position + Vector2(14, 0) - jump_target.global_position
 				if charged and _ray(pos + Vector2(0, -56), pos + Vector2(14, -56)):
@@ -3840,6 +3903,8 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 					if landing:
 						jump_target = landing.collider
 						jump_offset = landing.position - jump_target.global_position
+				elif charged and landing.is_empty() and _ray(pos + Vector2(14, 0), pos + Vector2(14, 400)):
+					pass  # A shaft: he drops in, against its far wall.
 				else:
 					move = 0.0  # Wait for a platform, or for a slime to walk away.
 		_bot_move(move)
@@ -4035,6 +4100,27 @@ func _bot_charge(gap := false) -> Dictionary:
 			break
 		await physics_frame
 	return landing
+
+
+## Up a shaft with the stick and taps on the wind button: each one goes at the wall he
+## has got to, `late` frames after. Until he stands somewhere higher.
+func _bot_climb(late := 6) -> void:
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var from := player.global_position.y
+	var side := 1.0
+	await _bot_jump(true)
+	for i in 40:
+		_bot_move(side)
+		await _frames(9)
+		await _wait_until(func(): return player.is_on_floor() or absf(caster._default_dir().x) > 0.1, 90)
+		if player.is_on_floor():
+			break
+		await _frames(late)
+		caster.press()
+		caster.release(Vector2.ZERO)
+		side = -side
+	_check(player.global_position.y < from - 40.0, "climbs the shaft at the tile %d" % int(player.global_position.x / 16))
 
 
 ## Hit of a ray against the level (tiles and platforms), empty if none.
