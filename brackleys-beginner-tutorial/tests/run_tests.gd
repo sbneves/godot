@@ -14,6 +14,7 @@ const LEVEL_1 := "res://levels/level_01.tscn"
 const LEVEL_2 := "res://levels/level_02.tscn"
 const LEVEL_3 := "res://levels/level_03.tscn"
 const LEVEL_4 := "res://levels/level_04.tscn"
+const LEVEL_5 := "res://levels/level_05.tscn"
 ## The first level the game had. Not in the game anymore: most scenarios count on its ground,
 ## slimes and coins, so that the levels can change without breaking them.
 const TEST_LEVEL := "res://tests/test_level.tscn"
@@ -140,17 +141,19 @@ func _run() -> void:
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
 	await _scenario("lamps light the hero and the enemies, where they are painted", _test_lamps)
-	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2], ["level 3", LEVEL_3], ["level 4", LEVEL_4]]:
+	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2], ["level 3", LEVEL_3], ["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
 		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 		# From level 4 on, some places ask for charged wind.
-		var charged: bool = level[1] == LEVEL_4
+		var charged: bool = level[1] in [LEVEL_4, LEVEL_5]
 		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false, charged))
 		await _scenario("%s can be played with %s wind instead of jumps" % [level[0], "quick and charged" if charged else "quick"],
 			_test_playthrough.bind(level[1], true, charged))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
-	await _scenario("level 4: every coin can be picked up, however he arrives", _test_coins_in_reach)
+	for level: Array in [["level 4", LEVEL_4, 5], ["level 5", LEVEL_5, 4]]:
+		await _scenario("%s: every coin can be picked up, however he arrives" % level[0], _test_coins_in_reach.bind(level[1], level[2]))
+	await _scenario("thorns hurt him where they are painted, and let him out", _test_thorns)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
 
@@ -2857,7 +2860,7 @@ func _test_checkpoint_forgotten() -> void:
 
 
 func _test_checkpoints_safe() -> void:
-	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, TUTORIAL]:
+	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, LEVEL_5, TUTORIAL]:
 		game_state.start_level(path)
 		await _wait_event("scene", "game.tscn")
 		await _frames(60 * 12)
@@ -3271,8 +3274,8 @@ func _test_darkness() -> void:
 
 ## No coin depends on the arc of one jump: he gets it by standing or riding under it, or by
 ## jumping straight up from the ground.
-func _test_coins_in_reach() -> void:
-	await _start(LEVEL_4)
+func _test_coins_in_reach(path: String, riding: int) -> void:
+	await _start(path)
 	var player := _player()
 	var rides := 0
 	for coin: Node2D in get_nodes_in_group("coins"):
@@ -3293,7 +3296,51 @@ func _test_coins_in_reach() -> void:
 			_check(game_state.score == before + 1, "riding gets %s" % coin_name)
 		else:
 			_check(height <= 14.0 or height <= 45.0 and _ray(from, from + Vector2(0, -16)).is_empty(), "%s is %d px high" % [coin.name, height])
-	_check(rides == 5, "%d coins on platforms" % rides)
+	_check(rides == riding, "%d coins on platforms" % rides)
+	await _back_to_test_level()
+
+
+func _test_thorns() -> void:
+	await _start(LEVEL_5)
+	var sprite: Sprite2D = _level().get_node("GroundPicture")
+	var picture := sprite.texture.get_image()
+	var thorns := _level().get_node("Thorns").get_children()
+	for thorn: Node2D in thorns:
+		for side: float in [-1.0, 1.0]:  # Always in a hole, from wall to wall.
+			for up: float in [8.0, 24.0]:
+				var inside := thorn.global_position + Vector2(side * (thorn.scale.x * 8.0 - 2.0), -up)
+				_check(not _ray(inside, inside + Vector2(side * 4.0, 0)).is_empty(), "%s: wall on the side %d, %d px up" % [thorn.name, side, up])
+		for i in int(thorn.scale.x):
+			var tile := Vector2i(thorn.global_position - sprite.global_position) + Vector2i(int((i - thorn.scale.x / 2.0) * 16), -16)
+			var pale := 0
+			for x in 16:
+				for y in 13:
+					pale += int(picture.get_pixelv(tile + Vector2i(x, y)).get_luminance() > 0.7)
+			_check(pale >= 4, "%s is painted on its tile %d (%d)" % [thorn.name, i, pale])
+	for i in thorns.size():
+		await _start(LEVEL_5)
+		get_nodes_in_group("enemies").map(func(slime): slime.free())
+		var thorn: Node2D = _level().get_node("Thorns").get_child(i)
+		var player := _player()
+		player.global_position = thorn.global_position + Vector2(0, -20)
+		player.velocity = Vector2.ZERO
+		await _frames(30)
+		_check(player.health == player.stats.max_health - 1, "%s hurts once (hp %d)" % [thorn.name, player.health])
+		var edge := thorn.global_position.x + thorn.scale.x * 8.0 + 12.0
+		await _wait_until(player.can_act, 60)
+		for frame in 60 * 2:  # He jumps out before it hurts again.
+			_bot_move(1.0)
+			if player.is_on_floor():
+				Input.action_press("jump")
+			elif player.velocity.y >= 0.0:
+				Input.action_release("jump")
+			if player.global_position.x > edge:
+				break
+			await physics_frame
+		_bot_move(0.0)
+		Input.action_release("jump")
+		_check(player.global_position.x > edge and player.health == player.stats.max_health - 1,
+			"%s lets him out (x %.0f, hp %d)" % [thorn.name, player.global_position.x, player.health])
 	await _back_to_test_level()
 
 
@@ -3365,7 +3412,7 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 					await _bot_charge()
 				else:
 					await _bot_jump(wind)
-			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 76 if charged else 60)):
+			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 76 if charged else 60)) or _over_thorns(pos + Vector2(14, 0)):
 				var landing := _find_landing(pos)
 				if landing and not _slime_near(landing.position) \
 						and not await _is_leaving(landing.collider, pos):
@@ -3588,7 +3635,7 @@ func _find_landing(pos: Vector2, charged := false) -> Dictionary:
 	var rise := 0.45 if charged else 0.306
 	for dx in range(18, 130 if charged else 90, 4):
 		var hit := _ray(pos + Vector2(dx, -36), pos + Vector2(dx, 60))
-		if hit and hit.normal.y < -0.5:
+		if hit and hit.normal.y < -0.5 and not _over_thorns(hit.position):
 			var above := Vector2(0, -6)
 			if _ray(Vector2(pos.x, hit.position.y) + above, hit.position + above):
 				continue  # That is inside a wall.
@@ -3597,6 +3644,14 @@ func _find_landing(pos: Vector2, charged := false) -> Dictionary:
 				hit.position.x += 5.0  # not right on the edge
 				return hit
 	return {}
+
+
+## Thorns right under `pos`, or too close to it to land there.
+func _over_thorns(pos: Vector2) -> bool:
+	var thorns := _level().get_node_or_null("Thorns")
+	return thorns != null and thorns.get_children().any(func(thorn: Node2D):
+		var d := thorn.global_position - pos
+		return absf(d.x) < thorn.scale.x * 8.0 + 8.0 and d.y > -8.0 and d.y < 76.0)
 
 
 ## A platform moving away from `pos` could get out of reach during the jump.
