@@ -40,6 +40,12 @@ extends Resource
 ## Hitting a ceiling corner by this many px or less slides him around it.
 @export var corner_correction := 4
 
+@export_group("Wall slide")
+## Falling with a wall this near his body (px), he slides down it at this speed
+## (px/s) instead. Distance 0 = never.
+@export var wall_slide_distance := 4.0
+@export var wall_slide_speed := 30.0
+
 @export_group("Health")
 @export var max_health := 5
 ## Non-lethal hit: push away from the source (x) and up (y, negative).

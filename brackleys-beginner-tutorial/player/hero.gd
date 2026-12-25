@@ -60,6 +60,8 @@ const TOP_END := -90.0
 ## Landing: his knees bend for this many frames. Falling slower than SOFT_LANDING (px/s),
 ## as off a one-tile step, he only shows the last ones, which bend little.
 const LAND_FRAMES := 7
+## On a wall: frames until his hand and foot are on it. Then his cloak waves.
+const SLIDE_START := 2
 const SOFT_LANDING := 200.0
 const SOFT_LANDING_START := 4
 ## Dying on his knees: seconds on the ground until his hands go out, and when they fail before.
@@ -73,6 +75,7 @@ var _run_distance := 0.0
 var _air_time := 0.0
 var _fall_time := 0.0
 var _ground_time := 1.0
+var _slide_time := 0.0
 ## Speed of the fall he is in, and time on the ground since he died.
 var _fall_speed := 0.0
 var _down_time := 0.0
@@ -211,6 +214,7 @@ func _follow_state(delta: float) -> void:
 
 
 func _follow_ground(delta: float) -> void:
+	_slide_time = _slide_time + delta if player.slide_side() else 0.0
 	if player.is_on_floor():
 		if _air_time > 0.1:
 			_ground_time = SOFT_LANDING_START * FRAME if _fall_speed < SOFT_LANDING else 0.0
@@ -315,7 +319,10 @@ func _legs() -> String:
 
 func _choose_flight() -> void:
 	var up := -player.velocity.y
-	if _took_off and _air_time < 2 * FRAME:
+	if _slide_time > 0.0:
+		var frame := int(_slide_time / FRAME)
+		_show("slide", frame if frame < SLIDE_START else SLIDE_START + (frame - SLIDE_START) / 2 % 8)
+	elif _took_off and _air_time < 2 * FRAME:
 		_show("air_push", 0)
 	elif not _took_off and _air_time < 3 * FRAME:
 		_show("ledge", _stride() * 3 + int(_air_time / FRAME))

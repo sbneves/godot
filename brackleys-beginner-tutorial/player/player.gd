@@ -58,6 +58,20 @@ const PUSH_LIFT := -130.0
 const STICK_MIN_SLOPE := 0.35
 ## The longest flight predict_flight() looks at, in physics frames.
 const FLIGHT_FRAMES := 180
+## Sliding down a wall (see _slide_side()): how fast he loses the speed of a fall,
+## px/s², and the speed that brings him to a wall he isn't touching.
+const SLIDE_BRAKE := 4000.0
+const SLIDE_PULL := 40.0
+## His body, a circle: its middle from his origin, and its radius.
+const BODY_MIDDLE := Vector2(0.0, -6.0)
+const BODY_RADIUS := 6.0
+## The wall has to be there this far above and below the middle of his body, so
+## edges and thin platforms don't count.
+const SLIDE_GRIP := 5.0
+## With the ground nearer than this under his feet he doesn't start to slide.
+const SLIDE_MIN_HEIGHT := 16.0
+const WALL_DUST := preload("res://player/wall_dust.gd")
+const DUST_PERIOD := 0.13
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
@@ -79,6 +93,9 @@ var _off_floor_time := INF
 var _air_push_used := false
 ## Rising or falling from a jump (not a ledge or a knockback).
 var _jumping := false
+## The wall he is sliding down: -1 left, 1 right, 0 none.
+var _slide := 0.0
+var _dust_left := 0.0
 var _jump_time := 0.0
 var _jump_released := false
 ## Makes the flights of predict_flight().
@@ -133,8 +150,10 @@ func _physics_process(delta: float) -> void:
 	if player_state == PlayerState.NORMAL:
 		_handle_jump(delta)
 		_handle_run(delta)
+		_handle_slide(delta)
 		_play_movement_animation()
 	else:
+		_slide = 0.0
 		# No control while hurt, dead or celebrating. Gravity still pulls and the knockback
 		# (or the death hop) slows down sideways until he stops.
 		velocity.x = move_toward(velocity.x, 0, stats.knockback_drag * delta)
@@ -166,6 +185,11 @@ func off_floor_time() -> float:
 ## In the air, and not thrown there yet since he left the floor.
 func can_air_push() -> bool:
 	return _off_floor_time > 0.0 and not _air_push_used
+
+
+## The wall he is sliding down: -1 on his left, 1 on his right, 0 none.
+func slide_side() -> float:
+	return _slide
 
 
 func is_invulnerable() -> bool:
@@ -234,7 +258,7 @@ func push(push_velocity: Vector2, in_air := false) -> void:
 
 
 ## Where a push() now would take him, one point per physics frame from where he
-## is until he lands (or FLIGHT_FRAMES). It takes the same steps as
+## is until he lands or starts to slide down a wall (or FLIGHT_FRAMES). It takes the same steps as
 ## _physics_process(), as if he kept running the way he is now (or not running).
 ## Enemies are left out, and platforms stay where they are now. Call it from a
 ## physics frame.
@@ -251,6 +275,8 @@ func predict_flight(push_velocity: Vector2) -> PackedVector2Array:
 		if not on_floor:
 			_ghost.velocity = _fall(_ghost.velocity, false, delta)
 		_ghost.velocity.x = _run(_ghost.velocity.x, direction, on_floor, push_left > 0.0, delta)
+		if not on_floor and _slide_side(_ghost.global_transform, _ghost.velocity, direction, false):
+			break
 		if _ghost.velocity.y < 0.0:
 			_ghost.global_position += _corner_shift(_ghost.global_transform, _ghost.velocity, delta)
 		_ghost.move_and_slide()
@@ -424,6 +450,56 @@ func _handle_run(delta: float) -> void:
 		animated_sprite.flip_h = true
 
 	velocity.x = _run(velocity.x, direction, is_on_floor(), _push_left > 0.0, delta)
+
+
+## Falling with a wall right next to him he slides down it, slowly, until he lands,
+## steers away from it, is thrown off it or the wall ends.
+func _handle_slide(delta: float) -> void:
+	var side := 0.0
+	if not is_on_floor():
+		side = _slide_side(global_transform, velocity, _run_direction(), _slide != 0.0)
+	if side != _slide:
+		Debug.event("player", "slides down the wall on the %s at %s" % ["left" if side < 0.0 else "right", position.round()]
+			if side else "off the wall at %s" % position.round())
+		_slide = side
+		_dust_left = 0.0
+	if side == 0.0:
+		return
+	velocity.x = side * maxf(velocity.x * side, SLIDE_PULL)
+	velocity.y = minf(velocity.y, maxf(stats.wall_slide_speed, velocity.y - SLIDE_BRAKE * delta))
+	animated_sprite.flip_h = side < 0.0
+	_dust_left -= delta
+	if _dust_left <= 0.0:
+		_dust_left = DUST_PERIOD
+		var dust: Node2D = WALL_DUST.new()
+		dust.side = side
+		dust.position = position + Vector2(side * BODY_RADIUS, 0.0)
+		get_parent().add_child(dust)
+
+
+## The wall that someone at `from` with that `speed`, steering to `direction`, slides
+## down: -1 left, 1 right, 0 none. It has to be within `wall_slide_distance` of his body.
+func _slide_side(from: Transform2D, speed: Vector2, direction: float, sliding: bool) -> float:
+	if speed.y <= 0.0 or stats.wall_slide_distance <= 0.0:
+		return 0.0
+	var world := get_world_2d()
+	var middle := from.origin + BODY_MIDDLE
+	for side: float in [signf(speed.x), -signf(speed.x)] if speed.x else [-1.0, 1.0]:
+		# Steering or flying away from it.
+		if direction * side < 0.0 or speed.x * side < 0.0:
+			continue
+		var reach := Vector2(side * (BODY_RADIUS + stats.wall_slide_distance), 0.0)
+		var is_wall := true
+		for height: float in [-SLIDE_GRIP, SLIDE_GRIP]:
+			var start := middle + Vector2(0.0, height)
+			var hit := Spell.ray(world, start, start + reach)
+			is_wall = is_wall and not hit.is_empty() and absf(hit.normal.x) > 0.7
+		if not is_wall:
+			continue
+		if not sliding and Spell.ray(world, middle, from.origin + Vector2(0.0, SLIDE_MIN_HEIGHT)):
+			return 0.0
+		return side
+	return 0.0
 
 
 ## -1, 0 or 1. He has a single running speed: how far the touch stick is pulled

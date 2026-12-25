@@ -145,6 +145,9 @@ def bake_poses():
     for k in range(11):          # 3 to get there, 8 with the cloak waving
         w = min(1, (k + 1) / 4)
         add('air_fall', body(('fall',), 0, 1, lerp((-7, 1), (-7, -3), w), lerp((8, 0), (8, -3), w), k / 8, 1 + 1.1 * w, .7))
+    for k in range(10):          # down a wall: 2 to put a hand and a foot on it, 8 with the cloak waving
+        w = min(1, (k + 1) / 3)
+        add('slide', body(('slide',), 0, 1 - 2.5 * w, lerp((-7, -1), (-5.6, 3.4), w), lerp((8, -1), (6, -6), w), k / 8, .7 + .6 * w, .8))
     for i in range(8):           # off a ledge, from each frame of the run
         near, far = p.run_arms(i)
         for k in range(3):
