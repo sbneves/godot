@@ -11,8 +11,8 @@ extends Spell
 ## What throws the knight himself is only the ground or a wall: if the middle of
 ## the cone meets one (see find_surface()) and it is close to his body
 ## (`push_distance`), he goes the opposite way he shot, always at the same speed.
-## Enemies never throw him back, and neither does empty air or a farther surface,
-## unless `air_recoil` is set.
+## Standing, enemies, empty air and farther surfaces never throw him back. In the
+## air any shot does, with `air_recoil` of that speed.
 ## The exception is the coyote time: for `coyote_time` after walking off a ledge,
 ## shooting down throws him as if the floor were still under his feet.
 ##
@@ -49,8 +49,9 @@ extends Spell
 ## the one of the jump (PlayerStats), because the wind leaves when the button is
 ## let go, not when it is pressed.
 @export var coyote_time := 0.15
-## The part of that speed he gets with no ground or wall that near: 0 =
-## none, 1 = the same, so he can fly without end.
+## The part of that speed he gets in the air, with no ground or wall that near: 0 =
+## none, 1 = the same. Standing on the floor he never gets it, so shooting at an
+## enemy doesn't throw him back.
 @export_range(0.0, 1.0) var air_recoil := 0.0
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
 ## the ground or wall that throws him (see wind_splash.gd).
@@ -232,7 +233,7 @@ func _play_burst() -> void:
 
 ## The speed he is thrown at, or zero.
 func _recoil(surface: Dictionary, from: Vector2, way: Vector2, at_charge: float) -> Vector2:
-	var strength := air_recoil
+	var strength := air_recoil if off_floor_time > 0.0 else 0.0
 	if surface:
 		var middle: Vector2 = from + PLAYER_MIDDLE - surface.contact
 		if middle.dot(surface.normal) - PLAYER_RADIUS <= push_distance:
