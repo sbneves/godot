@@ -33,6 +33,7 @@ levels/      as fases
   level_02.tscn    a fase 2; o mesmo, por tools/scenery/cathedral.py
   level_03.tscn    a fase 3; o mesmo, por tools/scenery/village.py
   level_04.tscn    a fase 4, escura; o mesmo, por tools/scenery/crypt.py
+  level_05.tscn    a fase 5; o mesmo, por tools/scenery/blood.py
   tutorial.tscn, sandbox_*.tscn   o chão e o desenho deles vêm de tools/scenery/training.py
   darkness.gd      Darkness: as luzes de uma fase escura (darkness.gdshader pinta o cenário)
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
@@ -43,6 +44,7 @@ objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de ch
   goal.gd/.tscn    a chegada: encostar nela completa a fase
   one_way_platform.tscn  bloco parado que se atravessa por baixo
   gate.gd/.tscn    portão que abre quando os inimigos ligados a ele morrem
+  thorns.tscn      espinhos: ferem quem encosta (um HitBox por canteiro)
 player/      o cavaleiro (hoje desenhado como um personagem encapuzado)
   player.gd/.tscn  movimento, pulo, dano, morte
   player_stats.gd  PlayerStats: números e aparência do personagem
@@ -104,8 +106,8 @@ tests/       testes headless (fora da exportação)
 ## Receitas
 
 ### Nova fase
-1. Duplique `levels/level_01.tscn` como `levels/level_04.tscn` e troque o nome
-   do nó raiz (ex.: `Level04`). Faça o mesmo com `tools/scenery/moonlight.py`,
+1. Duplique `levels/level_01.tscn` como `levels/level_06.tscn` e troque o nome
+   do nó raiz (ex.: `Level06`). Faça o mesmo com `tools/scenery/moonlight.py`,
    que gera o chão e o cenário a partir de um mapa, e ajuste a `light`.
 2. Mude os tiles, mova o `PlayerSpawn` e ajuste no nó raiz `camera_limit_*` e
    `music` (vazio = música padrão, que hoje não existe: o jogo está sem música).

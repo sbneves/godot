@@ -133,10 +133,12 @@ position = Vector2(1086, -144)
 speed = 40.0
 
 [node name="LeftSlime" parent="Enemies" instance=ExtResource("6_slime")]
+auto_aim_target = false
 position = Vector2(1144, -192)
 speed = 0.0
 
 [node name="RightSlime" parent="Enemies" instance=ExtResource("6_slime")]
+auto_aim_target = false
 position = Vector2(1352, -208)
 speed = 0.0
 
