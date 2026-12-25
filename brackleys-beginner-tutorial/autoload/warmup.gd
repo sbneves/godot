@@ -9,7 +9,7 @@ const FLASH_SHADER := preload("res://components/flash.gdshader")
 const SlimeSplat := preload("res://enemies/slime/slime_splat.gd")
 const SlimeDrops := preload("res://enemies/slime/slime_drops.gd")
 const DARKNESS_SHADER := preload("res://levels/darkness.gdshader")
-const SLIME := preload("res://assets/sprites/slime_green.png")
+const SLIME := preload("res://assets/sprites/slime_body.png")
 ## The projectiles: their Trail and Burst particles are drawn, and the frames of their bursts.
 const SPELLS: Array[PackedScene] = [
 	preload("res://player/fire_spell.tscn"),

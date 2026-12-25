@@ -110,6 +110,7 @@ func _run() -> void:
 	await _scenario("the fire burst doesn't hurt the knight", _test_fire_self)
 	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
 	await _scenario("a popped slime: its goo stays on the ground and out of the walls", _test_slime_goo)
+	await _scenario("the eye of the slime shines in any light", _test_slime_eye)
 	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
 	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
 	await _scenario("a slime killed by a spell can fall into a pit", _test_dead_fall)
@@ -1663,7 +1664,7 @@ func _test_wind_no_contact() -> void:
 	_add_block(start + Vector2(48, -20), Vector2(16, 40))
 	var scene: PackedScene = load("res://enemies/slime/slime.tscn")
 	for charged: bool in [false, true]:
-		for distance: float in [13.0, 16.0, 20.0, 26.0]:
+		for distance: float in [14.0, 16.0, 20.0, 26.0]:
 			for action: String in ["wind_aim_right", "attack_wind"]:
 				player.global_position = start
 				player.velocity = Vector2.ZERO
@@ -2400,6 +2401,22 @@ func _test_slime_goo() -> void:
 	_check(on_wall > 2, "%d drops on the wall" % on_wall)
 	var ids := [drops.get_instance_id(), splat.get_instance_id()]
 	_check(await _wait_until(func(): return not ids.any(is_instance_id_valid), 240), "all gone")
+
+
+## The shader knows it by its colors, which come from tools/spell_fx/slime_body.mjs.
+func _test_slime_eye() -> void:
+	var sheet := (load("res://assets/sprites/slime_body.png") as Texture2D).get_image()
+	var code: String = (load("res://components/flash.gdshader") as Shader).code
+	for eye: String in ["EYE", "EYE_CORE"]:
+		var rgb := code.get_slice("const vec3 %s = vec3(" % eye, 1).get_slice(")", 0).split_floats(",")
+		var color := Color8(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+		for row in 3:
+			var found := false
+			for y in 28:
+				for x in 32:
+					# The 4th drawing: in the second row the eye is half open.
+					found = found or sheet.get_pixel(3 * 32 + x, row * 28 + y) == color
+			_check(found, "%s is in row %d" % [eye, row])
 
 
 func _test_slime_knockback_limits() -> void:

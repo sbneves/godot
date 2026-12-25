@@ -4,7 +4,7 @@ extends Enemy
 
 const SlimeSplat := preload("res://enemies/slime/slime_splat.gd")
 const SlimeDrops := preload("res://enemies/slime/slime_drops.gd")
-const BODY_MIDDLE := 6.0  # height of the middle of the body
+const BODY_MIDDLE := 8.0  # height of the middle of the body
 ## Death: spin while thrown (radians/s), then the squash before the pop.
 const SPIN_SPEED := 15.0
 const POP_SQUASH := Vector2(1.7, 0.35)
@@ -29,6 +29,12 @@ var _trail_left := 0.0
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var hit_sound: AudioStreamPlayer2D = $HitSound
 @onready var death_sound: AudioStreamPlayer2D = $DeathSound
+
+
+func _ready() -> void:
+	super()
+	# So that a group doesn't walk and blink in step.
+	animated_sprite.frame = randi() % animated_sprite.sprite_frames.get_frame_count(&"default")
 
 
 func _move(delta: float) -> void:
@@ -98,10 +104,10 @@ func _middle() -> Vector2:
 	return global_position + Vector2(0.0, -BODY_MIDDLE)
 
 
-## Flattens against the ground and bursts, leaving its face to sink in a puddle.
+## Flattens against the ground and bursts, leaving its eye to sink in a puddle.
 func _pop() -> void:
 	animated_sprite.rotation = 0.0
-	animated_sprite.stop()  # on the first, green frame
+	animated_sprite.stop()  # on the first frame, not hurt
 	var tween := create_tween()
 	tween.tween_method(_flatten, Vector2.ONE, POP_SQUASH, POP_TIME).set_ease(Tween.EASE_OUT)
 	tween.tween_callback(_splat)
@@ -122,7 +128,7 @@ func _splat() -> void:
 	for i in POP_DROPS:
 		# A fan from side to side, mostly upwards.
 		var angle := lerpf(-PI * 0.95, -PI * 0.05, (i + randf()) / POP_DROPS)
-		_drops.throw(global_position + Vector2(0.0, -4.0),
+		_drops.throw(global_position + Vector2(0.0, -5.0),
 			Vector2.from_angle(angle) * randf_range(70.0, 140.0))
 	# The sound outlives the slime.
 	death_sound.reparent(splat)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire, the cone of the wind and the death of the slimes into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind, the slimes and their death into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -12,13 +12,14 @@
 // The sizes, MARGIN and FPS are also in the game, change both: RADII in
 // player/spell_blast.gd, LENGTHS and HALF_ANGLES in player/wind_cone.gd and
 // REACHES and SPLASH_HEIGHT (HEIGHT) in player/wind_splash.gd. For the slimes (SLIME),
-// the cells and origins are in enemies/slime/slime_splat.gd and slime_drops.gd.
+// the cells and origins are in enemies/slime/slime.tscn, slime_splat.gd and slime_drops.gd.
 
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
-import * as slime from "./slime_death.mjs";
+import { body, POSES } from "./slime_body.mjs";
+import * as death from "./slime_death.mjs";
 import * as windCone from "./wind_cone.mjs";
 import * as windSplash from "./wind_splash.mjs";
 
@@ -27,10 +28,12 @@ const LENGTHS = [36, 48, 60, 72, 84, 96];
 const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
 const REACHES = [18, 26, 38, 52];
 const SPLASH_HEIGHT = 0.4;
-// Cell and origin of each part of the death of a slime, and what its rows are.
+const slime = { body, ...death };
+// Cell and origin of the slime and of each part of its death, and what the rows are.
 const SLIME = {
-  burst: { width: 64, height: 36, x: 32, y: 35, rows: [5, 8] }, // seeds: as many different bursts
-  melt: { width: 32, height: 28, x: 16, y: 27, rows: [10] },
+  body: { width: 32, height: 28, x: 16, y: 28, rows: POSES },
+  burst: { width: 72, height: 42, x: 36, y: 41, rows: [5, 8] }, // seeds: as many different bursts
+  melt: { width: 40, height: 34, x: 20, y: 33, rows: [13] },
   drop: { width: 14, height: 14, x: 7, y: 7, rows: slime.DROPS },
   splat: { width: 16, height: 8, x: 8, y: 7, rows: slime.DROPS },
   drip: { width: 8, height: 24, x: 0, y: 7, rows: slime.DROPS },

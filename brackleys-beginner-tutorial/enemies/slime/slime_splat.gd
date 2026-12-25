@@ -1,5 +1,5 @@
 extends Node2D
-## A slime that pops (see slime.gd): it bursts into a crown of goo, and its face falls
+## A slime that pops (see slime.gd): it bursts into a crown of goo, and its eye falls
 ## back and sinks in the puddle, which bubbles and dries up. The drops that fly off are
 ## in slime_drops.gd. Only a visual; it frees itself. Its origin is on the ground.
 ## The sheets are made by tools/spell_fx/render.mjs, which has the same cells, origins and FPS.
@@ -7,13 +7,13 @@ extends Node2D
 const BURST := preload("res://assets/sprites/slime_burst.png")  # one row per variation
 const MELT := preload("res://assets/sprites/slime_melt.png")
 const TEXTURES: Array[Texture2D] = [BURST, MELT]
-const BURST_CELL := Vector2(64.0, 36.0)
-const MELT_CELL := Vector2(32.0, 28.0)
+const BURST_CELL := Vector2(72.0, 42.0)
+const MELT_CELL := Vector2(40.0, 34.0)
 ## Height of the origin in both cells, from the bottom. Sideways it is in the middle.
 const BELOW := 1.0
 const FPS := 30.0
-## The puddle doesn't hang over a ledge, but there is always room for the face.
-const FACE_HALF := 6.0
+## The puddle doesn't hang over a ledge, but there is always room for the eye.
+const EYE_HALF := 6.0
 const WORLD_MASK := 1
 
 ## Drawn facing left, like the slime was.
@@ -42,8 +42,8 @@ func _ready() -> void:
 	_left = _ground(-1.0)
 	_right = _ground(1.0)
 	if _left + _right > 0.0:
-		_left = maxf(_left, FACE_HALF)
-		_right = maxf(_right, FACE_HALF)
+		_left = maxf(_left, EYE_HALF)
+		_right = maxf(_right, EYE_HALF)
 	var left := _wall(-1.0)
 	var right := _wall(1.0)
 	var top := BELOW - BURST_CELL.y
