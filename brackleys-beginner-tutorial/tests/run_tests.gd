@@ -5,6 +5,7 @@ extends SceneTree
 ## Prints PASS/FAIL per scenario and exits with code 1 if any failed.
 ## Add `-- --verbose-events` to also print every Debug event.
 ## Add `-- --only=<text>` to run just the scenarios with that text in the title.
+## Add `-- --part=1/4` to run one of 4 parts, so that 4 processes can share the work.
 ## Events are matched by frame order; with --fixed-fps the run is fast and
 ## deterministic (the "t=" wall-clock time in the lines is then meaningless).
 ## (tests/ is left out of the Web export by export_presets.cfg.)
@@ -30,6 +31,7 @@ var events: Array = []  # [category, message]
 var cursor := 0  # events before this index were already matched
 var failures: Array[String] = []
 var current := ""
+var _scenarios := 0  # seen so far, for --part
 
 
 func _initialize() -> void:
@@ -91,6 +93,9 @@ func _run() -> void:
 	await _scenario("wind button: tap casts down, dragging out aims, no jump", _test_wind_button)
 	await _scenario("wind throws the slime far back without hurting it", _test_wind_push)
 	await _scenario("quick spells hit one slime, charged ones the group", _test_burst_area)
+	await _scenario("wind hurts what it throws against walls, ceilings and thorns", _test_wind_slam)
+	await _scenario("a slime thrown by the wind bowls over the others", _test_wind_bump)
+	await _scenario("wind sends projectiles back", _test_wind_deflect)
 	await _scenario("the wind cone gets those in it, not behind him or a wall", _test_wind_cone)
 	await _scenario("the wind throws each slime when its drawing gets there", _test_wind_pace)
 	await _scenario("wind spreads along the ground, up to walls and past ledges", _test_wind_spread)
@@ -1107,7 +1112,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 22, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 23, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -1750,9 +1755,128 @@ func _test_burst_area() -> void:
 			_check(player.can_act() and player.health == player.stats.max_health, what + ": the knight is out of reach")
 
 
+## Switches off what happens to a thrown slime when it hits a wall or another slime.
+func _harmless_slams(on: bool) -> void:
+	var settings := root.get_node("Settings")
+	var values: Array[String] = ["wind/slam_damage", "wind/charged_slam_damage", "wind/bump_damage"]
+	if on:
+		for value in values:
+			settings.set_tuning(value, 0.0)
+	else:
+		settings.reset_tuning(values)
+
+
+func _add_slime(at: Vector2) -> Node2D:
+	var slime: Node2D = load("res://enemies/slime/slime.tscn").instantiate()
+	slime.speed = 0.0
+	slime.position = at
+	_level().add_child(slime)
+	return slime
+
+
+func _test_wind_slam() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(600, 16))
+	_add_block(start + Vector2(100, -40), Vector2(20, 80))  # its face at x = 90
+	# Charged or not, where the slime is, and the damage.
+	for case: Array in [[false, 65, 1], [true, 65, 2], [false, -20, 0]]:
+		var what := "%s at %d" % ["charged" if case[0] else "quick", case[1]]
+		var slime := _add_slime(start + Vector2(case[1], 0))
+		player.global_position = start + Vector2(case[1] - 25, 0)
+		player.velocity = Vector2.ZERO
+		await _frames(30)
+		if case[0]:
+			await _charged_cast("wind_aim_right")
+		else:
+			await _tap_action("wind_aim_right")
+		_check(await _wait_event("slime", "landed"), what + ": lands")
+		_check(slime.max_health - slime.health == case[2], "%s: %d damage" % [what, slime.max_health - slime.health])
+		await _frames(8)
+		_check(slime.is_stunned() == (case[2] > 0), what + ": stays stunned only if it hit the wall")
+		_check(slime.global_position.x < start.x + 85.0, what + ": outside the wall")
+		slime.free()
+	# The fire's push does nothing of this.
+	var burnt := _add_slime(start + Vector2(75, 0))
+	await _frames(2)
+	burnt.take_hit(1, null, Vector2(300, -160))
+	_check(await _wait_event("slime", "landed"), "lands after the fire")
+	_check(burnt.health == 2, "only the fire's own damage (hp %d)" % burnt.health)
+	burnt.free()
+	# Thorns kill what the wind throws on them.
+	var thorns: Node2D = load("res://objects/thorns.tscn").instantiate()
+	thorns.position = start + Vector2(-150, 0)
+	thorns.scale.x = 4.0
+	_level().add_child(thorns)
+	var pricked := _add_slime(start + Vector2(-100, 0))
+	player.global_position = start + Vector2(-75, 0)
+	await _frames(30)
+	await _tap_action("wind_aim_left")
+	_check(await _wait_event("slime", "fell on thorns"), "falls on the thorns")
+	_check(pricked.is_dead, "and dies")
+	_check(await _wait_event("slime", "popped"), "with the usual death")
+
+
+func _test_wind_bump() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	player.global_position = start
+	await _frames(30)
+	# The first two are in the cone, the others beyond it.
+	var slimes: Array[Node2D] = []
+	for x: int in [30, 70, 135, 200]:
+		slimes.append(_add_slime(start + Vector2(x, 0)))
+	await _frames(5)
+	await _charged_cast("wind_aim_right")
+	await _frames(120)
+	var hurt := slimes.map(func(s): return s.max_health - s.health)
+	print("  hurt: ", hurt)
+	# The third is hit once, and once more is hurt by hitting the last one.
+	_check(hurt[2] == 2 and hurt[3] == 1, "the ones beyond the cone fall like bowling pins: %s" % [hurt])
+	_check(hurt[0] + hurt[1] == 1, "and the one that hit them is hurt once: %s" % [hurt])
+	_check(slimes[2].global_position.x > start.x + 175.0, "and thrown too (%.0f)" % (slimes[2].global_position.x - start.x))
+	for slime in slimes:
+		slime.free()
+	# A group that the same wind throws flies together, without hurting each other.
+	slimes.clear()
+	for x: int in [20, 32, 44, 60, 75, 90]:
+		slimes.append(_add_slime(start + Vector2(x, 0)))
+	await _frames(5)
+	await _charged_cast("wind_aim_right")
+	await _frames(120)
+	hurt = slimes.map(func(s): return s.max_health - s.health)
+	_check(hurt.max() == 0, "together: %s" % [hurt])
+
+
+func _test_wind_deflect() -> void:
+	await _load(GAME)
+	var player := _player()
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	player.global_position = start
+	await _frames(30)
+	# Aim, where the projectile is, and where it goes.
+	for case: Array in [
+			["wind_aim_right", Vector2(28, -6), Vector2.RIGHT],
+			["wind_aim_right", Vector2(-28, -6), null],
+			["attack_wind", Vector2(-14, -4), Vector2(-1.0, -0.2).normalized()]]:
+		var shot := FakeShot.new()
+		shot.position = start + case[1]
+		shot.add_to_group("enemy_projectiles")
+		_level().add_child(shot)
+		await _tap_action(case[0])
+		await _frames(40)
+		var expected: Array = [case[2]] if case[2] else []
+		_check(shot.ways.size() == expected.size() and (expected.is_empty() or shot.ways[0].is_equal_approx(expected[0])),
+			"%s at %s: %s" % [case[0], case[1], shot.ways])
+		shot.free()
+		await _wait_until(func(): return player.is_on_floor())
+
+
 ## Slimes around him, on the floor and in the air: which ones each cone gets.
 func _test_wind_cone() -> void:
 	await _load(GAME)
+	_harmless_slams(true)  # only what the wind itself reaches
 	var player := _player()
 	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
 	_add_block(start + Vector2(-50, -20), Vector2(8, 40))
@@ -1792,6 +1916,7 @@ func _test_wind_cone() -> void:
 			_check(slimes[spot].health == slimes[spot].max_health, what + ": not hurt")
 		for slime: Node2D in slimes.values():
 			slime.free()
+	_harmless_slams(false)
 
 
 ## Neither all at once nor behind the drawing: near ones first, each when the
@@ -1859,6 +1984,7 @@ func _test_wind_pace() -> void:
 ## Down at the ground, without aiming: the slimes beside him are thrown away too.
 func _test_wind_spread() -> void:
 	await _load(GAME)
+	_harmless_slams(true)  # only what the wind itself reaches
 	var settings := root.get_node("Settings")
 	var player := _player()
 	var caster: Node2D = player.get_node("WindCaster")
@@ -1916,6 +2042,7 @@ func _test_wind_spread() -> void:
 	settings.set_tuning("wind/spread_reach", 0.0)
 	_check(caster._probe.spread(caster.get_world_2d(), {contact = start, normal = Vector2.UP}, 0.0).is_empty(), "0 = no spread")
 	settings.reset_tuning(["wind/spread_reach"] as Array[String])
+	_harmless_slams(false)
 
 
 ## The preview is what will happen: the same outline, end and recoil.
@@ -3870,8 +3997,16 @@ func _scenario(title: String, body: Callable) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only=") and not arg.trim_prefix("--only=") in title:
 			return
+		if arg.begins_with("--part="):
+			var part := arg.trim_prefix("--part=").split("/")
+			_scenarios += 1
+			if _scenarios % int(part[1]) != int(part[0]) % int(part[1]):
+				return
 	current = title
 	var before := failures.size()
+	# The freeze of a blow at the end of the last one, which is timed in real seconds.
+	await _wait_until(func(): return Engine.time_scale == 1.0)
+	paused = false  # nor its open menu
 	await body.call()
 	print("%s  %s" % ["PASS" if failures.size() == before else "FAIL", title])
 
@@ -4151,3 +4286,11 @@ func _mouse_button(pos: Vector2, button: MouseButton, pressed: bool, device := 0
 func _cast_dir(message: String) -> Vector2:
 	var inside := message.get_slice("(", 1).get_slice(")", 0)
 	return Vector2(inside.get_slice(",", 0).to_float(), inside.get_slice(",", 1).to_float())
+
+
+## Stands for what an enemy shoots, for the wind to send back.
+class FakeShot extends Node2D:
+	var ways: Array[Vector2] = []
+
+	func deflect(way: Vector2) -> void:
+		ways.append(way)

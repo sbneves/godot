@@ -1,7 +1,7 @@
 class_name WindSpell
 extends Spell
 ## Wind: a cone blown from the knight that throws everything in it without
-## hurting. Not a projectile: it stays where it was cast, and its front runs to
+## hurting: what hurts is what they are thrown against, walls or other enemies. Not a projectile: it stays where it was cast, and its front runs to
 ## the far end in a fifth of a second, throwing each enemy as it gets there. The
 ## drawings run at the same pace (WindCone.front(), WindSplash.front()). Charging
 ## makes it longer, wider and stronger. Walls and ground stop it, so nothing
@@ -30,8 +30,18 @@ extends Spell
 ## negative). At the far end of the cone only `edge_strength` of the sideways
 ## push is left.
 @export var enemy_push := Vector2(210.0, -160.0)
-@export var charged_enemy_push := Vector2(480.0, -230.0)
+@export var charged_enemy_push := Vector2(480.0, -200.0)
 @export_range(0.0, 1.0) var edge_strength := 0.8
+## What it does to the enemies it throws, by itself or into each other (Enemy.arm_slam()):
+## the wind doesn't hurt, what they hit does. Damage of a wall or ceiling, without charge
+## and, like the fire's, one more for each part of the charge; and of two enemies that
+## bump, to each one. Slower than `slam_min_speed` nothing hurts.
+@export var slam_damage := 1
+@export var charged_slam_damage := 2
+@export var bump_damage := 1
+@export var slam_min_speed := 110.0
+## The part of its speed that an enemy passes on to the one it bumps into.
+@export_range(0.0, 1.5) var bump_transfer := 0.8
 ## How far the air spreads to each side on the ground or wall it meets.
 @export var spread_reach := 18.0
 @export var charged_spread_reach := 52.0
@@ -232,6 +242,7 @@ func _advance(delta: float) -> void:
 		strip.left = minf(_strip.left, spread_front)
 		strip.right = minf(_strip.right, spread_front)
 
+	_deflect_shots(world, front, half, strip)
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy.is_dead or enemy.get_instance_id() in _caught:
 			continue
@@ -244,6 +255,37 @@ func _advance(delta: float) -> void:
 			# On a wall, away from it.
 			var side := signf(from_contact.x if absf(_surface.normal.y) > 0.5 else _surface.normal.x)
 			_catch(enemy, side, from_contact.length() / strip.reach)
+
+
+## Whether an enemy is where the wind is or will get to.
+func will_catch(enemy: Enemy) -> bool:
+	if enemy.get_instance_id() in _caught:
+		return true
+	var world := get_world_2d()
+	var middle := enemy.global_position + ENEMY_MIDDLE
+	return _touches_cone(middle - global_position, cone_length(charge), cone_half_angle(charge)) \
+			and ray(world, global_position, middle).is_empty() \
+		or not _strip.is_empty() and _touches_strip(world, _strip, middle)
+
+
+## Sends back what the enemies shoot: the way he aimed or, blowing down at the ground, to
+## the side it is on. A projectile is in the group "enemy_projectiles" and has
+## deflect(way), which turns it against the enemies.
+func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary) -> void:
+	for shot: Node2D in get_tree().get_nodes_in_group("enemy_projectiles"):
+		if shot.get_instance_id() in _caught:
+			continue
+		var offset := shot.global_position - global_position
+		if not (_touches_cone(offset, front, half) and ray(world, global_position, shot.global_position).is_empty()) \
+				and not (strip and _touches_strip(world, strip, shot.global_position)):
+			continue
+		_caught[shot.get_instance_id()] = true
+		var way := direction
+		if direction.y > 0.5:
+			way = Vector2(-1.0 if offset.x < 0.0 else 1.0, -0.2).normalized()
+		Debug.event("spell", "wind deflected %s to %s" % [shot.name, way.snapped(Vector2.ONE * 0.01)])
+		shot.deflect(way)
+		_play_burst()
 
 
 func _catch(enemy: Enemy, side: float, distance: float) -> void:
@@ -320,3 +362,10 @@ func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 	var push := enemy_push.lerp(charged_enemy_push, charge)
 	push.x *= side * lerpf(1.0, edge_strength, distance)
 	enemy.take_hit(0, self, push)
+	enemy.arm_slam({
+		gust = get_instance_id(),
+		damage = slam_damage + int((charged_slam_damage - slam_damage) * charge),
+		bump_damage = bump_damage,
+		min_speed = slam_min_speed,
+		transfer = bump_transfer,
+	})

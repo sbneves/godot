@@ -31,6 +31,7 @@ const SOUNDS: Array[AudioStream] = [
 	preload("res://assets/sounds/wind_cast.wav"),
 	preload("res://assets/sounds/wind_burst.wav"),
 	preload("res://assets/sounds/wind_charge.wav"),
+	preload("res://assets/sounds/wind_slam.wav"),
 ]
 const TIME := 0.5
 
@@ -77,7 +78,7 @@ func draw_effects() -> CanvasLayer:
 	wind.free()
 	layer.add_child(WIND_GUST.instantiate())
 	# The images of the hero and of a dying slime, so that the first use doesn't have to send them to the GPU.
-	for texture: Texture2D in Hero.TEXTURES + SlimeSplat.TEXTURES + SlimeDrops.TEXTURES + [WallDust.SHEET]:
+	for texture: Texture2D in Hero.TEXTURES + SlimeSplat.TEXTURES + SlimeDrops.TEXTURES + [WallDust.SHEET, WindSlam.SHEET]:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)

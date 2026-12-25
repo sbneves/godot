@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slimes and their death into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slam of thrown enemies, the slimes and their death into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -22,6 +22,7 @@ import { body, POSES } from "./slime_body.mjs";
 import * as death from "./slime_death.mjs";
 import * as wallDust from "./wall_dust.mjs";
 import * as windCone from "./wind_cone.mjs";
+import * as windSlam from "./wind_slam.mjs";
 import * as windSplash from "./wind_splash.mjs";
 
 const RADII = [18, 23, 29, 36, 44, 52];
@@ -41,6 +42,9 @@ const SLIME = {
 };
 // The dust of a slide down a wall: the wall is on the right of x. In player/wall_dust.gd too.
 const DUST = { width: 16, height: 26, x: 14, y: 20, rows: [1, 2, 3] }; // seeds
+// Enemies thrown by the wind against a wall (a quick wind, a charged one) and against each other.
+// The wall is under y. In player/wind_slam.gd too.
+const SLAM = { width: 64, height: 64, x: 32, y: 32, rows: windSlam.KINDS };
 const MARGIN = 1;
 const FPS = 30;
 
@@ -116,8 +120,12 @@ const dust = ({ rows, ...cell }) => sheet(wallDust.duration, rows.map((seed) => 
   ...cell, inside: (x) => x < 0, make: () => wallDust.create(fx, seed),
 })));
 
+const slam = ({ rows, ...cell }) => sheet(windSlam.duration, rows.map((kind) => ({
+  ...cell, inside: (x, y) => !kind.wall || y < 0, make: () => windSlam.create(fx, kind),
+})));
+
 const sheets = [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)],
-  ["wall_dust", dust(DUST)]];
+  ["wall_dust", dust(DUST)], ["wind_slam", slam(SLAM)]];
 for (const part of Object.keys(SLIME)) sheets.push([`slime_${part}`, slimePart(part)]);
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);
