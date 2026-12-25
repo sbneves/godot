@@ -144,6 +144,7 @@ func _run() -> void:
 		await _scenario("%s can be played with %s wind instead of jumps" % [level[0], "quick and charged" if charged else "quick"],
 			_test_playthrough.bind(level[1], true, charged))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
+	await _scenario("level 4: every coin can be picked up, however he arrives", _test_coins_in_reach)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
 
@@ -2941,6 +2942,34 @@ func _test_darkness() -> void:
 	await _tap_action("attack")
 	await _frames(5)
 	_check(get_nodes_in_group("lamps").size() == _level().get_node("Lamps").get_child_count(), "no such lights in the other levels")
+	await _back_to_test_level()
+
+
+## No coin depends on the arc of one jump: he gets it by standing or riding under it, or by
+## jumping straight up from the ground.
+func _test_coins_in_reach() -> void:
+	await _start(LEVEL_4)
+	var player := _player()
+	var rides := 0
+	for coin: Node2D in get_nodes_in_group("coins"):
+		var from := coin.global_position
+		var ground := _ray(from, from + Vector2(0, 60))
+		_check(not ground.is_empty(), "%s has ground under it" % coin.get_path())
+		if ground.is_empty():
+			continue
+		var height: float = ground.position.y - from.y
+		if ground.collider is AnimatableBody2D:
+			rides += 1
+			_check(coin.get_parent() == ground.collider, "%s moves with its platform" % coin.get_path())
+			player.global_position = from + Vector2(0, height - 2.0)
+			player.velocity = Vector2.ZERO
+			var before: int = game_state.score
+			var coin_name := coin.get_path()
+			await _wait_until(func(): return game_state.score > before, 30)
+			_check(game_state.score == before + 1, "riding gets %s" % coin_name)
+		else:
+			_check(height <= 14.0 or height <= 45.0 and _ray(from, from + Vector2(0, -16)).is_empty(), "%s is %d px high" % [coin.name, height])
+	_check(rides == 5, "%d coins on platforms" % rides)
 	await _back_to_test_level()
 
 
