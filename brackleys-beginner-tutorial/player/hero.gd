@@ -60,7 +60,7 @@ const TOP_END := -90.0
 ## Landing: his knees bend for this many frames. Falling slower than SOFT_LANDING (px/s),
 ## as off a one-tile step, he only shows the last ones, which bend little.
 const LAND_FRAMES := 7
-## On a wall, his back to it: frames until his hand and foot are on it. Then his cloak waves.
+## On a wall, hanging from his near hand with his back to it: frames until he has grabbed it. Then his cloak waves.
 const SLIDE_START := 2
 const SOFT_LANDING := 200.0
 const SOFT_LANDING_START := 4
@@ -410,8 +410,10 @@ func _draw() -> void:
 		_draw_hand(FAR, far, data[17])
 	_draw_hand(NEAR, near, data[16])
 	var middle := ((near + far) / 2.0).round()
+	if _pose.ends_with("_slide"):
+		middle = far  # the near hand holds on to the wall
 	if _pose.begins_with("charge"):
-		_draw_ball(middle if far_in_front else near)
+		_draw_ball(near if _pose != "charge_slide" and not far_in_front else middle)
 	for hand in 2:
 		var at := near if hand == NEAR else far
 		if data[16] == NONE:

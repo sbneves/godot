@@ -2292,7 +2292,7 @@ func _test_hero_poses() -> void:
 				_check(sheet.encloses(part), "%s outside the sheet" % title)
 				_check("push" in title or data[at + 5] + data[at + 3] <= 37, "%s goes into the ground" % title)
 	# Whatever his legs do, he can charge and cast in any direction.
-	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall"]:
+	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall", "slide"]:
 		_check(poses["charge_" + legs].size() == (5 if legs.begins_with("run") else 19), "charge " + legs)
 		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back"]:
 			_check(poses["%s_%s" % [direction, legs]].size() == 7, "%s %s" % [direction, legs])

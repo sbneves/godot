@@ -9,9 +9,9 @@ const PALETTE = ["#3f4650", "#6b737c", "#959b9f", "#c0c3c0"];
 export function create(fx, seed) {
   const { Rng, hex, ease, clamp } = fx;
   const C = PALETTE.map(hex), rng = new Rng(seed);
-  const puffs = Array.from({ length: 4 }, () => ({
-    x: rng.range(-1.5, -0.5), y: rng.range(-3, 1), out: rng.range(1.5, 6), up: rng.range(3, 11),
-    r: rng.range(1.1, 2), life: rng.range(0.24, 0.4),
+  const puffs = Array.from({ length: 5 }, () => ({
+    x: rng.range(-1.5, -0.5), y: rng.range(-3, 1), out: rng.range(0.5, 7), up: rng.range(2, 14),
+    r: rng.range(1.1, 2.4), life: rng.range(0.24, 0.4),
   }));
   const grains = Array.from({ length: 3 }, () => ({
     x: -1, y: rng.range(-2, 2), vx: -rng.range(6, 22), vy: -rng.range(0, 25), life: rng.range(0.2, 0.38),

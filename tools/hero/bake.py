@@ -79,10 +79,8 @@ def hand(kind, element=None, sheet=None, frame=0):
 
 
 # --- poses ------------------------------------------------------------------
-SLIDE_FISTS = (-5, 4.4), (6.6, 2)       # one on the wall behind him, the other for balance
 REST = {'stand': ((-7, 6.4), (7.6, 3.4)), 'air': ((-7, 1), (8, 1))}
-LEGS = ['stand'] + ['run%d' % i for i in range(8)] + ['push', 'tuck', 'apex', 'fall', 'slide']
-SLIDE_CLOAK = 8          # his back is against the wall, and the cloak between them
+LEGS = ['stand'] + ['run%d' % i for i in range(8)] + ['push', 'tuck', 'apex', 'fall']
 LIFT = {'push': 1.3, 'tuck': .4, 'apex': .7, 'fall': 1.6}
 # near fist, far fist, lean, head down for the frames of a cast; the last one is on the way back
 CASTS = {
@@ -102,8 +100,6 @@ def body(legs, bob, lean, near, far, *rest, **options):
     """p.body(), with the near arm under the cloak where it rests."""
     if legs[0] == 'stand' and math.dist(near, REST['stand'][0]) < 2:
         options['tucked'] = True
-    if legs[0] == 'slide':
-        options['cloak_width'] = SLIDE_CLOAK
     return p.body(legs, bob, lean, near, far, *rest, **options)
 
 
@@ -128,8 +124,6 @@ def legs_of(name):
         return ('run', i), p.BOB[i], 2.5, p.run_arms(i), 1., 1., i / 8, (RUNNING, RUNNING)
     if name == 'stand':
         return (name,), 0, 0, REST['stand'], .35, .5, 0, (STILL, STILL)
-    if name == 'slide':
-        return (name,), 0, -1, SLIDE_FISTS, 1.5, .8, 0, (STILL, STILL)
     return (name,), 0, 1, REST['air'], LIFT[name], .7, 0, (STILL, STILL)
 
 
@@ -151,9 +145,19 @@ def bake_poses():
     for k in range(11):          # 3 to get there, 8 with the cloak waving
         w = min(1, (k + 1) / 4)
         add('air_fall', body(('fall',), 0, 1, lerp((-7, 1), (-7, -3), w), lerp((8, 0), (8, -3), w), k / 8, 1 + 1.1 * w, .7))
-    for k in range(10):          # down a wall, his back to it: 2 to put a hand and a foot on it, 8 with the cloak waving
+    # down a wall: the near hand always holds on, the far one balances, charges and casts
+    rest = (7, 3)
+    for k in range(10):          # 2 to grab it, 8 with the cloak waving
         w = min(1, (k + 1) / 3)
-        add('slide', body(('slide',), 0, 1 - 2 * w, lerp((-7, -1), SLIDE_FISTS[0], w), lerp((8, -1), SLIDE_FISTS[1], w), k / 8, .7 + .8 * w, .8))
+        add('slide', p.on_wall(lerp((-7, -1), p.GRIP, w), lerp((8, -3), (7, 3 + .6 * math.sin(math.pi * k / 4)), w), k / 8))
+    for k in range(19):          # as the other charges: 3, then 8 still and shaking
+        w, shake, ph = (ease(k, 4), 0, k / 8) if k < 3 else (1, (k - 3) % 2, (k - 3) // 2 / 8)
+        add('charge_slide', p.on_wall(p.GRIP, lerp(rest, (6.4, 4 - shake), w), ph))
+    for direction, blow in CASTS.items():
+        for k in range(7):
+            (near, far, _, look), w = blow[min(k, 3)], ease(k - 4, 4) if k > 3 else 0
+            over = direction.endswith('back') and k < 3
+            add(direction + '_slide', p.on_wall(p.GRIP, lerp(far, rest, w), k / 8, look, over), over=over)
     for i in range(8):           # off a ledge, from each frame of the run
         near, far = p.run_arms(i)
         for k in range(3):
