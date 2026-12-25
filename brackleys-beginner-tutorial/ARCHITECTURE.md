@@ -34,6 +34,7 @@ levels/      as fases
   level_03.tscn    a fase 3; o mesmo, por tools/scenery/village.py
   level_04.tscn    a fase 4, escura; o mesmo, por tools/scenery/crypt.py
   level_05.tscn    a fase 5; o mesmo, por tools/scenery/blood.py
+  tutorial.tscn, sandbox_*.tscn   o chão e o desenho deles vêm de tools/scenery/training.py
   darkness.gd      Darkness: as luzes de uma fase escura (darkness.gdshader pinta o cenário)
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
   world_tiles.tres o TileSet usado por todas as fases
