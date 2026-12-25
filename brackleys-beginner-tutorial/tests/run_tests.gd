@@ -98,6 +98,7 @@ func _run() -> void:
 	await _scenario("the wind preview shows the flight he will have", _test_wind_flight)
 	await _scenario("slimes hit by the wind never throw the knight", _test_wind_no_contact)
 	await _scenario("wind in the air: only ground within reach throws him", _test_wind_air)
+	await _scenario("wind just after leaving a ledge still throws him (coyote time)", _test_wind_coyote)
 	await _scenario("fire has sounds: charging, cast and burst",
 		_test_spell_sounds.bind("fire", "FireCaster", "aim", "attack"))
 	await _scenario("wind has sounds: charging, cast and burst",
@@ -1820,6 +1821,11 @@ func _test_wind_air() -> void:
 				await physics_frame
 		player.global_position = start - Vector2(0, case[0])
 		player.velocity = Vector2.ZERO
+		# Not a step off a ledge: no coyote time.
+		await _frames(2)
+		player._off_floor_time = INF
+		player.global_position = start - Vector2(0, case[0])
+		player.velocity = Vector2.ZERO
 		await _tap_action("attack_wind")
 		await _frames(2)
 		_check((player.velocity.y < -200.0) == case[2], "%.0f px up, charged %s: thrown %s (%.0f)" % [
@@ -1840,6 +1846,60 @@ func _test_wind_air() -> void:
 		_check(player.is_on_floor(), "standing on the edge (x %.1f)" % player.global_position.x)
 		await _tap_action("attack_wind")
 		_check(await _jump_top(start.y, 30) > 42.0, "jumps from the edge")
+
+
+## Off a ledge with nothing under him: in time the wind throws him, once, almost as
+## high as from the floor. Too late, aimed ahead or after a jump, it doesn't.
+func _test_wind_coyote() -> void:
+	await _load(GAME)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(100, 16))
+	var ahead_down := Vector2.from_angle(deg_to_rad(45))
+	# Frames after the ledge, direction, charge, thrown.
+	for case: Array in [[1, Vector2.DOWN, 0.0, true], [7, Vector2.DOWN, 0.0, true], [7, Vector2.DOWN, 1.0, true],
+			[7, ahead_down, 1.0, true], [12, Vector2.DOWN, 0.0, false], [12, Vector2.DOWN, 1.0, false],
+			[3, Vector2.RIGHT, 1.0, false], [3, Vector2.from_angle(deg_to_rad(15)), 1.0, false]]:
+		player.global_position = start + Vector2(30, 0)
+		player.velocity = Vector2.ZERO
+		await _frames(20)
+		_bot_move(1.0)
+		_check(await _wait_event("player", "left floor"), "walked off the ledge")
+		await _frames(case[0])
+		var from := player.global_position.y
+		caster.cast(case[1], case[2])
+		await _frames(2)
+		_check((player.velocity.y < -200.0) == case[3], "%s: %.0f" % [case, player.velocity.y])
+		if case[3] and case[1] == Vector2.DOWN:
+			var top := await _jump_top(from, 40)
+			_check(top > (90.0 if case[2] else 38.0), "%s: rises %.1f px" % [case, top])
+			# Falling again, a second one finds no floor.
+			await _wait_until(func(): return player.velocity.y > 0.0)
+			caster.cast(Vector2.DOWN, 0.0)
+			await _frames(2)
+			_check(player.velocity.y > 0.0, "%s: only once" % [case])
+		_bot_move(0.0)
+	# The preview knows it: the flight shows in time, not later.
+	player.global_position = start + Vector2(30, 0)
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	Input.action_press("attack_wind")
+	await _frames(40)
+	_bot_move(1.0)
+	await _wait_event("player", "left floor")
+	await _frames(3)
+	_check(caster._line_recoil != Vector2.ZERO, "the preview shows the flight")
+	await _frames(12)
+	_check(caster._line_recoil == Vector2.ZERO, "and stops when it is too late")
+	caster.cancel()
+	Input.action_release("attack_wind")
+	# A jump uses it up.
+	_bot_move(0.0)
+	player.global_position = start
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	await _tap_action("jump")
+	_check(player.off_floor_time() == INF, "no coyote time after a jump")
 
 
 func _test_charge() -> void:
@@ -3119,6 +3179,18 @@ func _test_tutorial_diagonal() -> void:
 		await _frames(20)
 		await _wait_until(func(): return player.is_on_floor())
 		_check(_height() < 8.9, "not running with a charge straight down")
+		# Nor at the last moment of the coyote time.
+		for late: int in [3, 6, 8, 9]:
+			await _stand(edge - 3.0, TUTORIAL_TOP)
+			_bot_move(1.0)
+			await _wait_until(func(): return not player.is_on_floor())
+			await _frames(late)
+			player.get_node("WindCaster").cast(Vector2.DOWN, 1.0)
+			await _frames(20)
+			await _wait_until(func(): return player.is_on_floor())
+			_bot_move(0.0)
+			_check(_height() < 8.9, "not with a charge straight down %d frames after the ledge (x %.1f)" % [
+				late, player.global_position.x / 16.0])
 	await _end_tutorial()
 
 

@@ -13,6 +13,8 @@ extends Spell
 ## (`push_distance`), he goes the opposite way he shot, always at the same speed.
 ## Enemies never throw him back, and neither does empty air or a farther surface,
 ## unless `air_recoil` is set.
+## The exception is the coyote time: for `coyote_time` after walking off a ledge,
+## shooting down throws him as if the floor were still under his feet.
 ##
 ## Once the front gets to the surface, near or far, the air spreads along it to
 ## both sides (see spread()) and throws the enemies in that strip too: jumping
@@ -43,6 +45,10 @@ extends Spell
 ## The ground or wall has to be this near to throw him: the gap between it and
 ## his body when he shoots. Standing on the floor or leaning on a wall is 0.
 @export var push_distance := 12.0
+## Shooting down still throws him this long after walking off a ledge. Longer than
+## the one of the jump (PlayerStats), because the wind leaves when the button is
+## let go, not when it is pressed.
+@export var coyote_time := 0.15
 ## The part of that speed he gets with no ground or wall that near: 0 =
 ## none, 1 = the same, so he can fly without end.
 @export_range(0.0, 1.0) var air_recoil := 0.0
@@ -231,6 +237,8 @@ func _recoil(surface: Dictionary, from: Vector2, way: Vector2, at_charge: float)
 		var middle: Vector2 = from + PLAYER_MIDDLE - surface.contact
 		if middle.dot(surface.normal) - PLAYER_RADIUS <= push_distance:
 			strength = 1.0
+	if off_floor_time <= coyote_time and way.y >= sin(deg_to_rad(GRAZING_ANGLE)):
+		strength = 1.0
 	return -way * strength * lerpf(player_push, charged_player_push, at_charge)
 
 

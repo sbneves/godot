@@ -54,6 +54,8 @@ const BURST_LIGHT_TIME := 1.1
 
 var direction := Vector2.RIGHT
 var charge := 0.0
+## Player.off_floor_time() when it was cast, set by the caster.
+var off_floor_time := INF
 var _age := 0.0
 var _done := false
 
