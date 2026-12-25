@@ -71,7 +71,9 @@ const SLIDE_GRIP := 5.0
 ## With the ground nearer than this under his feet he doesn't start to slide.
 const SLIDE_MIN_HEIGHT := 16.0
 const WALL_DUST := preload("res://player/wall_dust.gd")
-const DUST_PERIOD := 0.13
+## Between puffs of dust: the seconds, less the faster he slides, and the px that sets.
+const DUST_PERIOD := Vector2(0.05, 0.13)
+const DUST_STRIDE := 9.0
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
@@ -95,6 +97,8 @@ var _air_push_used := false
 var _jumping := false
 ## The wall he is sliding down: -1 left, 1 right, 0 none.
 var _slide := 0.0
+## The most he slides at now: it grows the longer he does.
+var _slide_limit := 0.0
 var _dust_left := 0.0
 var _jump_time := 0.0
 var _jump_released := false
@@ -452,8 +456,8 @@ func _handle_run(delta: float) -> void:
 	velocity.x = _run(velocity.x, direction, is_on_floor(), _push_left > 0.0, delta)
 
 
-## Falling with a wall right next to him he slides down it, slowly, until he lands,
-## steers away from it, is thrown off it or the wall ends.
+## Falling with a wall right next to him he slides down it, slowly at first and then
+## faster and faster, until he lands, steers away from it, is thrown off it or the wall ends.
 func _handle_slide(delta: float) -> void:
 	var side := 0.0
 	if not is_on_floor():
@@ -462,15 +466,17 @@ func _handle_slide(delta: float) -> void:
 		Debug.event("player", "slides down the wall on the %s at %s" % ["left" if side < 0.0 else "right", position.round()]
 			if side else "off the wall at %s" % position.round())
 		_slide = side
+		_slide_limit = stats.wall_slide_speed
 		_dust_left = 0.0
 	if side == 0.0:
 		return
 	velocity.x = side * maxf(velocity.x * side, SLIDE_PULL)
-	velocity.y = minf(velocity.y, maxf(stats.wall_slide_speed, velocity.y - SLIDE_BRAKE * delta))
+	velocity.y = minf(velocity.y, maxf(_slide_limit, velocity.y - SLIDE_BRAKE * delta))
+	_slide_limit = move_toward(_slide_limit, maxf(stats.wall_slide_max_speed, stats.wall_slide_speed), stats.wall_slide_acceleration * delta)
 	animated_sprite.flip_h = side < 0.0
 	_dust_left -= delta
 	if _dust_left <= 0.0:
-		_dust_left = DUST_PERIOD
+		_dust_left = clampf(DUST_STRIDE / maxf(velocity.y, 1.0), DUST_PERIOD.x, DUST_PERIOD.y)
 		var dust: Node2D = WALL_DUST.new()
 		dust.side = side
 		dust.position = position + Vector2(side * BODY_RADIUS, 0.0)
