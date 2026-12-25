@@ -31,6 +31,12 @@ var _trail_left := 0.0
 @onready var death_sound: AudioStreamPlayer2D = $DeathSound
 
 
+func _ready() -> void:
+	super()
+	# So that a group doesn't walk and blink in step.
+	animated_sprite.frame = randi() % animated_sprite.sprite_frames.get_frame_count(&"default")
+
+
 func _move(delta: float) -> void:
 	var old_direction := direction
 	if ray_cast_right.is_colliding():
@@ -98,7 +104,7 @@ func _middle() -> Vector2:
 	return global_position + Vector2(0.0, -BODY_MIDDLE)
 
 
-## Flattens against the ground and bursts, leaving its face to sink in a puddle.
+## Flattens against the ground and bursts, leaving its eye to sink in a puddle.
 func _pop() -> void:
 	animated_sprite.rotation = 0.0
 	animated_sprite.stop()  # on the first frame, not hurt

@@ -41,21 +41,33 @@ region = Rect2(192, 0, 32, 28)
 atlas = ExtResource("1_p2gj0")
 region = Rect2(224, 0, 32, 28)
 
+[sub_resource type="AtlasTexture" id="AtlasTexture_blink3"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(96, 28, 32, 28)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_blink4"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(128, 28, 32, 28)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_blink5"]
+atlas = ExtResource("1_p2gj0")
+region = Rect2(160, 28, 32, 28)
+
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit0"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(0, 28, 32, 28)
+region = Rect2(0, 56, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit1"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(32, 28, 32, 28)
+region = Rect2(32, 56, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit2"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(64, 28, 32, 28)
+region = Rect2(64, 56, 32, 28)
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_hit3"]
 atlas = ExtResource("1_p2gj0")
-region = Rect2(96, 28, 32, 28)
+region = Rect2(96, 56, 32, 28)
 
 [sub_resource type="SpriteFrames" id="SpriteFrames_li2ur"]
 animations = [{
@@ -77,6 +89,78 @@ animations = [{
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_walk5")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk6")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk7")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk5")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk6")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk7")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk5")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk6")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk7")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk0")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk1")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_walk2")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_blink3")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_blink4")
+}, {
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_blink5")
 }, {
 "duration": 1.0,
 "texture": SubResource("AtlasTexture_walk6")
@@ -108,7 +192,7 @@ animations = [{
 
 [node name="Slime" type="Node2D" unique_id=1701717516]
 script = ExtResource("1_n6pvg")
-health_bar_height = 20.0
+health_bar_height = 24.0
 
 [node name="HitBox" type="Area2D" parent="." unique_id=290979141]
 collision_mask = 2

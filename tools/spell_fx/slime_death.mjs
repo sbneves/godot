@@ -1,32 +1,30 @@
-// The death of a slime: its goo bursts into a crown of strings and blobs, the face
+// The death of a slime: its goo bursts into a crown of strings and blobs, the eye
 // is thrown out of it, falls back and sinks in the puddle that is left, and drops
 // fly off and stick to the ground and walls. Everything is one kind of goo, in the colors
 // of the slime (slime_body.mjs) and shaded like it: a black outline, a darker rim
 // below and on the right, a pale glint at the top left. Made for this game with
 // pixelfx's drawing tools. The ground is at y = 0. There is only as much goo as fits in
-// the slime, 20 px wide and 16 px tall: nothing here should look bigger than it was.
+// the slime, 20 px wide and 15 px tall: nothing here should look bigger than it was.
 
 import { BODY as RIM, DEEP, EYE, EYE_CORE, GLINT, LIGHT, OUTLINE } from "./slime_body.mjs";
 
 // Thin goo lets more light through than the slime.
-const BODY = "#4a4368";
-/** Its eyes go out as it sinks. */
-const EYE_OUT = "#7a1c20";
+const BODY = "#64223a";
 const GRAVITY = 620;
-/** The head of the slime, as in its sprite. */
+/** Its eye, as in its sprite, and closing as it sinks. */
 const FACE = [
-  "..########..",
-  "##lllwwwll#.",
-  ".#dbblllbbl#",
-  ".#dbbbbbbbb#",
-  ".#dbeebbbbe#",
-  "#ddbbeceebe#",
-  "#ddbbbbebcb#",
-  "#dbbt#t#t#t#",
-  ".#db######d#",
-  "..#d#dt#t##.",
-  "...#.#.#....",
+  "..#####..",
+  ".#blllb#.",
+  "#b#####b#",
+  "##aay#a##",
+  "#aayy#ya#",
+  "#aayy#ya#",
+  "##aay#a##",
+  "#d#####d#",
+  ".#ddddd#.",
+  "..#####..",
 ];
+const SHUT = [...FACE.slice(0, 3), "#bbbbbbb#", "#bbbbbbb#", "##bbbbb##", "#d#####d#", ...FACE.slice(7)];
 
 /** Radius of the drops, from small to big. */
 export const DROPS = [0.9, 1.3, 1.8];
@@ -127,10 +125,10 @@ function makeBurst(fx, seed) {
 
 function makeMelt(fx, half) {
   const { clamp, ease, lerp, hex } = fx;
-  const palette = { "#": OUTLINE, d: DEEP, b: RIM, l: LIGHT, w: GLINT, t: "#c9c2b4", e: EYE, c: EYE_CORE };
+  const palette = { "#": OUTLINE, d: DEEP, b: RIM, l: LIGHT, a: EYE, y: EYE_CORE };
   // Where, when it swells, when it pops, and its size.
   const bubbles = [[-0.6, 0.45, 0.72, 1.7], [0.55, 0.66, 0.94, 2.1], [-0.1, 1, 1.26, 1.8]];
-  const FALL = 0.4, SUNK = 1.05, DRY = 1.2, EYES_OUT = 0.72;
+  const FALL = 0.4, SUNK = 1.05, DRY = 1.2, EYE_SHUT = 0.6;
   let t = 0;
   const face = () => {
     if (t < FALL) return -1 - 124 * t + GRAVITY * t * t / 2;  // its lower edge
@@ -150,10 +148,9 @@ function makeMelt(fx, half) {
       const inside = (x, y) => parts.some((part) => part(x, y + wave(x)));
       const bottom = Math.round(face());
       if (t < SUNK) {
-        FACE.forEach((row, i) => [...row].forEach((ch, k) => {
+        (t > EYE_SHUT ? SHUT : FACE).forEach((row, i) => [...row].forEach((ch, k) => {
           const y = bottom - FACE.length + i;
-          const out = t > EYES_OUT && (ch === "e" || ch === "c");
-          if (ch !== "." && y < 0) p.px(k - 6, y, hex(out ? EYE_OUT : palette[ch]));
+          if (ch !== "." && y < 0) p.px(k - 4, y, hex(palette[ch]));
         }));
       }
       goo(fx, p, [-half - 6, -16, half + 6, 0], inside);
