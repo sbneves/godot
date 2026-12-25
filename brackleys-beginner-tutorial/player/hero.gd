@@ -60,7 +60,7 @@ const TOP_END := -90.0
 ## Landing: his knees bend for this many frames. Falling slower than SOFT_LANDING (px/s),
 ## as off a one-tile step, he only shows the last ones, which bend little.
 const LAND_FRAMES := 7
-## On a wall: frames until his hand and foot are on it. Then his cloak waves.
+## On a wall, his back to it: frames until his hand and foot are on it. Then his cloak waves.
 const SLIDE_START := 2
 const SOFT_LANDING := 200.0
 const SOFT_LANDING_START := 4
@@ -189,8 +189,11 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 		_cast_name = "front"
 	else:
 		_cast_name = "down_front" if direction.y > 0.0 else "up_front"
-	# The wind throws him forward: he doesn't turn to blow it behind him.
-	_cast_behind = ELEMENTS[_cast_element] == "wind" and going * direction.x < 0.0
+	if player.slide_side():
+		going = -player.slide_side()
+	# The wind throws him forward: he doesn't turn to blow it behind him. Nor does he
+	# turn to the wall he slides down.
+	_cast_behind = (ELEMENTS[_cast_element] == "wind" or player.slide_side()) and going * direction.x < 0.0
 	if _cast_behind:
 		sprite.flip_h = going < 0.0
 		match _cast_name:
@@ -251,6 +254,8 @@ func _element_of(caster: Node) -> int:
 
 
 func _facing(charging: Node) -> float:
+	if player.slide_side():
+		return -player.slide_side()  # his back to the wall
 	if _casting() and not _cast_behind and absf(_cast_direction.x) > 0.1:
 		return signf(_cast_direction.x)
 	# Charging or aiming, he keeps looking where he goes.
@@ -311,6 +316,8 @@ func _stride() -> int:
 func _legs() -> String:
 	if player.is_on_floor():
 		return "stand" if absf(player.velocity.x) < 1.0 else "run%d" % _stride()
+	if player.slide_side():
+		return "slide"
 	if _took_off and _air_time < 2 * FRAME:
 		return "push"
 	var up := -player.velocity.y

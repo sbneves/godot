@@ -32,7 +32,7 @@ SOLES = [[(2, 0)], [(2, 0)], [(0, 1), (1, 1)], [(-1, 0), (-1, 1), (0, 1)], [(-1,
          [(-1, 0), (-1, 1), (0, 1)], [(0, 1), (1, 1)], [(2, 0), (2, -1)]]
 # --- feet from the hip (far, near) in the air
 AIR = {'push': ((1.2, 8), (-3, 8.4)), 'tuck': ((4.2, 3.6), (.4, 5.4)), 'apex': ((3.6, 5), (-1.6, 6)),
-       'fall': ((3, 6.6), (-2.6, 6.4)), 'hurt': ((5.4, 5), (2.6, 6.6)), 'slide': ((3.6, 2.6), (1.4, 7))}
+       'fall': ((3, 6.6), (-2.6, 6.4)), 'hurt': ((5.4, 5), (2.6, 6.6)), 'slide': ((3.4, 6.2), (-3.4, 4.6))}
 
 
 def lerp(a, b, t):
@@ -146,13 +146,14 @@ def swing(u):
     return lerp(a[1], b[1], u - a[0]), lerp(a[2], b[2], u - a[0])
 
 
-def cloak(source, bob, shift, lift, wave):
-    """lift: 1 = streaming behind, 0 = hanging, more = blown up. wave(u): ripple u px behind the back."""
+def cloak(source, bob, shift, lift, wave, width=18):
+    """lift: 1 = streaming behind, 0 = hanging, more = blown up. wave(u): ripple u px behind the back.
+    width: how far behind him it goes, less than 18 = pressed against a wall."""
     cloth = {(x, y): source.getpixel((x, y)) for x in range(19) for y in range(20, 36)
              if is_cloth(source.getpixel((x, y)))}
     layer = {}
-    for x in range(2, 21):
-        u = 20 - x
+    for x in range(20 - width, 21):
+        u = (20 - x) * 18 / width
         up = .36 * u * lift + min(1, u / 6) * wave(u)
         for y in range(-2, 40):
             c = cloth.get((round(18 - u / 1.18), y - bob + round(up)))
@@ -172,7 +173,7 @@ def head(shift, dy):
             if SOURCE[0].getpixel((x, y))[3]}
 
 
-def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, behind=False, tucked=False):
+def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, behind=False, tucked=False, cloak_width=18):
     """legs: ('run', 0..7), ('run', 0..7, sink), ('stand',), ('kneel',) or (a key of AIR,). near, far: fists from the shoulder.
     behind: the far arm passes in front of the belly, to the back. tucked: the cloak covers most of the near arm.
     -> the layer behind the far hand, the one in front of it, the near fist and the far fist."""
@@ -196,7 +197,7 @@ def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, be
         arm = far_arm((shoulder[0] + 1, shoulder[1]))
         outline(back, arm)
         back.update(arm)
-    put(cloak(SOURCE[0], bob, round(tilt * .4), lift, lambda u: wave * math.sin(2 * math.pi * phase + u * .55)))
+    put(cloak(SOURCE[0], bob, round(tilt * .4), lift, lambda u: wave * math.sin(2 * math.pi * phase + u * .55), cloak_width))
     far_hip = (hip[0] + 1, hip[1])
     if legs[0] == 'run':
         put(running_leg((legs[1] + 4) % 8, far_hip, False, *legs[2:]))

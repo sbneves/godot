@@ -118,9 +118,6 @@ func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dicti
 		position = surface.position if surface else from + way * reach,
 		hit = not surface.is_empty(),
 		area = cone(world, from, way, at_charge),
-		# Next to a wall, what is left of the cone is a strip along it, which looks like
-		# the spread and says nothing.
-		show_area = surface.is_empty() or absf(surface.normal.x) < 0.7 or not _has_support(surface, from, way),
 		strip = strip.transform * PackedVector2Array([
 			Vector2(-strip.left, 0), Vector2(-strip.left, -strip.height),
 			Vector2(strip.right, -strip.height), Vector2(strip.right, 0)]) if strip else PackedVector2Array(),

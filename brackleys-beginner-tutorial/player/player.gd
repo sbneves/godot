@@ -481,7 +481,7 @@ func _handle_slide(delta: float) -> void:
 	_slide_speed = move_toward(_slide_speed, maxf(stats.wall_slide_max_speed, stats.wall_slide_speed), stats.wall_slide_acceleration * delta)
 	var holding := _run_direction() == side
 	_slide_limit = move_toward(_slide_limit, minf(stats.wall_slide_hold_speed, _slide_speed) if holding else _slide_speed, SLIDE_HOLD_RATE * delta)
-	animated_sprite.flip_h = side < 0.0
+	animated_sprite.flip_h = side > 0.0  # his back to the wall
 	_dust_left -= delta
 	if _dust_left <= 0.0:
 		_dust_left = clampf(DUST_STRIDE / maxf(velocity.y, 1.0), DUST_PERIOD.x, DUST_PERIOD.y)

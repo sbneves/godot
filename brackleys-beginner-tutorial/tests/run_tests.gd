@@ -390,7 +390,8 @@ func _test_wall_slide() -> void:
 			_check(player.velocity.y > least - 0.1 and player.velocity.y < least + 0.1,
 				"%s: at the speed of the slide (%.0f px/s)" % [case, player.velocity.y])
 			_check(absf(player.global_position.x) > 93.5, "%s: against the wall (x=%.1f)" % [case, player.global_position.x])
-			_check(hero.pose() == "slide" and hero.side() == case[3], "%s: with a hand on it (%s, %s)" % [case, hero.pose(), hero.side()])
+			_check(hero.pose() == "slide" and hero.side() == -case[3], "%s: with his back to it (%s, %s)" % [case, hero.pose(), hero.side()])
+	await _wall_slide_fire(player, hero, floor_top)
 	# With acceleration (Developer menu), faster and faster up to the top speed.
 	root.get_node("Settings").set_tuning("wall_slide_acceleration", 100.0)
 	_bot_move(0.0)
@@ -470,6 +471,42 @@ func _test_wall_slide() -> void:
 	root.get_node("Settings").reset_tuning(["wall_slide_distance"] as Array[String])
 
 
+## The fire that isn't aimed goes away from the wall he slides down, even while he steers at
+## it; aimed at the wall, it goes there and he keeps his back to it.
+func _wall_slide_fire(player: CharacterBody2D, hero: Node2D, floor_top: Vector2) -> void:
+	var fire: Node2D = player.get_node("FireCaster")
+	var wind: Node2D = player.get_node("WindCaster")
+	for side: float in [1.0, -1.0]:
+		for steering: float in [0.0, side]:
+			for held in [1, 40]:
+				_bot_move(steering)
+				player.global_position = Vector2(94.0 * side, floor_top.y - 200.0)
+				player.velocity = Vector2.ZERO
+				player._slide = 0.0
+				await _wait_until(func(): return player.slide_side() == side)
+				await _frames(3)
+				fire.press()
+				await _frames(held)
+				_check(held == 1 or hero.pose() == "charge_slide" and hero.side() == -side, "charging: %s, %s" % [hero.pose(), hero.side()])
+				fire.release(Vector2.ZERO)
+				_check(await _wait_event("spell", "cast dir (%.2f, 0.00)" % -side), "wall on %s, steering %s, held %d: fire goes away from it" % [side, steering, held])
+				await _frames(2)
+				_check(player.slide_side() == side and hero.pose() == "front_slide" and hero.side() == -side, "and so does he (%s)" % hero.pose())
+				await _frames(20)
+	_bot_move(0.0)
+	for caster: Node2D in [fire, wind]:
+		player.global_position = Vector2(94.0, floor_top.y - 200.0)
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.slide_side() == 1.0)
+		await _frames(3)
+		caster.press()
+		caster.release(Vector2(1.0, 1.0))
+		_check(await _wait_event("spell", "cast dir (0.71, 0.71)"), "%s aimed at the wall goes there" % caster.name)
+		await _frames(1)
+		_check(hero.side() == -1.0 and hero.pose().begins_with("down_back"), "his back still to it (%s, %s)" % [hero.pose(), hero.side()])
+		await _frames(30)
+
+
 ## As _test_wind_climb_taps(), but each tap up to 0.35 s after he gets to the wall, or up
 ## to a second if he keeps steering at it.
 func _test_wall_slide_climb() -> void:
@@ -538,10 +575,7 @@ func _test_wind_wall_aim() -> void:
 	player._reset_jump()
 	await _frames(2)
 	_check(caster._line_dir.is_equal_approx(at_wall) and caster._line_recoil.x < 0.0, "the preview goes at the wall (%s)" % caster._line_dir)
-	_check(not caster._shows_area and caster._line_strip.is_empty(), "with no strip drawn along it")
-	player.global_position = floor_top
-	await _frames(4)
-	_check(caster._shows_area and not caster._line_area.is_empty(), "on the floor the cone is drawn")
+	_check(not caster._line_area.is_empty() and caster._line_strip.is_empty(), "with the cone drawn, cut by the wall, and not the spread")
 	caster.drop_button()
 	# Switched off in the Developer menu, straight down as before.
 	root.get_node("Settings").set_tuning("wind/wall_aim", 0.0)
