@@ -137,6 +137,8 @@ func _run() -> void:
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
+	await _scenario("movement sandbox: tapping the wind climbs the walls without aiming", _test_wind_climb_taps)
+	await _scenario("in the air by a wall, wind that is not aimed goes at it", _test_wind_wall_aim)
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
 	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
 	await _scenario("tutorial: text, enemies and gate fit in one screen", _test_tutorial_view)
@@ -324,6 +326,78 @@ func _test_wind_climb() -> void:
 		_check(await _wait_until(func(): return player.global_position.x > -4 * 16), "walks out under the walls from %.1f" % x)
 		_bot_move(0.0)
 	await _back_to_test_level()
+
+
+## Only the stick and taps on the button, each one a while after he gets to the wall.
+func _test_wind_climb_taps() -> void:
+	for late: int in [1, 6, 13]:
+		await _start(SANDBOX_MOVEMENT)
+		var player := _player()
+		var caster: Node2D = player.get_node("WindCaster")
+		player.global_position = Vector2(-8.5 * 16, -2)
+		await _wait_until(func(): return player.is_on_floor())
+		var side := 1.0
+		var top := -14 * 16.0
+		caster.press()
+		caster.release(Vector2.ZERO)
+		for i in 20:
+			_bot_move(side)
+			await _frames(9)
+			await _wait_until(func(): return player.global_position.y < top or absf(caster._default_dir().x) > 0.1, 60)
+			await _frames(late)
+			if player.global_position.y < top or player.is_on_floor():
+				break
+			caster.press()
+			caster.release(Vector2.ZERO)
+			side = -side
+		_check(player.global_position.y < top, "above the walls, %d frames late (%s)" % [late, player.global_position.round()])
+		_bot_move(0.0)
+	await _back_to_test_level()
+
+
+func _test_wind_wall_aim() -> void:
+	await _load(GAME)
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	var floor_top := _add_block(Vector2(0, -2000), Vector2(400, 16))
+	_add_block(Vector2(116, -2100), Vector2(32, 160))  # its left side at x = 100, down to 12 px over the floor
+	var at_wall := Vector2.from_angle(deg_to_rad(60.0))
+	# Gap to the wall, height over the floor, where it goes.
+	for case: Array in [[0.0, 60.0, at_wall], [8.0, 60.0, at_wall], [20.0, 60.0, Vector2.DOWN], [2.0, 0.0, Vector2.DOWN], [2.0, 10.0, Vector2.DOWN]]:
+		player.global_position = Vector2(100 - 6 - 0.1 - case[0], floor_top.y - case[1] - 0.1)
+		player.velocity = Vector2.ZERO
+		await _frames(4 if case[1] else 20)
+		if case[1]:
+			player._reset_jump()  # moved off the floor, not walked: no coyote time
+		var from := player.global_position
+		caster.press()
+		caster.release(Vector2.ZERO)
+		_check(await _wait_event("spell", "cast dir (%.2f, %.2f)" % [case[2].x, case[2].y]), "%s: from %s" % [case, from.round()])
+		await _frames(2)
+		if case[2] == at_wall:
+			_check(player.velocity.x < -60.0 and player.velocity.y < -180.0, "%s: thrown up and away (%s)" % [case, player.velocity.round()])
+		await _frames(20)
+	# Aiming always wins, and holding shows where it would go.
+	player.global_position = Vector2(93.0, floor_top.y - 60.0)
+	player.velocity = Vector2.ZERO
+	await _frames(2)
+	caster.press()
+	caster.release(Vector2.UP)
+	_check(await _wait_event("spell", "cast dir (0.00, -1.00)"), "aimed up, it goes up")
+	await _frames(20)
+	caster.press()
+	await _frames(20)
+	player.global_position = Vector2(93.0, floor_top.y - 100.0)
+	player.velocity = Vector2.ZERO
+	await _frames(3)
+	player._reset_jump()
+	await _frames(2)
+	_check(caster._line_dir.is_equal_approx(at_wall) and caster._line_recoil.x < 0.0, "the preview goes at the wall (%s)" % caster._line_dir)
+	caster.drop_button()
+	# Switched off in the Developer menu, straight down as before.
+	root.get_node("Settings").set_tuning("wind/wall_aim", 0.0)
+	_check(caster._default_dir() == Vector2.DOWN, "off: straight down")
+	root.get_node("Settings").reset_tuning(["wind/wall_aim"] as Array[String])
 
 
 ## The scenarios that load GAME directly expect level 1.
