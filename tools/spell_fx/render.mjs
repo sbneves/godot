@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire and the cone of the wind into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind and the death of the slimes into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -11,12 +11,14 @@
 // of the splash, because the drawing shows the area that the spell affects.
 // The sizes, MARGIN and FPS are also in the game, change both: RADII in
 // player/spell_blast.gd, LENGTHS and HALF_ANGLES in player/wind_cone.gd and
-// REACHES and SPLASH_HEIGHT (HEIGHT) in player/wind_splash.gd.
+// REACHES and SPLASH_HEIGHT (HEIGHT) in player/wind_splash.gd. For the slimes (SLIME),
+// the cells and origins are in enemies/slime/slime_splat.gd and slime_drops.gd.
 
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
+import * as slime from "./slime_death.mjs";
 import * as windCone from "./wind_cone.mjs";
 import * as windSplash from "./wind_splash.mjs";
 
@@ -25,6 +27,14 @@ const LENGTHS = [36, 48, 60, 72, 84, 96];
 const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
 const REACHES = [18, 26, 38, 52];
 const SPLASH_HEIGHT = 0.4;
+// Cell and origin of each part of the death of a slime, and what its rows are.
+const SLIME = {
+  burst: { width: 64, height: 36, x: 32, y: 35, rows: [5, 8] }, // seeds: as many different bursts
+  melt: { width: 32, height: 28, x: 16, y: 27, rows: [10] },
+  drop: { width: 14, height: 14, x: 7, y: 7, rows: slime.DROPS },
+  splat: { width: 16, height: 8, x: 8, y: 7, rows: slime.DROPS },
+  drip: { width: 8, height: 24, x: 0, y: 7, rows: slime.DROPS },
+};
 const MARGIN = 1;
 const FPS = 30;
 
@@ -89,7 +99,16 @@ const splash = (effect) => sheet(effect.duration, REACHES.map((half) => ({
   make: () => effect.create(fx, half, half * SPLASH_HEIGHT),
 })));
 
-for (const [name, png] of [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)]]) {
+const slimePart = (part) => {
+  const { rows, ...cell } = SLIME[part];
+  return sheet(slime[part].duration, rows.map((row) => ({
+    ...cell, inside: () => true, make: () => slime[part].create(fx, row),
+  })));
+};
+
+const sheets = [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)]];
+for (const part of Object.keys(SLIME)) sheets.push([`slime_${part}`, slimePart(part)]);
+for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);
   writeFileSync(file, png);
   console.log(`${file}  ${(png.length / 1024).toFixed(0)} KB`);

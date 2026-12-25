@@ -21,7 +21,7 @@ components/  peças reutilizáveis por qualquer cena
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
   enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
-  slime/           o slime (movimento, reações e as gotas da morte, slime_splat.gd)
+  slime/           o slime (movimento, reações, e a morte: slime_splat.gd e slime_drops.gd)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases

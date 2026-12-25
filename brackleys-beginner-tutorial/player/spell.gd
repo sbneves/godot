@@ -162,6 +162,7 @@ func apply_tuning() -> void:
 
 ## What the aim preview shows of a cast from `from` toward `way`:
 ## - `position` and `hit`: where it ends, and whether something stops it there.
+## - `target`: the enemy it stops at, or null.
 ## - `area`: the outline of what it affects, a tip and its far side; empty = a
 ##   circle of blast_radius() around `position`.
 ## - `strip`: the outline of what it also affects along the surface it meets, if
@@ -169,7 +170,7 @@ func apply_tuning() -> void:
 ## - `recoil`: the speed it would throw the knight at (zero = it wouldn't).
 func aim(world: World2D, from: Vector2, way: Vector2, _at_charge: float) -> Dictionary:
 	var path := trace(world, from, way, muzzle + speed * lifetime, hit_radius)
-	return {position = path.position, hit = path.hit, area = PackedVector2Array(),
+	return {position = path.position, hit = path.hit, target = path.target, area = PackedVector2Array(),
 		strip = PackedVector2Array(), recoil = Vector2.ZERO}
 
 

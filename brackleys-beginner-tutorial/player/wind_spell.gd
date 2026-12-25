@@ -108,6 +108,7 @@ func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dicti
 		strip = strip.transform * PackedVector2Array([
 			Vector2(-strip.left, 0), Vector2(-strip.left, -strip.height),
 			Vector2(strip.right, -strip.height), Vector2(strip.right, 0)]) if strip else PackedVector2Array(),
+		target = null,
 		recoil = _recoil(surface, from, way, at_charge),
 	}
 
