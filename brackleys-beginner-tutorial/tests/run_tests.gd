@@ -79,6 +79,8 @@ func _run() -> void:
 	await _scenario("touch controls can be moved and resized", _test_touch_edit)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
+	await _scenario("auto-aim: unaimed fire goes to the nearest enemy it can hit", _test_auto_aim)
+	await _scenario("auto-aim: the option is in the pause menu and kept", _test_auto_aim_option)
 	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
 	await _scenario("spell knocks the slime back and flashes it red", _test_slime_knockback)
 	await _scenario("wind button: tap casts down, dragging out aims, no jump", _test_wind_button)
@@ -1061,6 +1063,97 @@ func _test_fire_button() -> void:
 	await _frames(10)
 	_check(not caster.is_aiming() and _cast_count() - before == 4, "pause drops the aim")
 	_check(not button.get_node("Ring").visible, "pause hides the disc")
+
+
+## Three still slimes far from the level: one near on the right, one farther up on
+## the left and one behind a wall, the nearest of all.
+func _test_auto_aim() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var player := _player()
+	var fire: Node2D = player.get_node("FireCaster")
+	var start := _add_block(Vector2(0, -2000), Vector2(1000, 16))
+	var slimes := _level().get_node("Enemies").get_children().filter(func(e): return "speed" in e)
+	var near: Node2D = slimes[0]
+	var far: Node2D = slimes[1]
+	var hidden: Node2D = slimes[2]
+	for slime: Node2D in [near, far, hidden]:
+		slime.speed = 0.0
+	near.global_position = start + Vector2(70, 0)
+	far.global_position = _add_block(start + Vector2(-90, -32), Vector2(24, 8))
+	hidden.global_position = _add_block(start + Vector2(0, -52), Vector2(40, 8))
+	player.global_position = start
+	player.velocity = Vector2.ZERO
+	player.get_node("Camera2D").limit_top = -10000000
+	await _frames(60)  # the camera catches up
+	var to := func(slime: Node2D) -> Vector2:
+		return (slime.global_position + Vector2(0, -6) - fire.global_position).normalized()
+	fire.sprite.flip_h = true
+	_check(fire.cast_direction() == Vector2.LEFT, "off: the way he faces")
+	settings.set_fire_auto_aim(true)
+	_check(fire.cast_direction().is_equal_approx(to.call(near)), "the nearest that isn't behind a wall")
+	_check(player.get_node("WindCaster").cast_direction() == Vector2.DOWN, "the wind still goes down")
+
+	# Quick: a key and the touch button.
+	await _tap_action("attack")
+	_check(await _wait_event("spell", "burst at") and "hit 1" in events[cursor - 1][1], "quick fire hits")
+	_check(near.health == near.max_health - 1, "the near slime was hit")
+	await _wait_until(func(): return not near.is_stunned())
+	near.global_position = start + Vector2(70, 0)
+	fire.sprite.flip_h = true
+	await _frames(25)
+	fire.press()
+	fire.release(Vector2.ZERO)
+	_check(await _wait_event("spell", "cast dir") and _cast_dir(events[cursor - 1][1]).x > 0.9, "touch tap: to the slime")
+	await _wait_until(func(): return near.health == near.max_health - 2)
+	await _wait_until(func(): return not near.is_stunned())
+
+	# Aiming by hand wins.
+	await _frames(25)
+	_press_vector("aim", Vector2.UP)
+	await _frames(3)
+	_check(fire.cast_direction() == Vector2.UP, "the player's aim wins")
+	_press_vector("aim", Vector2.ZERO)
+	await _frames(40)
+
+	# Charging: the line follows the target, which changes when the near one goes.
+	Input.action_press("attack")
+	await _frames(30)
+	_check(fire.shows_line() and fire._line_dir.is_equal_approx(to.call(near)), "the line shows the target")
+	near.global_position = start + Vector2(400, 0)  # off the screen
+	await _frames(50)
+	_check(fire._line_hits and fire._line_dir.angle_to(to.call(far)) < -0.01,
+		"off the screen it doesn't count: the far one, over the edge that covers its middle")
+	cursor = events.size()
+	Input.action_release("attack")
+	_check(await _wait_event("spell", "burst at"), "charged fire bursts")
+	_check(far.is_dead or far.health < far.max_health, "the far slime was hit")
+
+	# Nobody to hit: the way he faces.
+	far.global_position = start + Vector2(-400, 0)
+	await _frames(25)
+	fire.sprite.flip_h = false
+	_check(fire.cast_direction() == Vector2.RIGHT, "nobody in reach: ahead")
+	settings.load_settings()
+
+
+func _test_auto_aim_option() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	await _tap_action("pause")
+	var menu := current_scene.get_node("PauseMenu")
+	menu.get_node("CenterContainer/VBoxContainer/OptionsButton").pressed.emit()
+	var button: Button = menu.get_node("%AutoAimButton")
+	_check(button.text == "Fire Auto-Aim: Off" and not settings.fire_auto_aim, "off by default")
+	button.button_pressed = true
+	_check(button.text == "Fire Auto-Aim: On" and settings.fire_auto_aim, "switched on")
+	menu.get_node("%BackButton").pressed.emit()
+	_check(await _wait_event("settings", "saved"), "saved on back")
+	await _load(GAME)
+	button = current_scene.get_node("PauseMenu").get_node("%AutoAimButton")
+	_check(settings.fire_auto_aim and button.button_pressed and button.text == "Fire Auto-Aim: On", "kept after a reload")
+	button.button_pressed = false
+	_check(not settings.fire_auto_aim, "switched off")
 
 
 func _test_wind_button() -> void:
@@ -2344,6 +2437,20 @@ func _test_mouse_click() -> void:
 	await _frames(3)
 	_mouse_button(at, MOUSE_BUTTON_LEFT, false)
 	_check(await _wait_event("spell", "cast dir (0.00, 1.00) Wind"), "left click: wind down")
+	# With auto-aim, a quick click goes to the enemy, not to the cursor.
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(30)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	slime.global_position = player.global_position + Vector2(-60, 0)
+	root.get_node("Settings").set_fire_auto_aim(true)
+	await _frames(3)
+	_mouse_move(at)
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, true)
+	await _frames(3)
+	_mouse_button(at, MOUSE_BUTTON_RIGHT, false)
+	_check(await _wait_event("spell", "cast dir") and _cast_dir(events[cursor - 1][1]).x < -0.9, "auto-aim: to the slime")
+	root.get_node("Settings").load_settings()
 
 
 func _test_mouse_drag() -> void:

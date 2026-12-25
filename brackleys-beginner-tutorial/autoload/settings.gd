@@ -1,6 +1,6 @@
 extends Node
 ## Player preferences (autoload `Settings`): music and effects volume, the
-## position and size of each on-screen touch control, and the Developer menu's
+## position and size of each on-screen touch control, the fire's auto-aim, and the Developer menu's
 ## movement and spell changes and FPS counter. Saved to
 ## user://settings.cfg (on the Web the browser keeps it in IndexedDB), so they
 ## survive reloads.
@@ -8,6 +8,7 @@ extends Node
 signal touch_layout_changed
 signal tuning_changed
 signal show_fps_changed
+signal fire_auto_aim_changed
 
 const PATH := "user://settings.cfg"
 ## Saved offsets are relative to the default spots in touch_controls.gd. Rename
@@ -22,6 +23,8 @@ var sfx_volume := 1.0
 ## Touch control name -> {"offset": Vector2, "scale": float}. The offset is
 ## measured from the control's default spot, so it follows screen rotation.
 var touch_layout := {}
+## Fire cast without aiming goes to the nearest enemy (see spell_caster.gd).
+var fire_auto_aim := false
 ## Set in Pause > Developer; only changed values are here. PlayerStats property
 ## -> number, which the player applies over player/knight.tres, or
 ## "<spell>/<property>" (such as "fire/radius") -> number, which Spell applies
@@ -100,6 +103,12 @@ func set_show_fps(value: bool) -> void:
 	show_fps_changed.emit()
 
 
+func set_fire_auto_aim(value: bool) -> void:
+	fire_auto_aim = value
+	Debug.event("settings", "fire auto-aim %s" % ("on" if value else "off"))
+	fire_auto_aim_changed.emit()
+
+
 func save() -> void:
 	Debug.event("settings", "saved music %.2f sfx %.2f touch %s" % [
 		music_volume, sfx_volume, touch_layout])
@@ -109,6 +118,7 @@ func save() -> void:
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("audio", "sfx", sfx_volume)
 	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
+	cfg.set_value("controls", "fire_auto_aim", fire_auto_aim)
 	cfg.set_value("developer", "tuning", tuning)
 	cfg.set_value("developer", "show_fps", show_fps)
 	cfg.save(PATH)
@@ -121,6 +131,7 @@ func load_settings() -> void:
 		set_sfx_volume(cfg.get_value("audio", "sfx", 1.0))
 		var layout = cfg.get_value("touch", TOUCH_LAYOUT_KEY, {})
 		touch_layout = layout if layout is Dictionary else {}
+		fire_auto_aim = cfg.get_value("controls", "fire_auto_aim", false)
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
 		tuning = saved_tuning if saved_tuning is Dictionary else {}
 		show_fps = cfg.get_value("developer", "show_fps", false)
@@ -128,9 +139,11 @@ func load_settings() -> void:
 		set_music_volume(1.0)
 		set_sfx_volume(1.0)
 		touch_layout = {}
+		fire_auto_aim = false
 		tuning = {}
 		show_fps = false
 	touch_layout_changed.emit()
+	fire_auto_aim_changed.emit()
 	tuning_changed.emit()
 	show_fps_changed.emit()
 
