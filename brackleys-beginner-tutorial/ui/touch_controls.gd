@@ -8,7 +8,7 @@ extends CanvasLayer
 ##
 ## With Settings.floating_stick on, the stick starts at its usual spot and
 ## moves to wherever the thumb lands on that half of the screen, where it stays
-## until the next touch (_float_joystick(), move_stick.gd).
+## until the next touch outside its circle (_float_joystick(), move_stick.gd).
 ##
 ## The player can move and resize every control from the pause menu
 ## (Options > Adjust Buttons), which calls start_editing(). Every direct child
@@ -103,11 +103,11 @@ func _layout() -> void:
 		_defaults[c.name] = c.position
 		c.position = _clamp_to_view(c, c.position + Settings.touch_offset(c.name))
 	# While editing, the stick keeps its own size, so it can be dragged around.
-	if Settings.floating_stick and not editing:
+	joystick.floating = Settings.floating_stick and not editing
+	if joystick.floating:
 		_float_joystick(view_size)
 	else:
 		MoveStick.spot = MoveStick.NO_SPOT
-		joystick.joystick_mode = VirtualJoystick.JOYSTICK_FIXED
 		joystick.initial_offset_ratio = Vector2(0.5, 0.5)
 	edit_overlay.queue_redraw()
 	Debug.event("touch", "layout view %s stick %s fire %s wind %s pause %s" % [
@@ -122,7 +122,6 @@ func _float_joystick(view_size: Vector2) -> void:
 	var area := Rect2(0.0, 0.0, view_size.x / 2.0, view_size.y)
 	if rest.x > area.end.x:
 		area.position.x = area.end.x
-	joystick.joystick_mode = VirtualJoystick.JOYSTICK_DYNAMIC
 	joystick.position = area.position
 	joystick.size = area.size
 	joystick.initial_offset_ratio = (rest - area.position) / area.size \

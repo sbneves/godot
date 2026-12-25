@@ -1,9 +1,10 @@
 class_name MoveStick
 extends VirtualJoystick
 ## The move stick. When it floats, its touch area is half the screen
-## (touch_controls.gd): a touch there becomes its center, which stays put during
-## the drag and after it, until the next touch. It leaves alone the touches on
-## any button in that half.
+## (touch_controls.gd): a touch there, outside the stick's circle, becomes its
+## center, which stays put during the drag and after it. A touch inside the
+## circle uses the stick where it is. It leaves alone the touches on any button
+## in that half.
 
 const NO_SPOT := Vector2(-1, -1)
 
@@ -11,11 +12,13 @@ const NO_SPOT := Vector2(-1, -1)
 ## it survives the scene reload after a death.
 static var spot := NO_SPOT
 
+var floating := false
 var _finger := -1
 
 
 ## Runs before the native code handles the same event. Changing the offset resets
-## the stick, so it is only done as a new touch begins.
+## the stick, so it is only done as a new touch begins; the native fixed mode
+## then finds the touch on the stick and takes it.
 func _gui_input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
 	if touch == null:
@@ -25,7 +28,8 @@ func _gui_input(event: InputEvent) -> void:
 			_finger = -1
 	elif _finger == -1:
 		_finger = touch.index
-		if joystick_mode == JOYSTICK_DYNAMIC:
+		var center := size * initial_offset_ratio
+		if floating and touch.position.distance_to(center) > joystick_size / 2.0:
 			spot = touch.position / size
 			initial_offset_ratio = spot
 

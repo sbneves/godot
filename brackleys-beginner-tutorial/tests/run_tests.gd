@@ -1037,7 +1037,21 @@ func _test_floating_stick() -> void:
 	await _frames(12)
 	_check(player.velocity.x == 0.0, "stops when released")
 	_check((await _stick_center(stick)).is_equal_approx(thumb), "stays where it was touched")
-	# The next touch takes it somewhere else.
+	# A touch inside its circle uses it where it is.
+	_screen_touch(thumb + Vector2(-80, 0), true)
+	await _frames(25)
+	_check(player.velocity.x == -speed, "a touch inside the circle already runs")
+	_check((await _stick_center(stick)).is_equal_approx(thumb), "and doesn't move the center")
+	_screen_drag(thumb + Vector2(60, 0))
+	await _frames(25)
+	_check(player.velocity.x == speed, "turns when dragged across the center")
+	_screen_touch(thumb + Vector2(60, 0), false)
+	_check((await _stick_center(stick)).is_equal_approx(thumb), "still there after it")
+	await _frames(12)
+	# The next touch outside takes it somewhere else, even just past the edge.
+	_screen_touch(thumb + Vector2(100, 0), true)
+	_check((await _stick_center(stick)).is_equal_approx(thumb + Vector2(100, 0)), "moves just outside the circle")
+	_screen_touch(thumb + Vector2(100, 0), false)
 	rest = Vector2(view.x * 0.2, 400.0)
 	_screen_touch(rest, true)
 	_check((await _stick_center(stick)).is_equal_approx(rest), "moves to the next touch")
