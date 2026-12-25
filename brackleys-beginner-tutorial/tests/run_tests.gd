@@ -2411,7 +2411,8 @@ func _test_slime_eye() -> void:
 			var found := false
 			for y in 28:
 				for x in 32:
-					found = found or sheet.get_pixel(x, row * 28 + y) == color
+					# The 4th drawing: in the second row the eye is half open.
+					found = found or sheet.get_pixel(3 * 32 + x, row * 28 + y) == color
 			_check(found, "%s is in row %d" % [eye, row])
 
 
