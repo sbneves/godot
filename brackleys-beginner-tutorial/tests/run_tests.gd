@@ -107,6 +107,7 @@ func _run() -> void:
 	await _scenario("the killing blow throws the slime, which pops on landing", _test_slime_death)
 	await _scenario("a hit throws the slime off ledges but not through walls", _test_slime_knockback_limits)
 	await _scenario("wind and fire throw the slime off ledges and into pits", _test_wind_ledge)
+	await _scenario("a slime killed by a spell can fall into a pit", _test_dead_fall)
 	await _scenario("a slime thrown onto a moving platform rides it", _test_slime_ride)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
 	await _scenario("hearts show the knight's health and drain", _test_hearts)
@@ -2212,6 +2213,23 @@ func _test_wind_ledge() -> void:
 	_check(not slime.is_dead, "alive after the hit")
 	_check(await _wait_event("slime", "Slime fell out", 400), "the fire throws it into the pit")
 	_check(slime.is_dead, "and the fall kills it")
+
+
+## A long fall: its broken health bar is freed before it gets to the killzone. An error here
+## (it fails the scenario) is a crash on the Web.
+func _test_dead_fall() -> void:
+	await _load(GAME)
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	_add_block(Vector2(-1000, -600), Vector2(100, 20))
+	slime.global_position = Vector2(-1045, -610)
+	await _frames(2)
+	slime.take_hit(slime.max_health, null, Vector2(-210, -160))
+	var bar: WeakRef = weakref(slime.health_bar)
+	var gone: WeakRef = weakref(slime)
+	_check(await _wait_event("slime", "Slime fell out", 400), "falls out of the level")
+	_check(bar.get_ref() == null, "after its health bar is gone")
+	_check(await _wait_until(func(): return gone.get_ref() == null, 60), "and is freed")
 
 
 func _test_slime_ride() -> void:

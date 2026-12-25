@@ -39,6 +39,10 @@ Cada publicação envia, com `publish_files`, os 9 arquivos de `build/web/`: `in
 - O preset "Web" em `export_presets.cfg` é **single-threaded** (`variant/thread_support=false`): a hospedagem não envia os cabeçalhos de cross-origin isolation exigidos pela versão com threads.
 - O projeto usa o renderer Forward Plus no desktop; na Web o Godot usa Compatibility automaticamente.
 
+### Crash na Web por nó já liberado
+
+Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Godot do computador, mas **na build Web fecha o jogo** (`call_indirect to a signature that does not match`, sem dizer onde). Antes de usar um nó guardado que se apaga sozinho, confira `is_instance_valid()`. Para achar um caso desses, exporte com `--export-debug`: o console do navegador diz o arquivo e a linha.
+
 ### Desempenho na Web
 
 - O primeiro uso de um shader ou de um som trava o jogo por um instante (medido: 100 a 165 ms). O autoload `Warmup` (`autoload/warmup.gd`) usa todos uma vez, escondido atrás do menu: **ao criar um shader, tipo de partícula ou som de efeito novo, acrescente-o lá**.
