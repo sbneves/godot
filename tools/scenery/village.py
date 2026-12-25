@@ -84,6 +84,14 @@ def panes(lit):
     return W
 
 
+def lamp_post(R, F, x, y, side):
+    """The post goes on R and the flame on F. Light it up with lamp() once everything is drawn."""
+    for i in range(43): R.put(R.box(x - side * (i // 16), y - i - 1, x - side * (i // 16) + 2, y - i), .3)
+    top, lx = x - side * 2, x + side * FLAME[0]
+    R.put(R.box(min(top, lx), y - 44, max(top, lx) + 2, y - 42), .34); R.put(R.box(lx - 2, y - 40, lx + 4, y - 31), .12); R.put(R.box(lx - 1, y - 42, lx + 3, y - 40), .34)
+    F.put(F.box(lx - 1, y - 39, lx + 3, y - 32), .7); F.put(F.box(lx, y - 37, lx + 2, y - 33), 1)
+
+
 def background():
     canvas(WIDTH, 300)
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
@@ -222,11 +230,7 @@ def ground():
     F = Layer(FLAMES, 1)
     ys, xs = np.where(lit)
     for x, h, side in LAMPS:
-        y = y_of(h)
-        for i in range(43): R.put(R.box(x - side * (i // 16), y - i - 1, x - side * (i // 16) + 2, y - i), .3)
-        top, lx = x - side * 2, x + side * FLAME[0]
-        R.put(R.box(min(top, lx), y - 44, max(top, lx) + 2, y - 42), .34); R.put(R.box(lx - 2, y - 40, lx + 4, y - 31), .12); R.put(R.box(lx - 1, y - 42, lx + 3, y - 40), .34)
-        F.put(F.box(lx - 1, y - 39, lx + 3, y - 32), .7); F.put(F.box(lx, y - 37, lx + 2, y - 33), 1)
+        lamp_post(R, F, x, y_of(h), side)
     for x, h, side in LAMPS:
         for L, power in ((R, .62), (P, .75)): L.lamp(x + side * FLAME[0], y_of(h) - FLAME[1], 72, power)
     for x, y in {(int(x) // 24 * 24 + 12, int(y) // 24 * 24 + 12) for x, y in zip(xs, ys)}: R.lamp(x, y, 24, .28)

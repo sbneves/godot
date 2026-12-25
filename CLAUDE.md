@@ -145,6 +145,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 ## Tutorial
 
 - `levels/tutorial.tscn` é a primeira fase de `LEVELS` (pedido do dono), com os textos **em português** e um trecho por mecânica: andar; vento rápido (degraus de 2 tiles); vento carregado (parede de 5 tiles); fogo rápido (um inimigo do outro lado de uma vala, que não alcança o cavaleiro); fogo carregado (grupo de 4); mira (chão plano, com um inimigo parado numa plataforma alta de cada lado, a 3 e 4 tiles de altura); vento carregado na diagonal para baixo (vãos de 8 tiles).
+- **Visual** (pedido do dono: o tutorial e as sandboxes no estilo das fases): o tutorial usa o luar da fase 1; a sandbox de combate, a catedral da fase 2; a de movimento, a vila da fase 3, com os fundos e a `light` dessas fases. O terreno e o desenho das três vêm de `tools/scenery/training.py`: mude o mapa lá e rode; não edite a camada `Ground` nem os `.png`. No tutorial há dois desenhos (`RuinsPicture` e `GroundPicture`), porque os portões ficam entre eles.
 - Portões (`objects/gate.tscn`) só abrem quando os inimigos do trecho morrem. Não há morte por queda: toda vala tem saída.
 - Nos trechos com portão, texto, inimigos e portão cabem na mesma tela vista da plataforma do texto (pedido do dono): portão a uns 8 tiles da beirada (ou do meio, no trecho da mira). O teste "fit in one screen" confere.
 - Os 8 tiles dos vãos finais e o teto 5 tiles acima deles são calculados: o vento carregado reto para baixo, o rápido e o pulo do teclado não atravessam. Ao mudar os valores do vento, rode os testes "tutorial: ...".
@@ -158,7 +159,8 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 - Sandboxes são fases de teste, fora da sequência do jogo (nunca aparecem como "Next Level"):
   - `levels/sandbox_combat.tscn`: caixa fechada com plataformas que se atravessam por baixo; `enemies/enemy_spawner.gd` cria um slime no piso a cada 3 s, longe do cavaleiro, até 30 vivos.
   - `levels/sandbox_movement.tscn`: plataformas em distâncias e alturas variadas (numeradas em tiles), sem inimigos e sem morte: há chão em toda a fase. Os vãos de 6 e 7 tiles ficam no limite ou além do pulo atual de propósito, para testar valores do menu Developer.
-- Nas sandboxes, os tiles de ponte com alternativa 1 são plataformas de mão única.
+- Na sandbox de combate, os tiles de ponte com alternativa 1 (camada `Bridges`, invisível) são plataformas de mão única. As prateleiras que se veem são pintadas a partir de `SHELVES` em `training.py`: mude os dois (há um teste).
+- Os lampiões da sandbox de movimento estão em `LAMPS` (`training.py`) e nos nós `Lamp` da cena, como na fase 3.
 
 ## Observações
 

@@ -10,16 +10,18 @@ TILE = (6, 1)                             # any solid tile of world_tiles.tres: 
 
 class Stage:
     """The ground of a level. terrain: from tile, to tile, height in tiles; the top of height 0 is y = 32.
-    bridge: stretches only 2 tiles thick. bottom: the row where the ground ends. top: y of the top row of the picture."""
+    bridge: stretches only 2 tiles thick. bottom: the row where the ground ends. top: y of the top row of the picture.
+    blocks: what hangs in the air: from tile, to tile, from row, to row. left: the tile where the picture begins."""
 
-    def __init__(s, level, terrain, bridge, bottom, top):
-        s.level, s.terrain, s.bridge, s.bottom, s.top = level, terrain, bridge, bottom, top
+    def __init__(s, level, terrain, bridge, bottom, top, blocks=(), left=0):
+        s.level, s.terrain, s.bridge, s.bottom, s.top, s.blocks, s.left = level, terrain, bridge, bottom, top, blocks, left
 
     def cells(s):
         out = set()
         for a, b, h in s.terrain:
             rows = 2 if (a, b) in s.bridge else 99
             out |= {(x, y) for x in range(a, b) for y in range(2 - h, min(s.bottom, 2 - h + rows))}
+        for a, b, c, d in s.blocks: out |= {(x, y) for x in range(a, b) for y in range(c, d)}
         return out
 
     def y_of(s, h):
@@ -35,7 +37,9 @@ class Stage:
 
     def solid(s):
         out = np.zeros((pix.H, pix.WW), bool)
-        for x, y in s.cells(): out[max(y * 16 - s.top, 0):y * 16 + 16 - s.top, x * 16:x * 16 + 16] = True
+        for x, y in s.cells():
+            X = (x - s.left) * 16
+            if X >= 0: out[max(y * 16 - s.top, 0):max(y * 16 + 16 - s.top, 0), X:X + 16] = True
         return out
 
     def darkness(s, solid, colour):

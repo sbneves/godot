@@ -14,6 +14,8 @@ const LEVEL_1 := "res://levels/level_01.tscn"
 const LEVEL_2 := "res://levels/level_02.tscn"
 const LEVEL_3 := "res://levels/level_03.tscn"
 const LEVEL_4 := "res://levels/level_04.tscn"
+const SANDBOX_COMBAT := "res://levels/sandbox_combat.tscn"
+const SANDBOX_MOVEMENT := "res://levels/sandbox_movement.tscn"
 ## The first level the game had. Not in the game anymore: most scenarios count on its ground,
 ## slimes and coins, so that the levels can change without breaking them.
 const TEST_LEVEL := "res://tests/test_level.tscn"
@@ -135,7 +137,8 @@ func _run() -> void:
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
-	await _scenario("lamps light the hero and the enemies, where they are painted", _test_lamps)
+	for level: Array in [["level 3", LEVEL_3], ["movement sandbox", SANDBOX_MOVEMENT]]:
+		await _scenario("%s: lamps shine where they are painted" % level[0], _test_lamps.bind(level[1]))
 	for level: Array in [["level 1", LEVEL_1], ["level 2", LEVEL_2], ["level 3", LEVEL_3], ["level 4", LEVEL_4]]:
 		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
@@ -145,6 +148,10 @@ func _run() -> void:
 		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false, charged))
 		await _scenario("%s can be played with %s wind instead of jumps" % [level[0], "quick and charged" if charged else "quick"],
 			_test_playthrough.bind(level[1], true, charged))
+	for level: Array in [["tutorial", TUTORIAL], ["combat sandbox", SANDBOX_COMBAT], ["movement sandbox", SANDBOX_MOVEMENT]]:
+		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
+		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
+		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
 	await _scenario("level 4: every coin can be picked up, however he arrives", _test_coins_in_reach)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
@@ -178,7 +185,7 @@ func _test_menu_levels() -> void:
 
 
 func _test_sandbox_combat() -> void:
-	game_state.start_level("res://levels/sandbox_combat.tscn")
+	game_state.start_level(SANDBOX_COMBAT)
 	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
 	await _frames(2)
 	var player := _player()
@@ -223,6 +230,13 @@ func _test_sandbox_combat() -> void:
 		Input.action_release("jump")
 		_check(player.is_on_floor() and absf(player.global_position.y - step[2]) < 1.0,
 			"jumps from %d to %d (y=%.1f)" % [step[1], step[2], player.global_position.y])
+	# They are painted where he stands.
+	var bridges: TileMapLayer = _level().get_node("Tiles/Bridges")
+	var sprite: Sprite2D = _level().get_node("GroundPicture")
+	var picture := sprite.texture.get_image()
+	for cell in bridges.get_used_cells():
+		var at := Vector2i(bridges.to_global(bridges.map_to_local(cell)) - sprite.global_position) - Vector2i(0, 6)
+		_check(picture.get_pixelv(at).get_luminance() > 0.2 and picture.get_pixelv(at - Vector2i(0, 1)).get_luminance() < 0.6, "shelf painted at %s" % cell)
 	# Closed on every side.
 	var center := Vector2(256, -20)
 	for dir: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
@@ -232,7 +246,7 @@ func _test_sandbox_combat() -> void:
 
 
 func _test_sandbox_movement() -> void:
-	game_state.start_level("res://levels/sandbox_movement.tscn")
+	game_state.start_level(SANDBOX_MOVEMENT)
 	_check(await _wait_event("scene", "game.tscn"), "game scene loaded")
 	await _frames(2)
 	var player := _player()
@@ -2897,7 +2911,7 @@ func _test_tutorial_keyboard() -> void:
 ## With `wind` it never jumps: it shoots quick wind at the ground, the only way up
 ## on touch.
 ## Every tile that he can touch is drawn, and nothing that looks like the slab he walks on
-## is over the gaps: tools/scenery/moonlight.py, cathedral.py and village.py make both from the same map.
+## is over the gaps: tools/scenery/moonlight.py and the others make both from the same map.
 func _test_level_picture(path: String) -> void:
 	await _start(path)
 	var ground: TileMapLayer = _level().get_node("Ground")
@@ -2908,12 +2922,14 @@ func _test_level_picture(path: String) -> void:
 	var missing := 0
 	for cell in ground.get_used_cells():
 		var at := Vector2i(ground.to_global(ground.map_to_local(cell)) - sprite.global_position)
+		if at.x < 0 or at.x >= picture.get_width():  # past the limits of the camera
+			continue
 		if picture.get_pixelv(at).a < 1.0:
 			missing += 1
 	_check(ground.get_used_cells().size() > 500 and missing == 0, "%d tiles without a picture" % missing)
 	var pale := 0
-	for x in range(int(ground.get_used_rect().end.x)):
-		for y in range(-6, 6):
+	for x in range(int(_level().camera_limit_right / 16.0)):
+		for y in range(ground.get_used_rect().position.y + 1, 6):
 			var cell := Vector2i(x, y)
 			if ground.get_cell_source_id(cell) >= 0 and ground.get_cell_source_id(cell + Vector2i.UP) < 0:
 				var corner := Vector2i(cell * 16) - Vector2i(sprite.position)
@@ -2946,8 +2962,8 @@ func _test_backdrops(path: String) -> void:
 	await _back_to_test_level()
 
 
-func _test_lamps() -> void:
-	await _start(LEVEL_3)
+func _test_lamps(path: String) -> void:
+	await _start(path)
 	var hero: Node2D = _player().get_node("AnimatedSprite2D/Hero")
 	var sprite: Sprite2D = _level().get_node("GroundPicture")
 	var picture := sprite.texture.get_image()
@@ -2966,8 +2982,8 @@ func _test_lamps() -> void:
 		var place: Vector2 = hero.material.get_shader_parameter("lamp_place")
 		_check(hero.material.get_shader_parameter("lamp_glow").x > 0.0, "it shines on him")
 		_check(place.x > 5.0 and place.y < -10.0, "in front of him, above, looking to %d (%s)" % [side, place])
-	var enemy: Node2D = get_nodes_in_group("enemies")[0]
-	_check(enemy.get_node("AnimatedSprite2D").material.get_shader_parameter("lamp_glow").x > 0.0, "and on the enemies")
+	for enemy in get_nodes_in_group("enemies").slice(0, 1):
+		_check(enemy.get_node("AnimatedSprite2D").material.get_shader_parameter("lamp_glow").x > 0.0, "and on the enemies")
 	await _back_to_test_level()
 
 
@@ -3051,10 +3067,9 @@ func _test_level_light(path: String) -> void:
 	# The shader knows his body from the hands and effects by the size of the sheet.
 	for sheet: Texture2D in hero.TEXTURES:
 		_check(sheet == hero.BODY or sheet.get_size() != hero.BODY.get_size(), "his body has a size of its own")
-	await _start(TUTORIAL)
+	await _back_to_test_level()
 	_check(_player().get_node("AnimatedSprite2D/Hero").material == null, "no light in a level without it")
 	_check(get_nodes_in_group("enemies")[0].get_node("AnimatedSprite2D").material.get_shader_parameter("has_light") != true, "nor on its enemies")
-	await _back_to_test_level()
 
 
 func _start(path: String) -> void:
