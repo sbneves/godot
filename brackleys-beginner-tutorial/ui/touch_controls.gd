@@ -6,6 +6,10 @@ extends CanvasLayer
 ## pause_menu.gd need no changes. The controls only show when a touchscreen is
 ## present.
 ##
+## With Settings.floating_stick on, the stick starts at its usual spot and
+## moves to wherever the thumb lands on that half of the screen, where it stays
+## until the next touch outside its circle (_float_joystick(), move_stick.gd).
+##
 ## The player can move and resize every control from the pause menu
 ## (Options > Adjust Buttons), which calls start_editing(). Every direct child
 ## that is a VirtualJoystick or TouchScreenButton is adjustable; the result is
@@ -23,7 +27,7 @@ const AIM_FROM_RIGHT := 333.0
 const JUMP_FROM_RIGHT := 132.0
 const SCALE_STEP := 0.1
 
-@onready var joystick: VirtualJoystick = $Joystick
+@onready var joystick: MoveStick = $Joystick
 ## Named Aim and Jump because saved layouts use the node names.
 @onready var fire_button: TouchScreenButton = $Aim
 @onready var wind_button: TouchScreenButton = $Jump
@@ -53,6 +57,7 @@ func _ready() -> void:
 	edit_overlay.draw.connect(_draw_edit_overlay)
 	get_viewport().size_changed.connect(_layout)
 	Settings.touch_layout_changed.connect(_layout)
+	Settings.floating_stick_changed.connect(_layout)
 	_layout()
 	Debug.event("touch", "touchscreen %s" % DisplayServer.is_touchscreen_available())
 
@@ -97,9 +102,30 @@ func _layout() -> void:
 	for c in adjustable_controls():
 		_defaults[c.name] = c.position
 		c.position = _clamp_to_view(c, c.position + Settings.touch_offset(c.name))
+	# While editing, the stick keeps its own size, so it can be dragged around.
+	joystick.floating = Settings.floating_stick and not editing
+	if joystick.floating:
+		_float_joystick(view_size)
+	else:
+		MoveStick.spot = MoveStick.NO_SPOT
+		joystick.initial_offset_ratio = Vector2(0.5, 0.5)
 	edit_overlay.queue_redraw()
 	Debug.event("touch", "layout view %s stick %s fire %s wind %s pause %s" % [
 		view_size, joystick.position, fire_button.position, wind_button.position, pause_button.position])
+
+
+## Grows the stick's touch area to the half of the screen it is on, still
+## drawing it where the last touch left it, or where the player put it. The other buttons stay out of
+## that area (move_stick.gd).
+func _float_joystick(view_size: Vector2) -> void:
+	var rest := joystick.position + joystick.size / 2.0
+	var area := Rect2(0.0, 0.0, view_size.x / 2.0, view_size.y)
+	if rest.x > area.end.x:
+		area.position.x = area.end.x
+	joystick.position = area.position
+	joystick.size = area.size
+	joystick.initial_offset_ratio = (rest - area.position) / area.size \
+		if MoveStick.spot == MoveStick.NO_SPOT else MoveStick.spot
 
 
 func control_size(c: CanvasItem) -> Vector2:
@@ -138,6 +164,7 @@ func start_editing() -> void:
 	# Disabled nodes still draw but stop pressing their actions.
 	for c in adjustable_controls():
 		c.process_mode = Node.PROCESS_MODE_DISABLED
+	_layout()
 	_selected = wind_button
 	edit_bar.show()
 	edit_overlay.show()
@@ -155,6 +182,7 @@ func finish_editing() -> void:
 		c.process_mode = Node.PROCESS_MODE_INHERIT
 	edit_bar.hide()
 	edit_overlay.hide()
+	_layout()
 	Settings.save()
 	Debug.event("touch", "edit layout finished")
 	editing_finished.emit()
