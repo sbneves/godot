@@ -1,12 +1,9 @@
 extends Node2D
-## A slime that pops (see slime.gd): it bursts into a crown of goo, and its eye falls
+## An enemy of goo that pops (see goo_enemy.gd): it bursts into a crown of goo, and its face falls
 ## back and sinks in the puddle, which bubbles and dries up. The drops that fly off are
 ## in slime_drops.gd. Only a visual; it frees itself. Its origin is on the ground.
-## The sheets are made by tools/spell_fx/render.mjs, which has the same cells, origins and FPS.
+## The sheets (Goo.SHEETS) are made by tools/spell_fx/render.mjs, which has the same cells, origins and FPS.
 
-const BURST := preload("res://assets/sprites/slime_burst.png")  # one row per variation
-const MELT := preload("res://assets/sprites/slime_melt.png")
-const TEXTURES: Array[Texture2D] = [BURST, MELT]
 const BURST_CELL := Vector2(72.0, 42.0)
 const MELT_CELL := Vector2(40.0, 34.0)
 ## Height of the origin in both cells, from the bottom. Sideways it is in the middle.
@@ -16,11 +13,15 @@ const FPS := 30.0
 const EYE_HALF := 6.0
 const WORLD_MASK := 1
 
+## Whose goo it is, one of Goo.SHEETS. The burst has one row per variation.
+var goo := &"slime"
 ## Drawn facing left, like the slime was.
 var mirrored := false
 ## The moving platform it is on, if any.
 var ride: Node2D
 var _ride_offset := Vector2.ZERO
+var _burst: Texture2D
+var _melt: Texture2D
 var _age := 0.0
 var _variation := 0
 ## How far there is ground to each side.
@@ -31,6 +32,8 @@ var _open: Array[Rect2] = []
 
 
 func _ready() -> void:
+	_burst = Goo.SHEETS[goo].burst
+	_melt = Goo.SHEETS[goo].melt
 	z_index = 1  # in front of the ground
 	material = ShaderMaterial.new()
 	material.shader = Enemy.FLASH_SHADER
@@ -38,7 +41,7 @@ func _ready() -> void:
 		Level.current_light.apply(material)
 	if ride:
 		_ride_offset = global_position - ride.global_position
-	_variation = randi() % int(BURST.get_height() / BURST_CELL.y)
+	_variation = randi() % int(_burst.get_height() / BURST_CELL.y)
 	_left = _ground(-1.0)
 	_right = _ground(1.0)
 	if _left + _right > 0.0:
@@ -61,7 +64,7 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
-	if frame() >= MELT.get_width() / MELT_CELL.x:
+	if frame() >= _melt.get_width() / MELT_CELL.x:
 		queue_free()
 	if Level.current_light:
 		Lamp.light(self, material)  # the lights can move and go out
@@ -74,11 +77,11 @@ func frame() -> int:
 
 func _draw() -> void:
 	if _left + _right > 0.0:
-		_draw_part(MELT, MELT_CELL, Vector2(frame(), 0.0),
+		_draw_part(_melt, MELT_CELL, Vector2(frame(), 0.0),
 			Rect2(-_left, BELOW - MELT_CELL.y, _left + _right, MELT_CELL.y))
-	if frame() < BURST.get_width() / BURST_CELL.x:
+	if frame() < _burst.get_width() / BURST_CELL.x:
 		for part in _open:
-			_draw_part(BURST, BURST_CELL, Vector2(frame(), _variation), part)
+			_draw_part(_burst, BURST_CELL, Vector2(frame(), _variation), part)
 
 
 ## Draws the `part` (from the origin) of the image in a cell of a sheet.

@@ -4,6 +4,10 @@
 [ext_resource type="TileSet" path="res://levels/world_tiles.tres" id="2_tiles"]
 [ext_resource type="Script" path="res://enemies/enemy_spawner.gd" id="3_spawner"]
 [ext_resource type="PackedScene" uid="uid://br2hmnue5oqby" path="res://enemies/slime/slime.tscn" id="4_slime"]
+[ext_resource type="PackedScene" path="res://enemies/maw/maw.tscn" id="4_maw"]
+[ext_resource type="PackedScene" path="res://enemies/bones/bones.tscn" id="4_bones"]
+[ext_resource type="PackedScene" path="res://enemies/tar/tar.tscn" id="4_tar"]
+[ext_resource type="PackedScene" path="res://enemies/wraith/wraith.tscn" id="4_wraith"]
 [ext_resource type="Script" path="res://levels/backdrop.gd" id="backdrop"]
 [ext_resource type="Script" path="res://levels/level_light.gd" id="light"]
 [ext_resource type="Texture2D" path="res://assets/scenery/cathedral/sky.png" id="sky"]
@@ -21,7 +25,7 @@ moon_color = Color(0.753, 0.816, 0.722, 1)
 moon_strength = 0.8
 
 [node name="SandboxCombat" type="Node2D"]
-editor_description = "Test level, not part of the game: a closed box where slimes keep spawning."
+editor_description = "Test level, not part of the game: a closed box where enemies keep spawning. The pause menu chooses which."
 script = ExtResource("1_level")
 light = SubResource("Light")
 platform_skin = ExtResource("platform")
@@ -79,5 +83,5 @@ tile_set = ExtResource("2_tiles")
 [node name="EnemySpawner" type="Marker2D" parent="Enemies"]
 position = Vector2(16, 0)
 script = ExtResource("3_spawner")
-enemy_scene = ExtResource("4_slime")
+enemy_scenes = Array[PackedScene]([ExtResource("4_slime"), ExtResource("4_maw"), ExtResource("4_bones"), ExtResource("4_tar"), ExtResource("4_wraith")])
 width = 480.0

@@ -20,8 +20,12 @@ components/  peças reutilizáveis por qualquer cena
   level_light.gdshaderinc   a luz da fase, usada pelos shaders dos personagens
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
-  enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
-  slime/           o slime (movimento, reações, e a morte: slime_splat.gd e slime_drops.gd)
+  enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos, de um tipo ou de todos
+  goo_enemy.gd     GooEnemy: inimigo de gosma, com a morte que estoura; goo.gd (Goo) tem as imagens de cada um
+  hunter.gd        Hunter: base dos que atacam (vê o cavaleiro, avisa, ataca, descansa)
+  foe_effect.gd    FoeEffect: toca um efeito pequeno uma vez (mordida, osso quebrando, fumaça)
+  slime/           o slime; aqui estão também slime_splat.gd e slime_drops.gd, a gosma de todos
+  maw/, bones/, tar/, wraith/   bocarra (morde), ossos (atira), piche (salta) e espectro (voa)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
@@ -143,6 +147,10 @@ inimigos. Precisa de algo sólido em cima (3 tiles ou mais) e de vir antes do
 3. `max_health`, `hit_time`, `knockback` (zero = não é empurrado) e o dano do
    HitBox se ajustam no Inspector (ou
    direto no `.tscn`).
+4. Se ele ataca, estenda `Hunter` em vez de `Enemy`: copie a cena de `enemies/maw/`, escreva
+   `_roam()` (que chama `set_phase(Phase.WINDUP)` quando quer atacar), `_begin_attack()` e
+   `_attack()`, e desenhe o corpo em `tools/spell_fx/foe_bodies.mjs`.
+5. Acrescente as imagens e os sons ao `Warmup` e a cena a `enemy_scenes` na sandbox de combate.
 
 ### Customizar o cavaleiro
 - Valores de movimento e vida: copie `player/knight.tres` (ex.:
