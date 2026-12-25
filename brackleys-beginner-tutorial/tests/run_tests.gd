@@ -387,11 +387,12 @@ func _test_wall_slide() -> void:
 		if case[3]:
 			await _frames(12)
 			var least: float = speed if case[2] == 0.0 else player.stats.wall_slide_hold_speed
-			_check(player.velocity.y > least - 0.1 and player.velocity.y < least + 0.25 * player.stats.wall_slide_acceleration,
-				"%s: slowly (%.0f px/s)" % [case, player.velocity.y])
+			_check(player.velocity.y > least - 0.1 and player.velocity.y < least + 0.1,
+				"%s: at the speed of the slide (%.0f px/s)" % [case, player.velocity.y])
 			_check(absf(player.global_position.x) > 93.5, "%s: against the wall (x=%.1f)" % [case, player.global_position.x])
 			_check(hero.pose() == "slide" and hero.side() == case[3], "%s: with a hand on it (%s, %s)" % [case, hero.pose(), hero.side()])
-	# Faster and faster, up to a speed under the one of a fall.
+	# With acceleration (Developer menu), faster and faster up to the top speed.
+	root.get_node("Settings").set_tuning("wall_slide_acceleration", 100.0)
 	_bot_move(0.0)
 	var long_wall := _add_block(Vector2(516, -2900), Vector2(32, 1800))  # from x = 500
 	player.global_position = Vector2(494.0, long_wall.y + 100.0)
@@ -405,7 +406,7 @@ func _test_wall_slide() -> void:
 		grew = grew and player.velocity.y >= before
 		before = player.velocity.y
 		if i == 40:
-			_check(before > speed * 1.5 and before < player.stats.wall_slide_max_speed * 0.75, "little by little (%.0f px/s)" % before)
+			_check(before > speed + 40.0 and before < player.stats.wall_slide_max_speed * 0.75, "little by little (%.0f px/s)" % before)
 	_check(grew and is_equal_approx(before, player.stats.wall_slide_max_speed), "up to the top speed (%.0f px/s)" % before)
 	_check(before < player.stats.max_fall_speed, "slower than a fall")
 	# Steering at the wall slows him down, and he speeds up again when it stops.
@@ -426,7 +427,8 @@ func _test_wall_slide() -> void:
 	_check(is_equal_approx(player.velocity.y, player.stats.wall_slide_hold_speed), "holding on from the start (%.0f px/s)" % player.velocity.y)
 	_bot_move(0.0)
 	await _frames(20)
-	_check(player.velocity.y > speed * 2.5, "then the speed of someone who never did (%.0f px/s)" % player.velocity.y)
+	_check(player.velocity.y > speed + 80.0, "then the speed of someone who never did (%.0f px/s)" % player.velocity.y)
+	root.get_node("Settings").reset_tuning(["wall_slide_acceleration"] as Array[String])
 	# Letting go: steering away, and the end of the wall.
 	_bot_move(0.0)
 	player.global_position = Vector2(94.0, floor_top.y - 200.0)
@@ -434,7 +436,7 @@ func _test_wall_slide() -> void:
 	await _frames(20)
 	_bot_move(-1.0)
 	await _frames(12)
-	_check(player.slide_side() == 0.0 and player.velocity.y > speed * 2.0 and player.global_position.x < 90.0, "steering away he falls")
+	_check(player.slide_side() == 0.0 and player.velocity.y > speed + 60.0 and player.global_position.x < 90.0, "steering away he falls")
 	_bot_move(0.0)
 	player.global_position = Vector2(94.0, floor_top.y - 60.0)
 	player.velocity = Vector2.ZERO
@@ -536,6 +538,10 @@ func _test_wind_wall_aim() -> void:
 	player._reset_jump()
 	await _frames(2)
 	_check(caster._line_dir.is_equal_approx(at_wall) and caster._line_recoil.x < 0.0, "the preview goes at the wall (%s)" % caster._line_dir)
+	_check(not caster._shows_area and caster._line_strip.is_empty(), "with no strip drawn along it")
+	player.global_position = floor_top
+	await _frames(4)
+	_check(caster._shows_area and not caster._line_area.is_empty(), "on the floor the cone is drawn")
 	caster.drop_button()
 	# Switched off in the Developer menu, straight down as before.
 	root.get_node("Settings").set_tuning("wind/wall_aim", 0.0)

@@ -100,8 +100,8 @@ var _air_push_used := false
 var _jumping := false
 ## The wall he is sliding down: -1 left, 1 right, 0 none.
 var _slide := 0.0
-## The speed of the slide if he doesn't hold on, which grows the longer he slides, and the
-## one he is allowed now.
+## The speed of the slide if he doesn't hold on, which can grow the longer he slides
+## (`wall_slide_acceleration`), and the one he is allowed now.
 var _slide_speed := 0.0
 var _slide_limit := 0.0
 var _dust_left := 0.0
@@ -461,8 +461,8 @@ func _handle_run(delta: float) -> void:
 	velocity.x = _run(velocity.x, direction, is_on_floor(), _push_left > 0.0, delta)
 
 
-## Falling with a wall right next to him he slides down it, slowly at first and then
-## faster and faster, or slower while he steers at the wall, until he lands, steers away from it, is thrown off it or the wall ends.
+## Falling with a wall right next to him he slides down it, slower while he steers at it,
+## until he lands, steers away from it, is thrown off it or the wall ends.
 func _handle_slide(delta: float) -> void:
 	var side := 0.0
 	if not is_on_floor():
