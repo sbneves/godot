@@ -4,7 +4,8 @@ extends Node2D
 ## and WindCaster, each with its own spell, actions and cooldown.
 ## Both work the same way:
 ## - A quick press and release casts a small spell to where it goes without
-##   aiming: straight ahead, or `default_direction` (the wind goes down).
+##   aiming: straight ahead, or `default_direction` (the wind goes down, or at a wall
+##   next to him in the air: see WindSpell.unaimed_direction()).
 ## - Holding charges it (a ball of energy grows between his hands, see hero.gd), aiming or not:
 ##   released, it has a bigger area and a stronger effect (see Spell.charge).
 ## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
@@ -312,6 +313,10 @@ func _default_dir() -> Vector2:
 	var to_enemy := _auto_aim_dir()
 	if to_enemy:
 		return to_enemy
+	_probe.off_floor_time = player.off_floor_time()
+	var by_spell := _probe.unaimed_direction(get_world_2d(), global_position)
+	if by_spell:
+		return by_spell
 	return default_direction.normalized() if default_direction else _facing()
 
 

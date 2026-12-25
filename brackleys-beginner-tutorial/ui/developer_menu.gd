@@ -67,6 +67,8 @@ const COMBAT_ROWS := [
 	["wind/charged_player_push", "Max knight push", "Full charge, throws the knight", 0.0, 800.0, 5.0, "px/s"],
 	["wind/push_distance", "Knight push distance", "Max gap to the ground or wall", 0.0, 100.0, 1.0, "px"],
 	["wind/coyote_time", "Knight coyote time", "Can still be thrown after a ledge", 0.0, 0.4, 0.01, "s"],
+	["wind/wall_aim", "Aims at walls", "Not aimed, in the air by a wall", 0.0, 1.0, 1.0, ON_OFF],
+	["wind/wall_aim_angle", "Wall aim angle", "How far down it goes", 0.0, 65.0, 1.0, "deg"],
 	["wind/air_recoil", "Knight push in the air", "Once until he lands: 0 = none", 0.0, 1.0, 0.05, "x"],
 ]
 

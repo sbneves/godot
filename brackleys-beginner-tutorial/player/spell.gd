@@ -178,6 +178,12 @@ func aim(world: World2D, from: Vector2, way: Vector2, _at_charge: float) -> Dict
 		strip = PackedVector2Array(), recoil = Vector2.ZERO}
 
 
+## Where it goes from `from` when the player doesn't aim, if what is around calls for
+## a direction of its own. Zero = the usual one (SpellCaster.default_direction).
+func unaimed_direction(_world: World2D, _from: Vector2) -> Vector2:
+	return Vector2.ZERO
+
+
 ## Radius of the burst for a given charge.
 func blast_radius(at_charge: float) -> float:
 	return lerpf(radius, charged_radius, at_charge)

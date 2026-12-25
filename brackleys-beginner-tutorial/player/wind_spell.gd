@@ -53,6 +53,12 @@ extends Spell
 ## none, 1 = the same. Only once until he lands. Standing on the floor he never gets it, so shooting at an
 ## enemy doesn't throw him back.
 @export_range(0.0, 1.0) var air_recoil := 0.0
+## Not aimed, in the air and with a wall near enough to throw him, it goes at that
+## wall, `wall_aim_angle` degrees down, instead of straight down: tapping the button
+## is enough to climb from one wall to another. Steeper than 65 it only grazes the
+## wall (GRAZING_ANGLE), which doesn't throw him.
+@export var wall_aim := true
+@export_range(0.0, 65.0) var wall_aim_angle := 60.0
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
 ## the ground or wall that throws him (see wind_splash.gd).
 @export var cone_sheet: Texture2D
@@ -118,6 +124,28 @@ func aim(world: World2D, from: Vector2, way: Vector2, at_charge: float) -> Dicti
 		target = null,
 		recoil = _recoil(surface, from, way, at_charge),
 	}
+
+
+## At the nearest wall that would throw him, on either side (see `wall_aim`). Not when
+## the ground would: near it, or in the coyote time, straight down is the way up.
+func unaimed_direction(world: World2D, from: Vector2) -> Vector2:
+	if not wall_aim or off_floor_time == 0.0:
+		return Vector2.ZERO
+	var reach := cone_length(0.0)
+	if _has_support(find_surface(world, from, Vector2.DOWN, reach), from, Vector2.DOWN):
+		return Vector2.ZERO
+	var best := Vector2.ZERO
+	var distance := INF
+	for side: float in [-1.0, 1.0]:
+		var way := Vector2(side, 0.0).rotated(deg_to_rad(wall_aim_angle) * side)
+		var surface := find_surface(world, from, way, reach)
+		if surface.is_empty() or absf(surface.normal.x) < 0.7 or not _has_support(surface, from, way):
+			continue
+		var found := absf(surface.contact.x - from.x)
+		if found < distance:
+			distance = found
+			best = way
+	return best
 
 
 ## The outline of the cone, cut by the level: `from` and then SLICES + 1 points
