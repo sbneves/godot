@@ -108,6 +108,7 @@ var _charge_fade: Tween
 
 @onready var player: Player = get_parent()
 @onready var sprite: AnimatedSprite2D = player.get_node("AnimatedSprite2D")
+@onready var hero: Hero = sprite.get_node("Hero")
 
 
 func _ready() -> void:
@@ -271,6 +272,7 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	# Traced from inside the knight, so it never starts inside or beyond a wall.
 	spell.global_position = Spell.trace(
 		get_world_2d(), global_position, direction, spell.muzzle, spell.hit_radius).position
+	spell.from_hand = hero.cast_hand() - spell.global_position
 	# In the level, not under the knight, so it doesn't follow him.
 	player.get_parent().add_child(spell, true)
 	Debug.event("spell", "cast dir (%.2f, %.2f) %s charge %.2f from %s" % [

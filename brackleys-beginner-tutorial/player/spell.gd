@@ -25,6 +25,9 @@ const SOUND_PITCH := Vector2(1.25, 0.85)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
 const BURST_LIGHT_TIME := 1.1
+## The projectile is drawn leaving the hand that throws it, and joins its real way in this
+## many seconds.
+const FROM_HAND_TIME := 0.1
 
 ## It starts this far ahead of the knight.
 @export var muzzle := 8.0
@@ -58,6 +61,8 @@ var charge := 0.0
 var off_floor_time := INF
 ## Player.can_air_push() when it was cast, set by the caster.
 var can_air_push := false
+## From where it starts to the hand that threw it, set by the caster. Only for the drawing.
+var from_hand := Vector2.ZERO
 var _age := 0.0
 var _done := false
 
@@ -67,6 +72,7 @@ var _done := false
 
 func _ready() -> void:
 	scale = Vector2.ONE * lerpf(SMALL_SCALE, CHARGED_SCALE, charge)
+	_place_drawing()
 	_play_sound(cast_sound)
 	if light_reach > 0.0:
 		shed_light(self, light_reach)
@@ -88,14 +94,25 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	_place_drawing()
 	queue_redraw()
+
+
+## Moves the trail and the projectile, not the spell, from the hand to the real way.
+func _place_drawing() -> void:
+	if trail:
+		trail.position = _drawn_at()
+
+
+func _drawn_at() -> Vector2:
+	return from_hand * maxf(0.0, 1.0 - _age / FROM_HAND_TIME) / scale
 
 
 func _draw() -> void:
 	if _done:
 		return
 	# Drawn as if flying to the right.
-	draw_set_transform(Vector2.ZERO, direction.angle())
+	draw_set_transform(_drawn_at(), direction.angle())
 	_draw_bolt()
 
 
