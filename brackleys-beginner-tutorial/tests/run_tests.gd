@@ -130,7 +130,7 @@ func _run() -> void:
 	await _scenario("tutorial: walking and wind lead up to the first enemy", _test_tutorial_climb)
 	await _scenario("tutorial: quick and charged fire open the gates, safely", _test_tutorial_fire)
 	await _scenario("tutorial: text, enemies and gate fit in one screen", _test_tutorial_view)
-	await _scenario("tutorial: without auto-aim, only aimed fire opens the third gate", _test_tutorial_aim)
+	await _scenario("tutorial: only aimed fire opens the third gate", _test_tutorial_aim)
 	await _scenario("tutorial: only charged diagonal wind crosses the gaps", _test_tutorial_diagonal)
 	await _scenario("tutorial: the pit has a way back, the goal leads to level 1", _test_tutorial_end)
 	await _scenario("tutorial: desktop texts teach the mouse", _test_tutorial_keyboard)
@@ -2815,8 +2815,8 @@ func _test_tutorial_view() -> void:
 
 
 func _test_tutorial_aim() -> void:
-	# With auto-aim any shot would find them.
-	root.get_node("Settings").set_fire_auto_aim(false)
+	# Auto-aim is on, but not for these two: the stretch teaches how to aim.
+	_check(root.get_node("Settings").fire_auto_aim, "auto-aim on")
 	# From the middle and from closer to either side.
 	for x: float in [78.0, 75.5, 79.5]:
 		await _start_tutorial()
@@ -2843,7 +2843,6 @@ func _test_tutorial_aim() -> void:
 			_check(not is_instance_valid(slime) or slime.is_dead, "three aimed shots from %.1f kill it" % x)
 		_check(player.health == player.stats.max_health, "unhurt")
 		_check(gate.is_open, "third gate open")
-	root.get_node("Settings").load_settings()
 	await _end_tutorial()
 
 

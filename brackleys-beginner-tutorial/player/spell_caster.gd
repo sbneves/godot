@@ -324,7 +324,7 @@ func _auto_aim_dir() -> Vector2:
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		var middle := enemy.global_position + Spell.ENEMY_MIDDLE
 		var offset := middle - global_position
-		if enemy.is_dead or offset.length() >= best_distance \
+		if enemy.is_dead or not enemy.auto_aim_target or offset.length() >= best_distance \
 				or not screen.has_point(get_canvas_transform() * middle):
 			continue
 		for point: Vector2 in [Vector2.ZERO, AUTO_AIM_HEAD]:
