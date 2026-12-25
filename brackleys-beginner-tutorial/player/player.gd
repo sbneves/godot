@@ -77,8 +77,6 @@ const WALL_DUST := preload("res://player/wall_dust.gd")
 ## Between puffs of dust: the seconds, less the faster he slides, and the px that sets.
 const DUST_PERIOD := Vector2(0.05, 0.16)
 const DUST_STRIDE := 9.0
-## Where his foot and his hand scrape the wall, over his origin.
-const DUST_HEIGHTS: Array[float] = [0.0, 21.0]
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 
 @export var stats: PlayerStats = preload("res://player/knight.tres")
@@ -201,6 +199,11 @@ func can_air_push() -> bool:
 ## The wall he is sliding down: -1 on his left, 1 on his right, 0 none.
 func slide_side() -> float:
 	return _slide
+
+
+## Whether he is braking that slide, steering at the wall.
+func holds_wall() -> bool:
+	return _slide != 0.0 and _run_direction() == _slide
 
 
 func is_invulnerable() -> bool:
@@ -481,18 +484,17 @@ func _handle_slide(delta: float) -> void:
 	velocity.x = side * maxf(velocity.x * side, SLIDE_PULL)
 	velocity.y = minf(velocity.y, maxf(_slide_limit, velocity.y - SLIDE_BRAKE * delta))
 	_slide_speed = move_toward(_slide_speed, maxf(stats.wall_slide_max_speed, stats.wall_slide_speed), stats.wall_slide_acceleration * delta)
-	var holding := _run_direction() == side
-	_slide_limit = move_toward(_slide_limit, minf(stats.wall_slide_hold_speed, _slide_speed) if holding else _slide_speed, SLIDE_HOLD_RATE * delta)
+	_slide_limit = move_toward(_slide_limit, minf(stats.wall_slide_hold_speed, _slide_speed) if holds_wall() else _slide_speed, SLIDE_HOLD_RATE * delta)
 	animated_sprite.flip_h = side > 0.0  # his back to the wall
 	_dust_left -= delta
 	if _dust_left <= 0.0:
 		_dust_left = clampf(DUST_STRIDE / maxf(velocity.y, 1.0), DUST_PERIOD.x, DUST_PERIOD.y)
-		for height in DUST_HEIGHTS:
-			var dust: Node2D = WALL_DUST.new()
-			dust.side = side
-			dust.position = position + Vector2(side * BODY_RADIUS, -height)
-			get_parent().add_child(dust)
-			get_parent().move_child(dust, get_index())  # behind him
+		# From his foot; the hand holds on with the wind (see hero.gd).
+		var dust: Node2D = WALL_DUST.new()
+		dust.side = side
+		dust.position = position + Vector2(side * BODY_RADIUS, 0.0)
+		get_parent().add_child(dust)
+		get_parent().move_child(dust, get_index())  # behind him
 
 
 ## The wall that someone at `from` with that `speed`, steering to `direction`, slides

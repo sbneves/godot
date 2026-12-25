@@ -1,4 +1,4 @@
-// The dust that his hand and foot scrape off a wall while he slides down it: a small
+// The dust that his foot scrapes off a wall while he slides down it: a small
 // puff that is left behind, thins out and rises a little, and a few grains that fall.
 // Made for this game with pixelfx's drawing tools. The wall is at x = 0, on the right.
 

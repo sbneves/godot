@@ -9,6 +9,7 @@ poses.py draws the body and hero_fx.mjs the effects; the game only uses the resu
 - hero_body.png: every pose without hands, packed. hero_frames.gd says where each one is.
 - hero_hands.png: 24 columns (15 fps), one row per element and kind of hand, then the bare hands.
 - hero_charge.png, hero_swap.png, hero_cast.png, hero_fade.png: the effects, one element after the other.
+- hero_grip.png: the wind that holds his hand to a wall.
 """
 import math
 import subprocess
@@ -272,6 +273,7 @@ def main():
         subprocess.run(['node', p.HERE / 'hero_fx.mjs', sys.argv[1], tmp], check=True)
         fx = {(n, e): Image.open(Path(tmp) / f'{n}_{e}.png').convert('RGBA')
               for n in ('hand', 'charge', 'swap', 'cast', 'fade') for e in ELEMENTS}
+        Image.open(Path(tmp) / 'grip.png').convert('RGBA').save(SPRITES / 'hero_grip.png')
     hands = Image.new('RGBA', (24 * 32, (len(ELEMENTS) * len(HANDS) + 1) * 32))
     for i, element in enumerate(ELEMENTS):
         for kind in range(len(HANDS)):
