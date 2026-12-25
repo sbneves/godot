@@ -262,7 +262,10 @@ func _fall_out() -> void:
 	_falling_out = true
 	_fall_left = FALL_TIME
 	_body.collision_mask = 0
-	health_bar.hide()
+	# Killed by a spell, its bar broke and is gone before a long fall ends. On the Web, using
+	# a freed node closes the game instead of only logging an error.
+	if is_instance_valid(health_bar):
+		health_bar.hide()
 	Debug.event(debug_category, "%s fell out of the level at x=%.0f" % [name, position.x])
 	if not is_dead:
 		is_dead = true
