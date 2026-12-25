@@ -29,8 +29,8 @@ const REACHES = [18, 26, 38, 52];
 const SPLASH_HEIGHT = 0.4;
 // Cell and origin of each part of the death of a slime, and what its rows are.
 const SLIME = {
-  burst: { width: 104, height: 60, x: 52, y: 59, rows: [5, 8] }, // seeds: as many different bursts
-  melt: { width: 52, height: 40, x: 26, y: 39, rows: [19] },
+  burst: { width: 64, height: 36, x: 32, y: 35, rows: [5, 8] }, // seeds: as many different bursts
+  melt: { width: 32, height: 28, x: 16, y: 27, rows: [10] },
   drop: { width: 14, height: 14, x: 7, y: 7, rows: slime.DROPS },
   splat: { width: 16, height: 8, x: 8, y: 7, rows: slime.DROPS },
   drip: { width: 8, height: 24, x: 0, y: 7, rows: slime.DROPS },

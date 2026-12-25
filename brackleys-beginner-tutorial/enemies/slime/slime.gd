@@ -11,9 +11,10 @@ const POP_SQUASH := Vector2(1.7, 0.35)
 const POP_TIME := 0.09
 const DEATH_HIT_PITCH := 1.0  # deeper than a normal hit
 ## Drops of slime: torn off by the killing blow, lost one by one in the air, thrown by the pop.
-const HIT_DROPS := 7
-const TRAIL_PERIOD := 0.045
-const POP_DROPS := 16
+## Few and small, in proportion to its body.
+const HIT_DROPS := 3
+const TRAIL_PERIOD := 0.12
+const POP_DROPS := 6
 
 @export var speed := 60.0
 
@@ -73,7 +74,7 @@ func _on_death() -> void:
 	tree_exiting.connect(_drops.finish)
 	# The way it is thrown.
 	for i in HIT_DROPS:
-		_drops.throw(_middle(), _knock_velocity.rotated(randf_range(-0.7, 0.7)) * randf_range(0.5, 1.3))
+		_drops.throw(_middle(), _knock_velocity.rotated(randf_range(-0.7, 0.7)) * randf_range(0.4, 0.9))
 	if not _knocked:
 		_pop()
 
@@ -122,7 +123,7 @@ func _splat() -> void:
 		# A fan from side to side, mostly upwards.
 		var angle := lerpf(-PI * 0.95, -PI * 0.05, (i + randf()) / POP_DROPS)
 		_drops.throw(global_position + Vector2(0.0, -4.0),
-			Vector2.from_angle(angle) * randf_range(80.0, 210.0))
+			Vector2.from_angle(angle) * randf_range(70.0, 140.0))
 	# The sound outlives the slime.
 	death_sound.reparent(splat)
 	death_sound.pitch_scale = randf_range(1.15, 1.35)
