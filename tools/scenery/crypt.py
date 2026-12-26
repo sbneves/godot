@@ -22,17 +22,17 @@ OUT, LEVEL = GAME / 'assets/scenery/crypt', GAME / 'levels/level_04.tscn'
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
 # It goes down and up by shafts, and asks for no fine movement: nothing narrow to land on, nothing that moves, and
 # every fall has a floor with a way back up (there is a test). Where he arrives blind, up a shaft or down a drop, there
-# is a clear ledge, and the enemies are on lower ground after it, where he sees them first.
+# is a clear ledge, and the enemies are on lower ground after it, where he sees them first. No two climbs or drops are alike.
 TERRAIN = [
     (0, 6, 26), (6, 22, 13),                                                # the way in, far above the ossuary
-    (22, 27, 2), (27, 36, 1), (36, 44, 3), (44, 57, 1),                     # a drop, and the ossuary
-    (57, 62, 12), (62, 75, 11), (75, 78, 2), (78, 85, 4), (85, 97, 3),      # out by a shaft; down again, over thorns; the catacombs
-    (97, 103, -1), (103, 115, 2),                                           # a wide pit, for charged wind
-    (115, 124, 12), (124, 131, 21), (131, 142, 19),                         # up to the highest gallery, in two shafts
-    (142, 148, 4), (148, 162, 2), (162, 170, 4),                            # the long drop and the well of bones
-    (170, 175, 9), (175, 182, 7), (182, 188, 3), (188, 199, 7),             # a high wall and another wide pit
-    (199, 204, 16), (204, 215, 15), (215, 217, 26)]                         # the last shaft and the altar
-TILES, BOTTOM = 217, 7                    # width, and the row where the ground ends
+    (22, 27, 2), (27, 36, 1), (36, 44, 3), (44, 57, 1),                     # a drop down a shaft, and the ossuary
+    (57, 62, 12), (62, 75, 11), (75, 78, 2), (78, 85, 4), (85, 98, 3),      # climb 1, the plain one; down again, over thorns; the catacombs
+    (98, 104, -1), (104, 115, 2),                                           # a wide pit, for charged wind
+    (115, 127, 12), (127, 134, 21), (134, 145, 19),                         # climbs 2 and 3, up to the highest gallery
+    (145, 151, 13), (151, 156, 8), (156, 161, 4), (161, 176, 2), (176, 183, 4),      # giant steps down an open cavern, to the well of bones
+    (183, 188, 9), (188, 197, 6), (197, 204, 7),                            # a high wall
+    (204, 207, 1), (207, 213, 12), (213, 224, 11), (224, 226, 22)]          # a leap up over an abyss, which he climbs out of if he falls, and the altar
+TILES, BOTTOM = 226, 7                    # width, and the row where the ground ends
 TOP = -416                                # y of the top row of the picture in the level
 
 
@@ -41,16 +41,18 @@ def hanging(a, b, low, high=None):
     return a, b, TOP // 16 if high is None else 2 - high, 2 - low
 
 
-# The other side of each shaft. He climbs from wall to wall with the wind, 3 tiles apart: 5 is too far.
-BLOCKS = [hanging(26, 29, 5), hanging(52, 54, 4, 16), hanging(78, 81, 7), hanging(110, 112, 5, 16),
-          hanging(119, 121, 15, 25), hanging(146, 149, 8), hanging(194, 196, 10, 20)]
+# The other side of each shaft. He climbs from wall to wall with the wind, 3 tiles apart: at 4 a slow tap gains almost nothing.
+BLOCKS = [hanging(26, 29, 5), hanging(78, 81, 7),
+          hanging(52, 54, 4, 16),                                           # climb 1: from the floor to the top
+          hanging(110, 112, 8, 17),                                         # climb 2: it hangs so high that only charged wind gets him between the walls
+          hanging(118, 124, 15, 18)]                                        # climb 3: it lets him out on the left, on top of this slab; from there, back over the shaft
 STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
 # from tile, how many, height. Always at the bottom of a hole, 2 tiles under the path or more, wall to wall (there is a test).
 THORNS = [(75, 3, 2)]
 # x of the first candle, height of the ground, how many.
-CANDLES = [(120, 13, 3), (330, 13, 2), (372, 2, 3), (590, 3, 2), (742, 1, 3), (880, 1, 2), (922, 12, 3), (1180, 11, 2), (1262, 4, 3), (1500, 3, 2),
-           (1592, -1, 4), (1664, 2, 2), (1812, 2, 3), (1852, 12, 2), (1956, 12, 3), (1994, 21, 3), (2130, 19, 2), (2256, 19, 2), (2290, 4, 3), (2480, 2, 2),
-           (2606, 4, 4), (2740, 9, 2), (2890, 7, 2), (2950, 3, 4), (3024, 7, 2), (3156, 7, 3), (3194, 16, 2), (3292, 15, 5), (3380, 15, 5)]
+CANDLES = [(120, 13, 3), (330, 13, 2), (372, 2, 3), (590, 3, 2), (742, 1, 3), (880, 1, 2), (922, 12, 3), (1180, 11, 2), (1262, 4, 3), (1520, 3, 2),
+           (1608, -1, 4), (1680, 2, 2), (1812, 2, 3), (1852, 12, 2), (2004, 12, 3), (2042, 21, 3), (2170, 19, 2), (2300, 19, 2), (2340, 13, 3), (2440, 8, 2),
+           (2520, 4, 3), (2700, 2, 2), (2830, 4, 4), (2948, 9, 2), (3084, 6, 1), (3178, 7, 3), (3268, 1, 3), (3322, 12, 2), (3436, 11, 5), (3524, 11, 5)]
 FLAME = (1, 9)                            # of the first one's flame, from the ground
 
 GREY = '000000 ffffff'                    # the layers here only hold values
@@ -173,18 +175,18 @@ def ground():
     pile(480, 1, 18, 3); shelves(0, 520, 1, 33); tomb(620, 3); column(684, 3, 6, 66); shelves(0, 776, 1, 40)
     statue(962, 12); tomb(1010, 11); shelves(1, 1090, 11, 34); tomb(1130, 11, 34, True); column(1186, 11, 7, 50)
     statue(1340, 4); shelves(0, 1400, 3, 35); tomb(1436, 3, 40, True); pile(1494, 3, 16, 4); column(1530, 3, 8, 60)
-    pile(1620, -1, 14, 9); tomb(1688, 2); statue(1748, 2, 42, False)
-    shelves(0, 1880, 12, 36)
-    column(2040, 21, 9, 58); tomb(2060, 21, 34); shelves(1, 2150, 19, 37); shelves(0, 2214, 19, 38)
-    shelves(0, 2416, 2, 41); pile(2412, 2, 26, 6); pile(2500, 2, 32, 7); shelves(1, 2548, 2, 42); pile(2570, 2, 18, 8)
-    statue(2676, 4); tomb(2756, 9); column(2830, 7, 11, 50); pile(2976, 3, 14, 5)
-    tomb(3040, 7, 24); shelves(0, 3078, 7, 39)
-    y = y_of(15)                                           # the altar
-    column(3284, 15, 12); column(3420, 15, 13)
-    g = round_arch(3352, 60, y - 92, y); R.masonry(round_arch(3352, 74, y - 100, y) & ~g, .36, 7, 9, 14, .03, .1, .06, 1); R.put(g, .08 + .03 * noise(15, 9, 9, 1))
-    for x in (3332, 3372): statue(x, 15, 40)
-    q = R.box(3320, y - 13, 3384, y); R.masonry(q, .36, 13, 16, 16, .02, .1, .06, 1); q = R.box(3316, y - 17, 3388, y - 13); R.put(q, .46); R.rim(q, 0, -1, .14)
-    for x, h, up in ((420, 1, 150), (640, 3, 118), (980, 12, 132), (1470, 3, 126), (1600, -1, 170), (1730, 2, 120), (2120, 19, 104), (2404, 2, 168), (2524, 2, 140), (2950, 3, 180), (3060, 7, 118)):
+    pile(1636, -1, 14, 9); tomb(1704, 2); statue(1748, 2, 42, False)
+    shelves(0, 1868, 12, 36); statue(1976, 12)
+    column(2088, 21, 9, 58); tomb(2104, 21, 34); shelves(1, 2200, 19, 37); tomb(2246, 19, 40, True)
+    column(2392, 13, 14, 44); shelves(0, 2468, 8, 38); statue(2558, 4)
+    shelves(0, 2620, 2, 41); pile(2616, 2, 26, 6); pile(2720, 2, 32, 7); shelves(1, 2772, 2, 42); pile(2794, 2, 18, 8)
+    tomb(2874, 4); column(2996, 9, 11, 50); shelves(1, 3044, 6, 43); tomb(3100, 6); shelves(0, 3182, 7, 39); pile(3294, 1, 12, 5)
+    y = y_of(11)                                           # the altar
+    column(3428, 11, 12); column(3564, 11, 13)
+    g = round_arch(3496, 60, y - 92, y); R.masonry(round_arch(3496, 74, y - 100, y) & ~g, .36, 7, 9, 14, .03, .1, .06, 1); R.put(g, .08 + .03 * noise(15, 9, 9, 1))
+    for x in (3476, 3516): statue(x, 11, 40)
+    q = R.box(3464, y - 13, 3528, y); R.masonry(q, .36, 13, 16, 16, .02, .1, .06, 1); q = R.box(3460, y - 17, 3532, y - 13); R.put(q, .46); R.rim(q, 0, -1, .14)
+    for x, h, up in ((420, 1, 150), (640, 3, 118), (980, 12, 132), (1470, 3, 126), (1616, -1, 170), (1740, 2, 120), (2220, 19, 104), (2380, 13, 120), (2500, 8, 150), (2740, 2, 140), (3070, 6, 118)):
         chain(R, x, 0, y_of(h) - up + 60)
 
     P = Layer(GREY)

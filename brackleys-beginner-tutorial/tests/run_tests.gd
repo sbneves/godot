@@ -4057,18 +4057,22 @@ func _test_shafts() -> void:
 	for late: int in [20, 40]:
 		await _start(LEVEL_4)
 		get_nodes_in_group("enemies").map(func(slime): slime.free())
-		for tile: int in [55, 113, 122, 197]:
-			await _drop_on_floor(tile)
+		for climb: Array in [[55, 12], [113, 12], [125, 18]]:  # From that tile, to that height.
+			await _drop_on_floor(climb[0])
 			await _bot_climb(late)
 			_bot_move(0.0)
-	for tile: int in [99, 184]:  # The wide pits: a full charge.
+			_check(_player().global_position.y < 33.0 - 16.0 * climb[1], "%d frames late, he gets to the top from the tile %d (%s)" % [late, climb[0], _player().global_position.round()])
+	await _drop_on_floor(205)  # Fallen in the abyss, he climbs its walls back to where he came from.
+	await _bot_climb(20)
+	_bot_move(0.0)
+	for tile: int in [100, 203]:  # Out of the wide pit, and up over the abyss: a full charge.
 		await _drop_on_floor(tile)
 		var from := _player().global_position.y
 		await _bot_charge()
 		await _frames(10)
 		await _wait_until(func(): return _player().is_on_floor())
 		_bot_move(0.0)
-		_check(_player().global_position.y < from - 40.0, "out of the pit at the tile %d" % tile)
+		_check(_player().global_position.y < from - 40.0, "up from the tile %d" % tile)
 	await _back_to_test_level()
 
 
@@ -4145,7 +4149,7 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 			var wall := _ray(pos + Vector2(0, -8), pos + Vector2(14, -8))
 			if wall:
 				# Land on top of it instead of flying past.
-				if charged and [48, 72, 96].all(func(up): return _ray(pos + Vector2(0, -up), pos + Vector2(14, -up))):
+				if charged and _is_wall(pos + Vector2(14, 0), [48, 72, 96]):
 					await _bot_climb()
 					continue
 				jump_target = wall.collider
@@ -4167,6 +4171,8 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 					if landing:
 						jump_target = landing.collider
 						jump_offset = landing.position - jump_target.global_position
+				elif charged and _is_wall(pos + Vector2(80, 0), [24]) and not _is_wall(pos + Vector2(80, 0), [88]):
+					await _bot_charge()  # A higher ledge on the other side.
 				elif charged and landing.is_empty() and _ray(pos + Vector2(14, 0), pos + Vector2(14, 400)):
 					pass  # A shaft: he drops in, against its far wall.
 				else:
@@ -4373,7 +4379,11 @@ func _bot_climb(late := 6) -> void:
 	var caster: Node2D = player.get_node("WindCaster")
 	var from := player.global_position.y
 	var side := 1.0
-	await _bot_jump(true)
+	# When the other wall hangs high, a quick hop doesn't get between the two.
+	if _ray(player.global_position + Vector2(0, -72), player.global_position + Vector2(-80, -72)):
+		await _bot_jump(true)
+	else:
+		await _bot_charge()
 	for i in 40:
 		_bot_move(side)
 		await _frames(9)
@@ -4381,10 +4391,18 @@ func _bot_climb(late := 6) -> void:
 		if player.is_on_floor():
 			break
 		await _frames(late)
+		if player.is_on_floor():
+			break
 		caster.press()
 		caster.release(Vector2.ZERO)
 		side = -side
 	_check(player.global_position.y < from - 40.0, "climbs the shaft at the tile %d" % int(player.global_position.x / 16))
+
+
+## Solid from above him to `to`, at every one of those heights over it.
+func _is_wall(to: Vector2, heights: Array) -> bool:
+	var x := _player().global_position.x
+	return heights.all(func(up: float): return not _ray(Vector2(x, to.y - up), to + Vector2(0, -up)).is_empty())
 
 
 ## Hit of a ray against the level (tiles and platforms), empty if none.
