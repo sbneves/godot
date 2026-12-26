@@ -34,6 +34,10 @@ func _on_hit() -> void:
 	hit_sound.play()
 
 
+func _on_hit_unmoved() -> void:
+	hit_sound.play()
+
+
 func _on_hit_recovered() -> void:
 	animated_sprite.play("default")
 

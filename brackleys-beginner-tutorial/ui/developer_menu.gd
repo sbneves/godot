@@ -58,6 +58,7 @@ const COMBAT_ROWS := [
 	["fire/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
 	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
 	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],
+	["fire/breaks_attacks", "Breaks attacks", "Off: only the wind does", 0.0, 1.0, 1.0, ON_OFF],
 	"Wind",
 	["wind/length", "Min cone length", "Quick tap", 12.0, 200.0, 1.0, "px"],
 	["wind/charged_length", "Max cone length", "Full charge", 12.0, 200.0, 1.0, "px"],

@@ -9,6 +9,8 @@ extends Spell
 ## How much stronger a full charge is felt by the enemies. The fire barely moves them, only
 ## its killing blow throws them: gaining room is up to the wind (Enemy.take_light_hit()).
 @export var charged_knockback := 1.6
+## Whether it breaks the attack of an enemy. Off, only the wind does.
+@export var breaks_attacks := false
 ## Damage to the knight, whatever the charge, with the usual knockback. Zero = his
 ## own fire doesn't touch him.
 @export var self_damage := 0
@@ -20,7 +22,7 @@ const CORE := Color(1.0, 0.96, 0.75)
 
 func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
 	var dealt := damage + int((charged_damage - damage) * charge)
-	enemy.take_light_hit(dealt, self, side, lerpf(1.0, charged_knockback, charge))
+	enemy.take_light_hit(dealt, self, side, lerpf(1.0, charged_knockback, charge), breaks_attacks)
 
 
 func _affect_player(player: Player, _away: Vector2) -> void:

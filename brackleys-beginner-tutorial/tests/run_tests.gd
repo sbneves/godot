@@ -3158,9 +3158,17 @@ func _test_enemy_magic() -> void:
 			await _wait_until(func(): return not foe.is_stunned())
 			_check(foe.phase == foe.Phase.ROAM, kind + " goes on after the fire")
 			foe.set_phase(foe.Phase.WINDUP)
+			var at := foe.global_position
+			var hp: int = foe.health
 			foe.take_light_hit(1, _player(), 1.0)
+			_check(foe.health == hp - 1 and foe.phase == foe.Phase.WINDUP and not foe.is_stunned()
+				and foe.global_position == at, kind + "'s attack goes on under fire")
+			foe.take_light_hit(1, _player(), 1.0, 1.0, true)  # turned on in the Developer menu
 			await _wait_until(func(): return not foe.is_stunned())
-			_check(foe.phase == foe.Phase.RECOVER, kind + "'s attack is broken by the fire")
+			_check(foe.phase == foe.Phase.RECOVER, kind + "'s attack is broken if the fire can")
+			foe.set_phase(foe.Phase.WINDUP)
+			foe.take_hit(0, null, Vector2(100, -100))
+			_check(foe.phase == foe.Phase.RECOVER, kind + "'s attack is broken by the wind")
 		foe.free()
 	print("  charged wind throws them: ", flights)
 	_check(flights.wraith > flights.bones and flights.bones > flights.slime and flights.slime > flights.maw

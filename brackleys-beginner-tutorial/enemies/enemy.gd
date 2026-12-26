@@ -180,8 +180,9 @@ func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 
 
 ## The fire: hurts, but barely moves it. `side`: the way it slides (-1, 0 or 1); `strength`: of
-## the slide. The killing blow still throws the body, as any other.
-func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0) -> void:
+## the slide. The killing blow still throws the body, as any other. An attack goes on as if
+## nothing had happened, unless it `breaks` attacks.
+func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks := false) -> void:
 	if is_dead:
 		return
 	if dmg >= health:
@@ -192,6 +193,9 @@ func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0) -> voi
 		name, dmg, source.name, health + dmg, health])
 	health_bar.set_health(health, max_health)
 	_flash_left = FLASH_TIME
+	if _is_attacking() and not breaks:
+		_on_hit_unmoved()
+		return
 	_hit_left = maxf(_hit_left if _stunned else 0.0, fire_stagger)
 	_stunned = true
 	if not _knocked:
@@ -506,6 +510,16 @@ func _move(_delta: float) -> void:
 ## the red flash that every enemy gets.
 func _on_hit() -> void:
 	pass
+
+
+## Hurt in the middle of an attack that goes on (_is_attacking()).
+func _on_hit_unmoved() -> void:
+	pass
+
+
+## About to attack or attacking: the fire doesn't stop it.
+func _is_attacking() -> bool:
+	return false
 
 
 ## The stun after a hit or a push is over.

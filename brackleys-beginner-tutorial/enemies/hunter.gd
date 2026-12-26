@@ -2,8 +2,8 @@ class_name Hunter
 extends GooEnemy
 ## Base of the enemies that attack the knight. It roams until it sees him, warns that it is about to
 ## attack (WINDUP: the time he has to react), attacks and then rests (RECOVER: his chance).
-## A hit or a push at any moment breaks the attack. The fire's touch does it too, but one that is
-## only coming closer keeps coming. Touching it also hurts, as with every enemy.
+## The wind, or any push, breaks the attack at any moment. The fire only delays one that is coming
+## closer, and does nothing to an attack (unless FireSpell.breaks_attacks). Touching it also hurts, as with every enemy.
 ## A new one extends this script, overrides `_roam()`, `_begin_attack()` and `_attack()`, and has a
 ## `sheet` made by tools/spell_fx/foe_bodies.mjs, with a row per animation (ROWS).
 
@@ -118,14 +118,18 @@ func _on_hit() -> void:
 	_break_attack()
 
 
-func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0) -> void:
+func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks := false) -> void:
 	var was := phase
 	var time := phase_time
-	super(dmg, source, side, strength)
+	super(dmg, source, side, strength, breaks)
 	if not is_dead and was in [Phase.ROAM, Phase.RECOVER]:
 		phase = was
 		phase_time = time
 		_goes_on = true
+
+
+func _is_attacking() -> bool:
+	return phase in [Phase.WINDUP, Phase.ATTACK] and not _stunned
 
 
 ## Also of the wind, which doesn't hurt.
