@@ -21,6 +21,9 @@ windup_time = 0.55
 attack_time = 0.5
 recover_time = 0.9
 health_bar_height = 23.0
+wind_push = 0.65
+charged_slam_damage = 1
+fire_nudge = 1.0
 
 [node name="HitBox" type="Area2D" parent="."]
 collision_mask = 2
