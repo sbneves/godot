@@ -1,10 +1,13 @@
 extends Hunter
 ## Leaps at the knight: flattens on the ground and jumps in an arc to where he is, also up
-## and down to other platforms.
+## and down to other platforms, if they are not too high.
 
 ## How far it leaps, and how much higher than its target the arc goes.
 @export var leap_range := 115.0
 @export var leap_clearance := 26.0
+## The top of the highest leap, px above the ground it leaves: it climbs one shelf at a time.
+@export var leap_height := 60.0
+const LANDING_ROOM := 10.0  # a platform nearer the top of the leap than this is out of reach
 ## It only goes where there is ground this far below, at most.
 const MAX_DROP := 90.0
 const LANDING := Vector2(1.35, 0.6)
@@ -18,7 +21,7 @@ func _roam(delta: float) -> void:
 		_patrol(delta)
 		return
 	_face(_to(player).x)
-	if phase_time > 0.25 and _leap_to(player) != Vector2.ZERO:
+	if phase_time > 0.25 and _reaches(player) and _leap_to(player) != Vector2.ZERO:
 		set_phase(Phase.WINDUP)
 	elif absf(_to(player).x) > 12.0:
 		_walk(direction, chase_speed, delta)
@@ -29,15 +32,21 @@ func _hides(from: Vector2, to: Vector2) -> bool:
 	return _hits_solid(from, to)
 
 
-## The speed of a leap that lands on him, or zero if it is not worth it.
+func _reaches(player: Player) -> bool:
+	return -_to(player).y <= leap_height - LANDING_ROOM
+
+
+## The speed of a leap that lands on him, or zero if it is not worth it. If he went too high
+## during the warning, it leaps as high as it can and falls short.
 func _leap_to(player: Player) -> Vector2:
 	var offset := _to(player)
 	offset.x = clampf(offset.x, -leap_range, leap_range)
+	offset.y = maxf(offset.y, -leap_height)
 	var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
 	var at := global_position + offset
 	if not _hits_world(at + Vector2(0.0, -4.0), at + Vector2(0.0, MAX_DROP)):
 		return Vector2.ZERO
-	var rise := maxf(-offset.y, 0.0) + leap_clearance
+	var rise := minf(maxf(-offset.y, 0.0) + leap_clearance, leap_height)
 	var up := sqrt(2.0 * gravity * rise)
 	var time := (up + sqrt(maxf(up * up + 2.0 * gravity * offset.y, 0.0))) / gravity
 	# The flight of an enemy loses speed on the way.

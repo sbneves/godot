@@ -103,22 +103,6 @@ def background():
     return pictures
 
 
-def thorns(L):
-    """Iron spikes in a hedge of brambles, with pale tips: they have to read as danger against the ruins."""
-    r = np.random.default_rng(3)
-    for a, n, h in THORNS:
-        y = STAGE.y_of(h); x0, x1 = a * 16 + 1, (a + n) * 16 - 1
-        for x in range(x0, x1): L.put(L.box(x, y - 3 - int(2.5 * abs(math.sin(x * .37))), x + 1, y), .14 + .12 * (x % 5 == 0))
-        for k, x in enumerate(range(x0 + 3, x1 - 2, 6)):
-            t, lean = 13 - 4 * (k % 2) + int(r.integers(0, 2)), int(r.integers(-1, 2))
-            for q in range(t):                             # one row at a time, so that no spike has a ragged edge
-                half = 2 if q < t * .3 else 1 if q < t * .7 else 0
-                X, Y = x + round(lean * q / t), y - 1 - q
-                L.put(L.box(X - half - 1, Y, X + half + 2, Y + 1), .02)
-                L.put(L.box(X - half, Y, X + half + 1, Y + 1), .4)
-                L.put(L.box(X - half, Y, X - half + 1, Y + 1), .66 if q < t - 4 else .95)
-
-
 def ground():
     canvas(TILES * 16, BOTTOM * 16 - TOP)
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
@@ -172,7 +156,7 @@ def ground():
     for x in (3524, 3610): banner(x, 5, 62)
 
     P = STAGE.stone(solid, STONE)
-    T = Layer(SPIKES, .3); thorns(T)
+    T = Layer(SPIKES, .3); STAGE.thorns(T, THORNS)
     return stack(D, R, P, T)
 
 

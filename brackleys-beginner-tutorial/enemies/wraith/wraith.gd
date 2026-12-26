@@ -6,6 +6,7 @@ extends Hunter
 ## Where it hovers, from the knight, on the side it is.
 @export var perch := Vector2(62.0, -58.0)
 @export var acceleration := 190.0
+## The dive goes no farther than this speed x `attack_time`.
 @export var dive_speed := 215.0
 ## It dives when it is this near its perch.
 @export var perch_reach := 22.0
@@ -52,7 +53,7 @@ func _roam(delta: float) -> void:
 	var target := player.global_position + Vector2(perch.x * side, perch.y)
 	_steer(target, chase_speed, delta)
 	# High enough to dive, or stuck under a ceiling for a while.
-	if global_position.distance_to(target) < perch_reach or (phase_time > 2.5 and away.length() < sight.x):
+	if global_position.distance_to(target) < perch_reach or (phase_time > 2.5 and away.length() < dive_speed * attack_time):
 		set_phase(Phase.WINDUP)
 
 
