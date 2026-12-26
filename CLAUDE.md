@@ -130,7 +130,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Inimigos que atacam
 
-- São quatro (pedido do dono: inimigos que atiram, atacam corpo a corpo e voam), feitos com os desenhos que ele guardou. Por enquanto só na sandbox de combate; nenhuma fase os usa.
+- São quatro (pedido do dono: inimigos que atiram, atacam corpo a corpo e voam), feitos com os desenhos que ele guardou. Todos estão na sandbox de combate; a Bocarra também está na fase 2.
   - **Bocarra** (`enemies/maw/`, 4 de vida): corre atrás do cavaleiro no mesmo piso, encolhe-se com a boca aberta e dá um bote com mordida. Não sai da plataforma.
   - **Ossos** (`enemies/bones/`, 3 de vida): atira um osso em arco, também para outras plataformas, e recua se ele chega perto. Sob um teto baixo o arco fica mais reto.
   - **Piche** (`enemies/tar/`, 3 de vida): achata-se e salta em cima dele, atravessando por baixo as plataformas de mão única. Não salta em buracos. O salto sobe no máximo 60 px (`leap_height`, pedido do dono: ele acertava o cavaleiro no alto da fase, vindo de fora da tela), então alcança plataformas até 3 tiles acima; mais alto que isso, espera embaixo.
@@ -151,7 +151,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 - `platform_skin` do `Level` troca o desenho das plataformas móveis e dos blocos (`objects/platform_sprite.gd`).
 - O dono quer uma fase para cada um dos cinco cenários aprovados: luar (esta), catedral em ruínas, vila abandonada, cripta iluminada só pelo fogo e lua de sangue.
 - **As fases atuais são templates** (pedido do dono): servem para testar o visual; as versões finais serão bem mais longas e com várias mudanças.
-- **Fase 2**, `levels/level_02.tscn`, a catedral em ruínas: 156 tiles (nave, buraco onde o sino caiu, cruzeiro sobre um pilar, coro com o órgão, altar sob a rosácea), 7 slimes, 4 checkpoints. Mesmo esquema da fase 1, com `tools/scenery/cathedral.py`. O que os cenários têm em comum (mapa, pedra do chão, blocos) está em `tools/scenery/stage.py`: para uma fase nova, copie `cathedral.py` e a cena.
+- **Fase 2**, `levels/level_02.tscn`, a catedral em ruínas: 200 tiles, 1 slime, 6 Bocarras, 5 checkpoints. É a fase do **salto carregado** (pedido do dono: cada fase ensina um movimento novo; e a Bocarra é o inimigo dela): todo obstáculo pede o vento carregado, e o rápido não passa (o teste "only charged jumps get through" mede cada um). A Bocarra aperta o tempo da carga, e não sai do piso dela: há sempre um lugar 2 tiles acima, ou mais, para carregar em paz (teste "the maws don't reach"). Mesmo esquema da fase 1, com `tools/scenery/cathedral.py`. O que os cenários têm em comum (mapa, pedra do chão, blocos) está em `tools/scenery/stage.py`: para uma fase nova, copie `cathedral.py` e a cena.
 - **Fase 3**, `levels/level_03.tscn`, a vila abandonada: 164 tiles (praça do poço, casas, ponte quebrada, moinho, igreja), 9 slimes, 5 checkpoints, com `tools/scenery/village.py`.
 - **Lampiões** (`objects/lamp.gd`, `Lamp`): a chama e a luz no cenário são pintadas pelo script (`LAMPS`, `Layer.lamp()`); o nó `Lamp` na cena, no mesmo lugar (há um teste), ilumina o personagem e os inimigos. Só o mais próximo de cada um conta. Precisa de `light` no `Level`.
 - **Fase 4**, `levels/level_04.tscn`, a cripta: 226 tiles e 26 de altura (entrada no alto, queda até o ossuário, catacumbas, galeria, caverna em degraus, poço de ossos, salto sobre o abismo, altar), 18 slimes, 6 checkpoints, com `tools/scenery/crypt.py`. É difícil (pedido do dono: as fases 4 e 5 mais difíceis), sem pedir precisão. É a primeira feita com as regras de "Level design"; os testes "no fine movement" e "slow taps" as conferem.
@@ -169,7 +169,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Level design
 
-Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (a fase 1 já as segue; as fases 2, 3 e 5 são anteriores a elas):
+Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (as fases 1 e 2 já as seguem; as fases 3 e 5 são anteriores a elas):
 
 - **Sem movimento fino** (muito difícil no toque): nada de plataformas móveis nem de pilares estreitos. Todo pouso tem pelo menos 5 tiles, ou uma parede que o segure.
 - **Nenhum buraco de morte instantânea**: todo fosso tem fundo e saída. O castigo é um desvio ou, com espinhos, 1 de vida.
@@ -177,6 +177,8 @@ Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (a fa
 - **Sem padrões repetidos**: o dono notou, mais de uma vez, trechos iguais nas fases (três escaladas com a mesma altura, largura e duração, e as mesmas 2 moedas no topo). Cada subida, queda ou fosso precisa de uma ideia própria, não só de outras medidas; varie também o tamanho dos grupos de inimigos e o lugar e o número das moedas. Antes de entregar, liste os trechos do mesmo tipo e compare um a um.
 
 Ideias já usadas na fase 4, para não copiar: escalada simples do chão ao topo; escalada cuja parede da esquerda começa tão alto que só o vento carregado entra; escalada que sai pela esquerda, em cima de uma laje, com um salto carregado de volta por cima do poço; salto carregado para cima, sobre um abismo que se escala se cair; queda por um poço até o piso; queda junto à parede com espinhos ao lado da saída; caverna aberta em degraus gigantes; fosso largo para o vento carregado.
+
+Ideias já usadas na fase 2: parede reta com um slime por perto; galeria opcional, com moedas, do outro lado da nave; corredor baixo cuja saída é um buraco no teto; vão no plano com uma Bocarra guardando o pouso; torre em que se sobe reto, atravessando pisos de madeira por baixo; salto longo para baixo; capela fechada com duas Bocarras, uma prateleira fora do alcance delas e a saída no alto; vão de 8 tiles que só o vento mirado na diagonal atravessa, com uma Bocarra no fundo.
 
 Ideias já usadas na fase 1: as da descrição dela, em "Fase 1 e chegada".
 
