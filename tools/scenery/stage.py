@@ -1,6 +1,6 @@
 """What every scenery has in common: the map of a level, the stone he walks on and the pieces of buildings.
 Each scenery (moonlight.py, cathedral.py) has its own map, colours and pictures, and uses this."""
-import base64, re, struct
+import base64, math, re, struct
 import numpy as np
 import pix
 from pix import *
@@ -74,6 +74,21 @@ class Stage:
                     if solid[min(y + i, H - 1), x]: P.v[min(y + i, H - 1), x] = .5 - i * .022
         tufts(P, solid, 7, .2, .4, 5, .45)
         return P
+
+    def thorns(s, L, where):
+        """Iron spikes in a hedge of brambles, with pale tips: they have to read as danger against the ruins."""
+        r = np.random.default_rng(3)
+        for a, n, h in where:
+            y = s.y_of(h); x0, x1 = a * 16 + 1, (a + n) * 16 - 1
+            for x in range(x0, x1): L.put(L.box(x, y - 3 - int(2.5 * abs(math.sin(x * .37))), x + 1, y), .14 + .12 * (x % 5 == 0))
+            for k, x in enumerate(range(x0 + 3, x1 - 2, 6)):
+                t, lean = 13 - 4 * (k % 2) + int(r.integers(0, 2)), int(r.integers(-1, 2))
+                for q in range(t):                             # one row at a time, so that no spike has a ragged edge
+                    half = 2 if q < t * .3 else 1 if q < t * .7 else 0
+                    X, Y = x + round(lean * q / t), y - 1 - q
+                    L.put(L.box(X - half - 1, Y, X + half + 2, Y + 1), .02)
+                    L.put(L.box(X - half, Y, X + half + 1, Y + 1), .4)
+                    L.put(L.box(X - half, Y, X - half + 1, Y + 1), .66 if q < t - 4 else .95)
 
 
 def platform(ramp):
