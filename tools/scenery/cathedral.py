@@ -14,16 +14,32 @@ GAME = Path(__file__).resolve().parents[2] / 'brackleys-beginner-tutorial'
 OUT, LEVEL = GAME / 'assets/scenery/cathedral', GAME / 'levels/level_02.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
+# The level of the charged jump: every obstacle asks for charged wind, each in its own way, and the maws hurry him while he
+# charges. No fine movement: nothing narrow to land on, nothing that moves, and every fall has a floor and a way out.
 TERRAIN = [
-    (0, 6, 10), (6, 14, 0), (14, 16, 1), (16, 30, 0), (30, 35, 1), (35, 44, 2),      # the shut doors; the step keeps the enemies of the nave away from the start
-    (47, 56, 2), (56, 69, -1), (69, 72, 1), (72, 76, 2),                 # the floor that fell in
-    (79, 84, 2), (87, 92, 2),                                            # what is left of the crossing
-    (92, 96, 4), (96, 106, 6), (106, 123, 2),                            # the choir loft, with its organ
-    (126, 132, 2), (132, 135, 3), (135, 154, 4), (154, 156, 14)]         # the steps to the altar
-BRIDGE = [(79, 84)]                       # only 2 tiles thick, on a pillar
-TILES, BOTTOM = 156, 7                    # width, and the row where the ground ends
-TOP = -208                                # y of the top row of the picture in the level
-STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
+    (0, 6, 11), (6, 12, 1), (12, 21, 0),                                    # the shut doors; the step keeps the slime away from the start
+    (21, 31, 4),                                                            # 1. a wall, straight up
+    (31, 47, 0), (47, 53, 2),                                               # the nave, seen from above; a gallery over it, for those who leap that far
+    (53, 75, 0), (75, 84, 5),                                               # 2. a low aisle: the way out is a hole in its roof
+    (84, 90, 0), (90, 105, 5),                                              # 3. across the pit of the bell, to a guarded choir
+    (105, 115, 7), (115, 124, 16),                                          # 4. the bell tower: up through its wooden floors
+    (124, 131, 9), (131, 139, 13),                                          # 5. a leap far and down
+    (139, 159, 11), (159, 168, 16),                                         # a closed chapel: he has to find the time to charge
+    (168, 176, 12), (176, 182, 16),                                         # 6. too wide for wind shot straight down: it has to be aimed
+    (182, 198, 18), (198, 200, 28)]                                         # the altar
+
+
+def slab(a, b, h):
+    """A stretch of upper floor, 2 tiles thick, whose top is at the height h."""
+    return a, b, 2 - h, 4 - h
+
+
+BLOCKS = [slab(36, 42, 6),                                                  # the gallery
+          slab(57, 62, 5), slab(68, 75, 5),                                 # the roof of the aisle, with its hole
+          (105, 107, 2 - 19, 2 - 10)]                                       # the near wall of the tower; he walks in under it
+TILES, BOTTOM = 200, 7                    # width, and the row where the ground ends
+TOP = -416                                # y of the top row of the picture in the level
+STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
 
 WALL = '0a0f16 111a23 1a2732 263743 354a55 4a626a 688283 90a89d c0d0b8 e8edd2'
 STONE = '06090e 0c131a 14202a 20303b 30454f 466068 66827f 93ab9b c8d6bb'
@@ -187,50 +203,62 @@ def ground():
         m = q | t | b; R.rim(m, 1, 0, .2); R.rim(m, 0, -1, .2)
 
     y = y_of(0)                                            # the doors, shut behind him (the wall of the first tiles)
-    wall(96, 250, 0, 190, 21, [(196, 30, 104, 62)], ends=(0, 60))
+    wall(96, 250, 0, 190, 21, [(206, 30, 104, 62)], ends=(0, 60))
+    y = y_of(1)
     f = lancet(122, 50, y - 84, y) & (XX >= 96); R.masonry(f, .33, 6, 6, 3, .03, .1, .05, .9)
     q = lancet(122, 38, y - 74, y) & (XX >= 96); R.put(q, .13)
     R.add(q & (XX % 6 == 0), -.07); R.put(q & (abs(XX - 122) < 1), .03)
     for up in (12, 34, 52): R.put(q & (abs(YY - y + up) < 1.5), .3)
-    pillar(272, 0, 70, 4); pillar(376, 0, 112, 5, True)
-    for i, x in enumerate((296, 322, 400, 428)): pew(x, 0, i, i == 2)
-    candles(262, 0); statue(466, 0, 6)
-    wall(486, 650, 1, 126, 24, [(530, 26, 100, 60), (596, 26, 100, 60)], ends=(40, 26))
-    candles(574, 2, 22); pillar(664, 2, 88, 9, True); statue(690, 2, 8, True)
-    y = y_of(2)                                            # the bell that brought the floor down
-    pillar(770, 2, 54, 11); pew(800, 2, 1); pew(836, 2, 2, True)
-    y = y_of(-1)
-    wall(896, 1104, -1, 74, 33, [(940, 18, 58, 38), (1060, 18, 58, 38)], .15, (0, 0))
-    m = R.poly([(988, y - 1), (992, y - 26), (999, y - 38), (1010, y - 42), (1021, y - 38), (1028, y - 26), (1034, y - 1)]) | R.box(1006, y - 48, 1014, y - 41)
-    R.put(m, .3); R.add(m, np.clip((XX - 1010) / 24, -1, 1) * .16); R.rim(m, 1, 0, .3); R.rim(m, 0, -1, .24)
+    pillar(262, 0, 70, 4); pew(282, 0, 0); pew(306, 0, 1, True)
+    pillar(366, 4, 96, 5, True); statue(458, 4, 6)
+
+    wall(496, 752, 0, 168, 24, [(536, 26, 128, 84), (712, 26, 118, 74)], ends=(40, 50))      # the nave and its gallery
+    pillar(588, 0, 56, 9, True); pillar(660, 0, 56, 10, True)
+    for i, x in enumerate((520, 612, 690)): pew(x, 0, i, i == 2)
+    statue(820, 2, 8, True); candles(774, 2, 22)
+
+    wall(848, 1200, 0, 88, 33, [(888, 18, 40, 30), (1032, 24, 72, 50), (1130, 18, 40, 30)], .15, (10, 0))      # the low aisle
+    for x in (922, 982, 1098, 1180): pillar(x, 0, 40, x, True)
+    pew(1010, 0, 3, True); candles(1150, 0, 18)
+    wall(1112, 1344, 5, 112, 41, [(1160, 24, 92, 58), (1224, 24, 92, 58)], ends=(50, 30))
+    pillar(1312, 5, 82, 11, True); pew(1184, 5, 4)
+
+    y = y_of(0)                                            # the bell that brought the floor down
+    wall(1344, 1440, 0, 58, 34, (), .13, (0, 0))
+    m = R.poly([(1370, y - 1), (1374, y - 26), (1381, y - 38), (1392, y - 42), (1403, y - 38), (1410, y - 26), (1416, y - 1)]) | R.box(1388, y - 48, 1396, y - 41)
+    R.put(m, .3); R.add(m, np.clip((XX - 1392) / 24, -1, 1) * .16); R.rim(m, 1, 0, .3); R.rim(m, 0, -1, .24)
     for up in (6, 9, 30): R.add(m & (YY == y - up), -.14)
-    R.put(m & (abs(XX - 1003 - (y - YY) * .25 + 2 * np.sin(YY * .8)) < 1) & (YY > y - 24), .04)      # its crack
-    candles(1086, -1, 18)
-    pillar(1130, 1, 60, 14); pillar(1186, 2, 104, 15, True)
-    a, b = BRIDGE[0]                                       # the pillar under what is left of the crossing
-    for cx, half in ((1304, 11), (1264 + 8, 0), (1344 - 8, 0)):
-        if half:
-            m = R.box(cx - half, y_of(1), cx + half, H); R.masonry(m, .26, 9, 20, cx, .03, .08, .03); R.rim(m, 1, 0, .14); R.add(m, -np.clip((YY - y_of(1)) / 70, 0, 1) * .26)
-        else:
-            m = R.box(min(cx, 1304), y_of(0), max(cx, 1304), y_of(0) + 26) & (np.hypot((XX - cx) * .9, YY - y_of(0) - 28) > 25)
-            R.masonry(m, .2, 5, 8, cx, .03, .08, .03)
-    statue(1304, 2, 12)
-    wall(1392, 1540, 2, 150, 41, [(1428, 22, 124, 60)], ends=(60, 0))      # the choir loft and its organ
-    y = y_of(6)
-    wall(1520, 1712, 6, 104, 44, (), ends=(24, 40))
+    R.put(m & (abs(XX - 1385 - (y - YY) * .25 + 2 * np.sin(YY * .8)) < 1) & (YY > y - 24), .04)      # its crack
+
+    wall(1448, 1690, 5, 118, 44, (), ends=(50, 0))         # the choir and its organ
+    y = y_of(5)
     for i in range(17):
-        x = 1552 + i * 7; t = 40 + int(26 * abs(i - 8) / 8) + (i % 2) * 3
+        x = 1516 + i * 7; t = 40 + int(26 * abs(i - 8) / 8) + (i % 2) * 3
         if i in (5, 11): t = 24
         p = R.box(x, y - 18 - t, x + 5, y - 16); R.put(p, .34); R.add(p & (XX == x), -.14); R.add(p & (XX == x + 3), .2); R.put(R.box(x + 1, y - 25, x + 4, y - 23), .05); R.rim(p, 0, -1, .2)
-    m = R.box(1546, y - 18, 1676, y); R.masonry(m, .16, 9, 26, 6, .02, .08, .03, 1); R.rim(m, 0, -1, .22)
-    m = R.box(1592, y - 13, 1630, y - 11); R.put(m, .62); R.add(m & (XX % 3 == 0), -.4)
-    y = y_of(2)
-    wall(1700, 1968, 2, 122, 47, [(1748, 26, 100, 62), (1814, 26, 100, 62), (1880, 26, 100, 62)], ends=(0, 40))
-    pillar(1716, 2, 40, 17); pew(1770, 2, 5); pew(1800, 2, 6); pew(1846, 2, 7, True); pillar(1936, 2, 96, 18, True)
-    pillar(2050, 2, 92, 19, True)
-    y = y_of(4)                                            # the altar, under the rose window
-    wall(2120, 2464, 4, 142, 51, [(2180, 24, 96, 62), (2400, 24, 96, 62)], ends=(70, 0))
-    cx, cy = 2296, y - 88
+    m = R.box(1510, y - 18, 1640, y); R.masonry(m, .16, 9, 26, 6, .02, .08, .03, 1); R.rim(m, 0, -1, .22)
+    m = R.box(1556, y - 13, 1594, y - 11); R.put(m, .62); R.add(m & (XX % 3 == 0), -.4)
+
+    wall(1680, 1856, 7, 232, 47, [(1776, 26, 70, 54), (1776, 34, 158, 66)], .15, (10, 24))      # the bell tower, without its bell
+    for up in (80, 196):                                   # what its floors rest on
+        m = R.box(1712, y_of(7) - up + 8, 1840, y_of(7) - up + 13); R.put(m, .2); R.rim(m, 0, -1, .16); R.add(m & (XX % 29 == 0), -.1)
+    m = R.box(1775, y_of(7) - 190, 1777, y_of(7) - 108); R.put(m, .3); R.add(m & (YY % 4 == 0), -.14)      # the rope
+    pillar(1862, 16, 64, 14); statue(1948, 16, 12)
+
+    wall(1984, 2096, 9, 84, 52, [(2040, 22, 66, 44)], .14, (0, 20))
+    pillar(2118, 13, 92, 15, True); candles(2196, 13)
+
+    wall(2216, 2552, 11, 150, 57, [(2262, 26, 118, 76), (2330, 26, 118, 76), (2440, 26, 118, 76), (2508, 26, 118, 76)], ends=(50, 0))      # the chapel
+    pillar(2296, 11, 104, 17, True); pillar(2474, 11, 104, 18, True)
+    for i, x in enumerate((2240, 2318, 2420, 2492)): pew(x, 11, i, i in (1, 3))
+    candles(2566, 16); pillar(2654, 16, 88, 19, True); statue(2590, 16, 9, True)
+
+    wall(2688, 2816, 12, 52, 61, (), .13, (0, 0))
+    m = R.box(2704, y_of(12) - 10, 2736, y_of(12)); R.masonry(m, .24, 5, 12, 4, .02, .09, .05, 1); R.rim(m, 0, -1, .2)      # a tomb
+    pillar(2836, 16, 70, 20)
+    y = y_of(18)                                            # the altar, under the rose window
+    wall(2864, 3208, 18, 142, 51, [(2924, 24, 96, 62), (3144, 24, 96, 62)], ends=(70, 0))
+    cx, cy = 3040, y - 88
     d, ang = np.hypot(XX - cx, YY - cy), np.arctan2(YY - cy, XX - cx)
     R.masonry(d < 45, .33, 6, 6, 7, .03, .1, .05, .9); R.cut(d < 38)
     lace = (d < 38) & ((abs(d - 12) < 1.4) | (d > 12) & (abs(np.sin(ang * 6)) * d < 1.6) | (abs(np.hypot(XX - cx - 29 * np.cos(np.round(ang * 6 / np.pi - .5) * np.pi / 6 + np.pi / 12), YY - cy - 29 * np.sin(np.round(ang * 6 / np.pi - .5) * np.pi / 6 + np.pi / 12)) - 6) < .9))
@@ -240,18 +268,18 @@ def ground():
     glow = Layer('354a55 4a626a 688283 90a89d c0d0b8', 1)               # the moon comes in through it
     beam = (abs(XX - cx + (YY - cy) * .3) < 36 + (YY - cy) * .16) & (YY > cy) & (YY < y) & (d > 44)
     k = np.clip(1 - (YY - cy) / 104, 0, 1) * .5; glow.a = beam & (k > bayer()); glow.v[:] = .2 + .7 * k
-    for x in (2252, 2340): candles(x, 4, 30)
-    statue(2216, 4, 14); statue(2376, 4, 15)
-    m = R.box(2266, y - 17, 2326, y); R.masonry(m, .27, 8, 20, 8, .02, .09, .05, 1); R.masonry(t := R.box(2262, y - 20, 2330, y - 17), .44, 3, 60, 2, .01, .02, .05, 1); R.rim(m | t, 0, -1, .2)
-    R.put(R.box(2295, y - 42, 2297, y - 20) | R.box(2289, y - 36, 2303, y - 34), .5)
-    for x in (2152, 2432):                                 # torn banners
+    for x in (2996, 3084): candles(x, 18, 30)
+    statue(2960, 18, 14); statue(3120, 18, 15)
+    m = R.box(3010, y - 17, 3070, y); R.masonry(m, .27, 8, 20, 8, .02, .09, .05, 1); R.masonry(t := R.box(3006, y - 20, 3074, y - 17), .44, 3, 60, 2, .01, .02, .05, 1); R.rim(m | t, 0, -1, .2)
+    R.put(R.box(3039, y - 42, 3041, y - 20) | R.box(3033, y - 36, 3047, y - 34), .5)
+    for x in (2896, 3176):                                 # torn banners
         b = R.box(x - 8, y - 104, x + 9, y) & (YY < y - 44 - 7 * abs(np.sin(XX * .8)))
         R.put(b, .15); R.add(b, .05 * np.sin(XX * .8)); R.rim(b, 0, -1, .2); R.put(b & (abs(np.hypot(XX - x, YY - y + 76) - 5) < 1), .4)
 
     P = STAGE.stone(solid, STONE)                          # 3. the stone he walks on
     ivy(P, solid, 9, .26, 70, 16, True)
     top = solid & ~shift(solid, 0, 1, True)
-    for x, seed in [(476, 1), (550, 2), (716, 3), (764, 4), (912, 5), (1080, 6), (1160, 7), (1262, 8), (1410, 9), (1690, 10), (1722, 11), (1900, 12), (2040, 13), (2112, 14), (2440, 15)]:
+    for x, seed in [(240, 1), (400, 2), (510, 3), (740, 4), (900, 5), (1070, 6), (1250, 7), (1356, 8), (1430, 9), (1500, 10), (1700, 11), (1900, 12), (2000, 13), (2084, 14), (2170, 15), (2360, 16), (2530, 17), (2620, 18), (2800, 19), (2890, 20), (3180, 21)]:
         r = np.random.default_rng(seed)                    # rubble; it isn't solid, so it is darker than the slab
         for _ in range(8):
             w, h = int(r.integers(3, 8)), int(r.integers(2, 5)); X = x + int(r.normal(0, 8))
