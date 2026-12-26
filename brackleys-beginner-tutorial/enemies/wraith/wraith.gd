@@ -111,6 +111,12 @@ func _knock_back(source: Node, push: Vector2, strength := 1.0) -> void:
 	velocity = Vector2.ZERO
 
 
+func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks := false) -> void:
+	super(dmg, source, side, strength, breaks)
+	if not _is_attacking():
+		velocity = Vector2.ZERO
+
+
 func _on_death() -> void:
 	hit_sound.pitch_scale = DEATH_HIT_PITCH
 	FoeEffect.play(FoeEffect.WRAITH_FADE, get_parent(), position + MIDDLE, direction < 0)

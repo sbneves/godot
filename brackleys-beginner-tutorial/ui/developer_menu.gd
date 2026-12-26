@@ -1,8 +1,8 @@
 extends VBoxContainer
 ## Pause > Developer: a slider for every movement value of the knight
 ## (PlayerStats, tab Movement) and for the main values of each spell (Spell, tab
-## Combat), applied at once. Changes live in `Settings.tuning` on top of
-## player/knight.tres and of the spell scenes, and are saved with the other
+## Combat) and of each kind of enemy (Enemy, tab Enemies), applied at once. Changes live in `Settings.tuning` on top of
+## player/knight.tres and of the scenes of the spells and enemies, and are saved with the other
 ## settings; those files never change. A changed value is shown in yellow and listed at the bottom,
 ## so one screenshot is enough to pass the numbers on.
 ## The FPS button switches the counter of the HUD (fps_counter.gd) on and off.
@@ -58,6 +58,7 @@ const COMBAT_ROWS := [
 	["fire/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
 	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
 	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],
+	["fire/breaks_attacks", "Breaks attacks", "Off: only the wind does", 0.0, 1.0, 1.0, ON_OFF],
 	"Wind",
 	["wind/length", "Min cone length", "Quick tap", 12.0, 200.0, 1.0, "px"],
 	["wind/charged_length", "Max cone length", "Full charge", 12.0, 200.0, 1.0, "px"],
@@ -69,6 +70,8 @@ const COMBAT_ROWS := [
 	["wind/show_spread", "Show ground spread", "Debug: outline when aiming", 0.0, 1.0, 1.0, ON_OFF],
 	["wind/enemy_push", "Min enemy push", "Quick tap, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
 	["wind/charged_enemy_push", "Max enemy push", "Full charge, throws slimes", 10.0, 1000.0, 10.0, "px/s"],
+	["wind/bump_transfer", "Bump strength", "Speed passed on to the other enemy", 0.0, 1.5, 0.05, "x"],
+	["wind/slam_min_speed", "Slam speed", "Slower than this doesn't hurt", 0.0, 500.0, 10.0, "px/s"],
 	["wind/player_push", "Min knight push", "Quick tap, throws the knight", 0.0, 800.0, 5.0, "px/s"],
 	["wind/charged_player_push", "Max knight push", "Full charge, throws the knight", 0.0, 800.0, 5.0, "px/s"],
 	["wind/push_distance", "Knight push distance", "Max gap to the ground or wall", 0.0, 100.0, 1.0, "px"],
@@ -78,16 +81,37 @@ const COMBAT_ROWS := [
 	["wind/air_recoil", "Knight push in the air", "Once until he lands: 0 = none", 0.0, 1.0, 0.05, "x"],
 ]
 
+## The tab Enemies: the same rows for every kind, as "<debug_category>/<property>" (Enemy.TUNABLE).
+const ENEMIES := {
+	Slime = "res://enemies/slime/slime.tscn",
+	Maw = "res://enemies/maw/maw.tscn",
+	Bones = "res://enemies/bones/bones.tscn",
+	Tar = "res://enemies/tar/tar.tscn",
+	Wraith = "res://enemies/wraith/wraith.tscn",
+}
+const ENEMY_ROWS := [
+	["wind_push", "Wind push", "How far the wind throws it", 0.0, 3.0, 0.05, "x"],
+	["slam_damage", "Min wall damage", "Thrown at a wall, quick tap", 0.0, 10.0, 1.0, "hp"],
+	["charged_slam_damage", "Max wall damage", "Thrown at a wall, full charge", 0.0, 10.0, 1.0, "hp"],
+	["bump_damage", "Bump damage", "Bumping into another enemy", 0.0, 10.0, 1.0, "hp"],
+	["fire_nudge", "Fire push", "Slides back, never off a ledge", 0.0, 40.0, 1.0, "px"],
+	["fire_stagger", "Fire delay", "Stops before coming again", 0.0, 1.0, 0.01, "s"],
+]
+
+enum Tab { MOVEMENT, COMBAT, ENEMIES }
+
 ## Survives reloading the level, like the open page in pause_menu.gd.
-static var _combat_open := false
+static var _tab := Tab.MOVEMENT
 
 ## Property -> its row controls.
 var _sliders := {}
 var _values := {}
 var _resets := {}
 ## Rows and section titles of each tab.
-var _movement_nodes: Array[Control] = []
-var _combat_nodes: Array[Control] = []
+var _nodes := {Tab.MOVEMENT: [], Tab.COMBAT: [], Tab.ENEMIES: []}
+var _rows_of := {Tab.MOVEMENT: ROWS, Tab.COMBAT: COMBAT_ROWS, Tab.ENEMIES: _enemy_rows()}
+## "slime/wind_push" -> the value in its scene.
+var _enemy_defaults := {}
 
 @onready var play_button: Button = %PlayButton
 @onready var _rows: Control = %Rows
@@ -95,6 +119,7 @@ var _combat_nodes: Array[Control] = []
 @onready var _section_template: Label = %SectionTemplate
 @onready var _movement_tab: Button = %MovementTab
 @onready var _combat_tab: Button = %CombatTab
+@onready var _enemies_tab: Button = %EnemiesTab
 @onready var _fps_button: Button = %FpsButton
 @onready var _scroll: ScrollContainer = $Scroll
 @onready var _jump_info: Label = %JumpInfo
@@ -102,11 +127,13 @@ var _combat_nodes: Array[Control] = []
 
 
 func _ready() -> void:
-	_add_rows(ROWS, _movement_nodes)
-	_add_rows(COMBAT_ROWS, _combat_nodes)
-	_show_tab(_combat_open)
-	_movement_tab.pressed.connect(_show_tab.bind(false))
-	_combat_tab.pressed.connect(_show_tab.bind(true))
+	_read_enemy_defaults()
+	for tab: Tab in _rows_of:
+		_add_rows(_rows_of[tab], _nodes[tab])
+	_show_tab(_tab)
+	_movement_tab.pressed.connect(_show_tab.bind(Tab.MOVEMENT))
+	_combat_tab.pressed.connect(_show_tab.bind(Tab.COMBAT))
+	_enemies_tab.pressed.connect(_show_tab.bind(Tab.ENEMIES))
 	play_button.pressed.connect(play_pressed.emit)
 	%BackButton.pressed.connect(back_pressed.emit)
 	%ResetButton.pressed.connect(_reset_tab)
@@ -121,7 +148,7 @@ func _show_fps_state() -> void:
 	_fps_button.text = "FPS: On" if Settings.show_fps else "FPS: Off"
 
 
-func _add_rows(rows: Array, nodes: Array[Control]) -> void:
+func _add_rows(rows: Array, nodes: Array) -> void:
 	for row in rows:
 		if row is String:
 			var section := _section_template.duplicate() as Label
@@ -132,14 +159,32 @@ func _add_rows(rows: Array, nodes: Array[Control]) -> void:
 			nodes.append(_add_row.callv(row))
 
 
-func _show_tab(combat: bool) -> void:
-	_combat_open = combat
-	_movement_tab.set_pressed_no_signal(not combat)
-	_combat_tab.set_pressed_no_signal(combat)
-	for node in _movement_nodes:
-		node.visible = not combat
-	for node in _combat_nodes:
-		node.visible = combat
+## ENEMY_ROWS once for each enemy.
+static func _enemy_rows() -> Array:
+	var rows := []
+	for enemy: String in ENEMIES:
+		rows.append(enemy)
+		for row: Array in ENEMY_ROWS:
+			rows.append(["%s/%s" % [enemy.to_lower(), row[0]]] + row.slice(1))
+	return rows
+
+
+func _read_enemy_defaults() -> void:
+	for enemy: String in ENEMIES:
+		var node: Node = load(ENEMIES[enemy]).instantiate()
+		for row: Array in ENEMY_ROWS:
+			_enemy_defaults["%s/%s" % [enemy.to_lower(), row[0]]] = float(node.get(row[0]))
+		node.free()
+
+
+func _show_tab(tab: Tab) -> void:
+	_tab = tab
+	_movement_tab.set_pressed_no_signal(tab == Tab.MOVEMENT)
+	_combat_tab.set_pressed_no_signal(tab == Tab.COMBAT)
+	_enemies_tab.set_pressed_no_signal(tab == Tab.ENEMIES)
+	for other: Tab in _nodes:
+		for node: Control in _nodes[other]:
+			node.visible = other == tab
 	_scroll.scroll_vertical = 0
 	refresh()
 
@@ -147,7 +192,7 @@ func _show_tab(combat: bool) -> void:
 ## Only the open tab goes back to the defaults.
 func _reset_tab() -> void:
 	var properties: Array[String] = []
-	for row in COMBAT_ROWS if _combat_open else ROWS:
+	for row in _rows_of[_tab]:
 		if row is Array:
 			properties.append(row[0])
 	Settings.reset_tuning(properties)
@@ -188,7 +233,7 @@ func refresh() -> void:
 		return
 	var changed: Array[String] = []
 	var section := ""
-	for row in ROWS + COMBAT_ROWS:
+	for row in ROWS + COMBAT_ROWS + _rows_of[Tab.ENEMIES]:
 		if row is String:
 			section = row
 			continue
@@ -206,14 +251,18 @@ func refresh() -> void:
 		_values[property].modulate = CHANGED_COLOR if is_changed else Color.WHITE
 		_resets[property].disabled = not is_changed
 		if is_changed:
-			# Fire and wind have rows with the same name.
+			# Spells and enemies have rows with the same name.
 			var label: String = "%s %s" % [section, row[1].to_lower()] if "/" in property else row[1]
 			changed.append("%s %s" % [label, text])
 	_changed_info.text = "Changed: " + ", ".join(changed) if changed else "All values are the default"
-	if _combat_open:
-		_show_combat_info()
-	else:
-		_show_jump_info(player)
+	match _tab:
+		Tab.MOVEMENT:
+			_show_jump_info(player)
+		Tab.COMBAT:
+			_show_combat_info()
+		Tab.ENEMIES:
+			_jump_info.text = "On top of the strength of each spell (tab Combat)"
+			_jump_info.modulate = Color.WHITE
 
 
 func _show_jump_info(player: Player) -> void:
@@ -242,6 +291,8 @@ func _show_combat_info() -> void:
 ## The number of a row in use now or, with `default`, the one it has without
 ## changes. Of a Vector2 (a push), the sideways part.
 func _value(property: String, default: bool) -> float:
+	if property in _enemy_defaults:
+		return _enemy_defaults[property] if default else Settings.tuning.get(property, _enemy_defaults[property])
 	var source: Object
 	var parts := property.split("/")
 	if parts.size() == 1:

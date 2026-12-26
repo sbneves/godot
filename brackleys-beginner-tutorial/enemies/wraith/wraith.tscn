@@ -22,6 +22,8 @@ recover_time = 1.5
 walks = false
 max_health = 2
 health_bar_height = 27.0
+wind_push = 1.35
+fire_nudge = 4.0
 
 [node name="HitBox" type="Area2D" parent="."]
 collision_mask = 2
