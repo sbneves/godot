@@ -163,8 +163,8 @@ func _run() -> void:
 		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
-		# From level 4 on, some places ask for charged wind.
-		var charged: bool = level[1] in [LEVEL_4, LEVEL_5]
+		# Levels where some places ask for charged wind.
+		var charged: bool = level[1] in [LEVEL_2, LEVEL_4, LEVEL_5]
 		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false, charged))
 		await _scenario("%s can be played with %s wind instead of jumps" % [level[0], "quick and charged" if charged else "quick"],
 			_test_playthrough.bind(level[1], true, charged))
@@ -173,11 +173,14 @@ func _run() -> void:
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
-	for level: Array in [["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
+	for level: Array in [["level 2", LEVEL_2, 0], ["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
 		await _scenario("%s: every coin can be picked up, however he arrives" % level[0], _test_coins_in_reach.bind(level[1], level[2]))
 	for level: Array in [["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
 		await _scenario("%s: thorns hurt him where they are painted, and let him out" % level[0], _test_thorns.bind(level[1]))
 	await _scenario("level 4: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_4))
+	await _scenario("level 2: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_2))
+	await _scenario("level 2: only charged jumps get through, and every fall has a way out", _test_charged_jumps)
+	await _scenario("level 2: the maws don't reach where he charges in peace", _test_maw_refuges)
 	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
@@ -4111,6 +4114,69 @@ func _test_shafts() -> void:
 	await _back_to_test_level()
 
 
+## Every obstacle of level 2: quick wind fails, a full charge gets there.
+func _test_charged_jumps() -> void:
+	await _start(LEVEL_2)
+	get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+	var down := Vector2.ZERO  # Not aimed.
+	var diagonal := Vector2(-1.0, 1.3).normalized()
+	# What, from that x, how high (in tiles), where he should get to: x and height.
+	for jump: Array in [
+			["the first wall", 326.0, 0, 345.0, 4, down],
+			["the gallery", 490.0, 4, 580.0, 6, down],
+			["the hole in the roof", 1050.0, 0, 1095.0, 5, down],
+			["the pit of the bell", 1340.0, 5, 1444.0, 5, down],
+			["out of the pit of the bell", 1430.0, 0, 1445.0, 5, down],
+			["the floor of the tower", 1776.0, 7, 1720.0, 12, down],
+			["the top of the tower", 1830.0, 12, 1845.0, 16, down],
+			["the leap down", 1980.0, 16, 2100.0, 13, down],
+			["out of the pit after the tower", 2086.0, 9, 2101.0, 13, down],
+			["out of the chapel", 2534.0, 11, 2549.0, 16, down],
+			["the aimed leap", 2684.0, 16, 2820.0, 16, diagonal],
+			["out of the last pit", 2806.0, 12, 2821.0, 16, down]]:
+		_check(not await _wind_leap(jump, 2), "quick wind isn't enough for %s" % jump[0])
+		_check(await _wind_leap(jump, 80), "charged wind is enough for %s" % jump[0])
+	_check(not await _wind_leap(["", 2684.0, 16, 2820.0, 16, down], 80), "the last leap has to be aimed")
+	await _back_to_test_level()
+
+
+## Whether wind held for `hold` frames takes him there (see _test_charged_jumps()).
+func _wind_leap(jump: Array, hold: int) -> bool:
+	var player := _player()
+	_bot_move(0.0)
+	player.global_position = Vector2(jump[1], 31.0 - 16.0 * jump[2])
+	player.velocity = Vector2.ZERO
+	await _frames(20)
+	await _wait_until(func(): return player.is_on_floor())
+	var caster: Node2D = player.get_node("WindCaster")
+	caster.press()
+	await _frames(hold)
+	var side := signf(jump[3] - jump[1])
+	_bot_move(side)
+	caster.release(jump[5])
+	await _frames(12)
+	for i in 180:
+		if (jump[3] - player.global_position.x) * side <= 0.0:
+			_bot_move(0.0)
+		if player.is_on_floor():
+			break
+		await physics_frame
+	_bot_move(0.0)
+	return absf(player.global_position.y - (32.0 - 16.0 * jump[4])) < 3.0 and (jump[3] - player.global_position.x) * side < 4.0
+
+
+## The places of level 2 made for charging, or to look before going down: 15 s there cost nothing.
+func _test_maw_refuges() -> void:
+	for place: Array in [["over the nave", 490.0, 4.0], ["before the aisle", 842.0, 2.0], ["before the guarded choir", 1336.0, 5.0],
+			["the foot of the tower", 1700.0, 7.0], ["before the chapel", 2216.0, 13.0], ["the ledge of the chapel", 2384.0, 13.5], ["over the last pit", 2680.0, 16.0]]:
+		await _start(LEVEL_2)
+		var player := _player()
+		player.global_position = Vector2(place[1], 31.0 - 16.0 * place[2])
+		await _frames(60 * 15)
+		_check(player.health == player.stats.max_health and absf(player.global_position.x - place[1]) < 2.0, "%s is safe" % place[0])
+	await _back_to_test_level()
+
+
 ## Puts him on the lowest ground of that column.
 func _drop_on_floor(tile: int) -> void:
 	var player := _player()
@@ -4184,6 +4250,9 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 			var wall := _ray(pos + Vector2(0, -8), pos + Vector2(14, -8))
 			if wall:
 				# Land on top of it instead of flying past.
+				if charged and _ray(pos + Vector2(0, -8), pos + Vector2(0, -90)).get("collider") is StaticBody2D:
+					await _bot_charge()  # Up through a wooden floor.
+					continue
 				if charged and _is_wall(pos + Vector2(14, 0), [48, 72, 96]):
 					await _bot_climb()
 					continue
@@ -4193,6 +4262,9 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 					await _bot_charge()
 				else:
 					await _bot_jump(wind)
+			elif charged and _is_wall(pos + Vector2(40, 0), [56, 72]) and not _is_wall(pos + Vector2(40, 0), [90]) \
+					and not _is_wall(pos + Vector2(40, 0), [8]):
+				await _bot_charge()  # Up onto a roof, before he is under it.
 			elif not _ray(pos + Vector2(9, -4), pos + Vector2(9, 76 if charged else 60)) or _over_thorns(pos + Vector2(14, 0)):
 				var landing := _find_landing(pos)
 				if landing and not _slime_near(landing.position) \
