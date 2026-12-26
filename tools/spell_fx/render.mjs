@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slimes and their death into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind, the dust of a wall, the enemies and their deaths into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -11,13 +11,16 @@
 // of the splash, because the drawing shows the area that the spell affects.
 // The sizes, MARGIN and FPS are also in the game, change both: RADII in
 // player/spell_blast.gd, LENGTHS and HALF_ANGLES in player/wind_cone.gd and
-// REACHES and SPLASH_HEIGHT (HEIGHT) in player/wind_splash.gd. For the slimes (SLIME),
-// the cells and origins are in enemies/slime/slime.tscn, slime_splat.gd and slime_drops.gd.
+// REACHES and SPLASH_HEIGHT (HEIGHT) in player/wind_splash.gd. For the slimes
+// (SLIME_BODY, DEATH), the cells and origins are in enemies/slime/slime.tscn, slime_splat.gd and
+// slime_drops.gd.
 
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
+import { FOES } from "./foe_bodies.mjs";
+import * as foeFx from "./foe_fx.mjs";
 import { body, POSES } from "./slime_body.mjs";
 import * as death from "./slime_death.mjs";
 import * as wallDust from "./wall_dust.mjs";
@@ -29,15 +32,24 @@ const LENGTHS = [36, 48, 60, 72, 84, 96];
 const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
 const REACHES = [18, 26, 38, 52];
 const SPLASH_HEIGHT = 0.4;
-const slime = { body, ...death };
-// Cell and origin of the slime and of each part of its death, and what the rows are.
-const SLIME = {
-  body: { width: 32, height: 28, x: 16, y: 28, rows: POSES },
+const SLIME_BODY = { width: 32, height: 28, x: 16, y: 28, rows: POSES };
+// The other enemies. CELL in enemies/hunter.gd.
+const FOE_BODY = { width: 40, height: 34, x: 20, y: 34 };
+// What they throw and leave: the cells are in the scripts that draw them (enemies/foe_effect.gd).
+const FOE_FX = {
+  bone_shot: [foeFx.shot, { width: 16, height: 16, x: 8, y: 8, rows: [0] }],
+  bone_shatter: [foeFx.shatter, { width: 32, height: 32, x: 16, y: 16, rows: [1, 2, 3] }], // seeds
+  maw_bite: [foeFx.bite, { width: 24, height: 24, x: 2, y: 12, rows: [0] }],
+  wraith_fade: [foeFx.fade, { width: 48, height: 48, x: 24, y: 28, rows: [2, 7] }], // seeds
+};
+// Cell and origin of each part of the death of a slime (or another enemy made of goo), and what
+// the rows are.
+const DEATH = {
   burst: { width: 72, height: 42, x: 36, y: 41, rows: [5, 8] }, // seeds: as many different bursts
   melt: { width: 40, height: 34, x: 20, y: 33, rows: [13] },
-  drop: { width: 14, height: 14, x: 7, y: 7, rows: slime.DROPS },
-  splat: { width: 16, height: 8, x: 8, y: 7, rows: slime.DROPS },
-  drip: { width: 8, height: 24, x: 0, y: 7, rows: slime.DROPS },
+  drop: { width: 14, height: 14, x: 7, y: 7, rows: death.DROPS },
+  splat: { width: 16, height: 8, x: 8, y: 7, rows: death.DROPS },
+  drip: { width: 8, height: 24, x: 0, y: 7, rows: death.DROPS },
 };
 // The dust of a slide down a wall: the wall is on the right of x. In player/wall_dust.gd too.
 const DUST = { width: 16, height: 26, x: 14, y: 20, rows: [1, 2, 3] }; // seeds
@@ -105,12 +117,9 @@ const splash = (effect) => sheet(effect.duration, REACHES.map((half) => ({
   make: () => effect.create(fx, half, half * SPLASH_HEIGHT),
 })));
 
-const slimePart = (part) => {
-  const { rows, ...cell } = SLIME[part];
-  return sheet(slime[part].duration, rows.map((row) => ({
-    ...cell, inside: () => true, make: () => slime[part].create(fx, row),
-  })));
-};
+const part = (effect, { rows, ...cell }) => sheet(effect.duration, rows.map((row) => ({
+  ...cell, inside: () => true, make: () => effect.create(fx, row),
+})));
 
 const dust = ({ rows, ...cell }) => sheet(wallDust.duration, rows.map((seed) => ({
   ...cell, inside: (x) => x < 0, make: () => wallDust.create(fx, seed),
@@ -118,7 +127,13 @@ const dust = ({ rows, ...cell }) => sheet(wallDust.duration, rows.map((seed) => 
 
 const sheets = [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)],
   ["wall_dust", dust(DUST)]];
-for (const part of Object.keys(SLIME)) sheets.push([`slime_${part}`, slimePart(part)]);
+sheets.push(["slime_body", part(body, SLIME_BODY)]);
+for (const [name, foe] of Object.entries(FOES)) sheets.push([`${name}_body`, part(foe, { ...FOE_BODY, rows: foe.rows })]);
+for (const [name, colors] of Object.entries(death.GOOS)) {
+  const parts = death.partsOf(colors);
+  for (const [key, cell] of Object.entries(DEATH)) sheets.push([`${name}_${key}`, part(parts[key], cell)]);
+}
+for (const [name, [effect, cell]] of Object.entries(FOE_FX)) sheets.push([name, part(effect, cell)]);
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);
   writeFileSync(file, png);
