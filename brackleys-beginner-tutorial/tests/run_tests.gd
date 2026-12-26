@@ -173,11 +173,13 @@ func _run() -> void:
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
-	for level: Array in [["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
+	for level: Array in [["level 1", LEVEL_1, 0], ["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
 		await _scenario("%s: every coin can be picked up, however he arrives" % level[0], _test_coins_in_reach.bind(level[1], level[2]))
 	for level: Array in [["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
 		await _scenario("%s: thorns hurt him where they are painted, and let him out" % level[0], _test_thorns.bind(level[1]))
-	await _scenario("level 4: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_4))
+	for level: Array in [["level 1", LEVEL_1], ["level 4", LEVEL_4]]:
+		await _scenario("%s: no fine movement, nothing narrow or moving to land on" % level[0], _test_wide_ground.bind(level[1]))
+	await _scenario("level 1: quick wind gets over its holes, and out of them", _test_level_1_hops)
 	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
@@ -4087,6 +4089,27 @@ func _test_wide_ground(path: String) -> void:
 	await _back_to_test_level()
 
 
+## Every hop of level 1 that isn't a plain step, from standing still, with quick wind alone:
+## over its holes, and out of them when he falls in.
+func _test_level_1_hops() -> void:
+	await _start(LEVEL_1)
+	get_nodes_in_group("enemies").map(func(slime): slime.free())
+	for hop: Array in [  # What it is, from x and height in tiles, to x and height.
+			["onto the loft", 808, 2, 880, 3], ["from the loft over the enemies", 1098, 3, 1162, 3],
+			["onto the bridge", 1274, 3, 1338, 3], ["to its lower half", 1434, 3, 1516, 1],
+			["out of the river", 1622, -3, 1642, -1], ["and up its bank", 1686, -1, 1706, 1],
+			["over the open grave", 2762, 1, 2826, 1], ["out of the grave", 2806, -1, 2826, 1],
+			["over the moat", 3306, 2, 3372, 0], ["out of the moat", 3350, -2, 3370, 0],
+			["to the castle", 3450, 0, 3498, 2], ["back to the island", 3466, -2, 3446, 0]]:
+		var player := _player()
+		player.global_position = Vector2(hop[1], 31 - 16 * hop[2])
+		player.velocity = Vector2.ZERO
+		await _frames(20)
+		await _bot_hop(true, hop[3])
+		_check(player.is_on_floor() and absf(player.global_position.y - (32 - 16 * hop[4])) < 3.0, "%s (%s)" % [hop[0], player.global_position.round()])
+	await _back_to_test_level()
+
+
 ## Climbs that forgive: a third and two thirds of a second after he gets to each wall, holding on.
 func _test_shafts() -> void:
 	for late: int in [20, 40]:
@@ -4172,6 +4195,8 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 		else:
 			jump_target = null
 			var pos := player.global_position
+			if path == LEVEL_1 and await _bot_level_1(pos, wind):
+				continue
 			var slime := _slime_ahead(pos)
 			if slime:
 				_bot_move(0.0)
@@ -4405,6 +4430,46 @@ func _bot_charge(gap := false) -> Dictionary:
 			break
 		await physics_frame
 	return landing
+
+
+## A jump, or quick wind at the ground, steered to `x` until he lands.
+func _bot_hop(wind: bool, x: float) -> void:
+	var player := _player()
+	_bot_move(0.0)
+	await _frames(12)
+	var action := "attack_wind" if wind else "jump"
+	Input.action_press(action)
+	await _frames(2)
+	if wind:
+		Input.action_release(action)
+	await _wait_until(func(): return not player.is_on_floor(), 20)
+	for i in 120:
+		var dx := x - player.global_position.x
+		_bot_move(signf(dx) if absf(dx) > 3.0 else 0.0)
+		await physics_frame
+		if player.is_on_floor():
+			break
+	Input.action_release(action)
+	_bot_move(0.0)
+
+
+## The places of level 1 where going right isn't enough: up the floors of the watchtower, down its
+## other side, over the open
+## grave (someone waits in it) and out of the moat. True if it did something.
+func _bot_level_1(pos: Vector2, wind: bool) -> bool:
+	for turn: Array in [  # From x, to x, height in tiles; where he walks to, and where he hops to.
+			[2016, 2080, 3, 2024, 1968], [1936, 1990, 5, 1946, 1924], [1872, 1937, 7, 1928, 1982],
+			[2300, 2336, 6, 2330, 2372],
+			[2740, 2767, 1, 2762, 2830], [3430, 3456, 0, 3450, 3500]]:
+		if pos.x < turn[0] or pos.x > turn[1] or absf(pos.y - (32 - 16 * turn[2])) > 3.0:
+			continue
+		if absf(pos.x - turn[3]) > 3.0:
+			_bot_move(signf(turn[3] - pos.x))
+			await physics_frame
+		else:
+			await _bot_hop(wind, turn[4])
+		return true
+	return false
 
 
 ## Up a shaft with the stick and taps on the wind button: each one goes at the wall he

@@ -139,7 +139,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Fase 1 e chegada
 
-- `levels/level_01.tscn` ("Luar") foi refeita do zero (pedido do dono: descartar a antiga, fase inicial fácil, sem salto difícil nem muitos inimigos). 190 tiles: cemitério, capela em ruínas, ponte quebrada, torre de vigia, baixada e castelo. Só 5 slimes, degraus de no máximo 2 tiles e vãos de no máximo 3; o vento rápido passa a fase inteira (há um teste).
+- `levels/level_01.tscn` ("Luar") é a fase dos **saltos simples** (pedido do dono: cada fase ensina uma mecânica nova de movimento e usa um tipo de inimigo; aqui, só Slimes): o vento rápido passa tudo. 240 tiles, 8 slimes, 5 checkpoints. Cada trecho pede um salto diferente: degraus do cemitério e uma baixada, para atirar de cima; capela, com um piso de cima que passa por cima dos inimigos; ponte quebrada (um vão plano e um mais largo, para baixo) sobre um rio seco com saída; torre de vigia, subida pelos andares, indo e voltando; descida do outro lado; plataforma com um slime, em que se espera a hora de subir; cova aberta com um slime dentro, para pular por cima; baixada com três juntos; fosso do castelo (desce até um resto de ponte e sobe). O robô dos testes sabe os pontos em que não basta ir para a direita (`_bot_level_1()`): ao mudar a torre, a cova ou o fosso, mude-os lá.
 - **Cenário**: todas as imagens e os tiles de colisão vêm de `tools/scenery/moonlight.py` (Python com numpy e Pillow), a partir do mapa `TERRAIN` no alto do arquivo. Para mudar o terreno ou a arte, mude lá, rode e faça commit de `assets/scenery/moonlight/*.png` e do `.tscn`; não edite os `.png` nem a camada `Ground` à mão. O script só reescreve os tiles do `.tscn`: inimigos, moedas, bandeiras e blocos são editados direto na cena. `tools/scenery/pix.py` é o motor de desenho, para os próximos cenários.
 - A camada `Ground` é invisível (só colisão); o que se vê é o `GroundPicture`. As ruínas atrás do caminho não são sólidas. A borda de cima da pedra é sempre a mais clara, para se ver onde pisar (há um teste).
 - **Fundo**: `levels/backdrop.gd` (`Backdrop`), uma faixa por distância. Não use `Parallax2D`: ele ignora o zoom da câmera e o fundo sai do lugar.
@@ -165,7 +165,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Level design
 
-Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (as fases 1, 2, 3 e 5 são anteriores a elas):
+Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (a fase 1 já as segue; as fases 2, 3 e 5 são anteriores a elas):
 
 - **Sem movimento fino** (muito difícil no toque): nada de plataformas móveis nem de pilares estreitos. Todo pouso tem pelo menos 5 tiles, ou uma parede que o segure.
 - **Nenhum buraco de morte instantânea**: todo fosso tem fundo e saída. O castigo é um desvio ou, com espinhos, 1 de vida.
@@ -173,6 +173,8 @@ Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (as f
 - **Sem padrões repetidos**: o dono notou, mais de uma vez, trechos iguais nas fases (três escaladas com a mesma altura, largura e duração, e as mesmas 2 moedas no topo). Cada subida, queda ou fosso precisa de uma ideia própria, não só de outras medidas; varie também o tamanho dos grupos de inimigos e o lugar e o número das moedas. Antes de entregar, liste os trechos do mesmo tipo e compare um a um.
 
 Ideias já usadas na fase 4, para não copiar: escalada simples do chão ao topo; escalada cuja parede da esquerda começa tão alto que só o vento carregado entra; escalada que sai pela esquerda, em cima de uma laje, com um salto carregado de volta por cima do poço; salto carregado para cima, sobre um abismo que se escala se cair; queda por um poço até o piso; queda junto à parede com espinhos ao lado da saída; caverna aberta em degraus gigantes; fosso largo para o vento carregado.
+
+Ideias já usadas na fase 1: as da descrição dela, em "Fase 1 e chegada".
 
 Medidas: escalada entre paredes a 3 tiles uma da outra (com 4, um toque lento quase não sobe), com a parede suspensa (`hanging()` em `crypt.py`) a 3 tiles do piso; uma parede só não dá para escalar. O vento carregado sobe uns 6 tiles e atravessa uns 7 no plano. Na queda com espinhos, o poço tem 3 tiles de largura e a parede da direita termina 3 tiles acima da saída: quem só anda para a direita encosta nela e cai na saída.
 
