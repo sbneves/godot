@@ -178,6 +178,8 @@ func _run() -> void:
 	for level: Array in [["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
 		await _scenario("%s: thorns hurt him where they are painted, and let him out" % level[0], _test_thorns.bind(level[1]))
 	await _scenario("level 4: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_4))
+	await _scenario("level 4: no two climbs, drops or groups of enemies alike", _test_no_repeats.bind(LEVEL_4))
+	await _scenario("level 4: the last climb takes him out of the reach of the tars", _test_climb_refuge)
 	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
@@ -4087,20 +4089,85 @@ func _test_wide_ground(path: String) -> void:
 	await _back_to_test_level()
 
 
+## The rows of the map: floors as [from tile, to tile, row], from the left.
+func _floors() -> Array:
+	var ground: TileMapLayer = _level().get_node("Ground")
+	var out := []
+	for x in int(_level().camera_limit_right / 16.0):
+		var row := ground.get_used_rect().end.y - 1
+		while ground.get_cell_source_id(Vector2i(x, row - 1)) >= 0:
+			row -= 1
+		if out and out[-1][2] == row:
+			out[-1][1] = x + 1
+		else:
+			out.append([x, x + 1, row])
+	return out
+
+
+## The owner's rule: no patterns repeated. Measures what can be measured: every big climb and every
+## big drop has a height of its own, and every group of enemies its own mix or kind of place.
+func _test_no_repeats(path: String) -> void:
+	await _start(path)
+	var floors := _floors()
+	var steps := {}
+	for i in range(1, floors.size() - 1):  # The last one is the wall at the end.
+		var rise: int = floors[i - 1][2] - floors[i][2]
+		if absi(rise) >= 5:
+			_check(not rise in steps, "a step of %d tiles only once (tiles %s and %d)" % [rise, steps.get(rise), floors[i][0]])
+			steps[rise] = floors[i][0]
+	var groups := {}
+	for i in range(1, floors.size() - 1):
+		var kinds := []
+		for enemy: Node2D in get_nodes_in_group("enemies"):
+			if enemy.position.x >= floors[i][0] * 16 and enemy.position.x < floors[i][1] * 16:
+				kinds.append(enemy.debug_category)
+		if kinds:
+			kinds.sort()
+			var in_hole: bool = floors[i - 1][2] < floors[i][2] - 2 and floors[i + 1][2] < floors[i][2] - 2
+			var is_ledge: bool = floors[i - 1][2] > floors[i][2] and floors[i + 1][2] > floors[i][2]
+			var group := "%s%s" % [", ".join(kinds), " in a pit" if in_hole else " on a ledge" if is_ledge else ""]
+			_check(not group in groups, "only one group of %s (tiles %s and %d)" % [group, groups.get(group), floors[i][0]])
+			groups[group] = floors[i][0]
+	print("  steps %s\n  groups %s" % [steps, groups])
+	await _back_to_test_level()
+
+
+## With the three tars of the well after him, he climbs to the niche: no leap gets there.
+func _test_climb_refuge() -> void:
+	await _start(LEVEL_4)
+	var player := _player()
+	await _drop_on_floor(179)
+	await _bot_climb()
+	_bot_move(0.0)
+	_check(player.global_position.y < 32.0 - 16.0 * 7, "in the niche (%s)" % player.global_position.round())
+	var health: int = player.health
+	var cursor := events.size()
+	await _frames(60 * 8)
+	_check(player.health == health, "safe there")
+	_check(not events.slice(cursor).any(func(e): return e[0] == "player" and "damage" in e[1]), "nothing touches him")
+	await _drop_on_floor(186)  # The top, over the den: he sees the two tars, and they don't get to him.
+	await _frames(60 * 8)
+	_check(player.health == health, "safe over the den")
+	await _back_to_test_level()
+
+
 ## Climbs that forgive: a third and two thirds of a second after he gets to each wall, holding on.
 func _test_shafts() -> void:
 	for late: int in [20, 40]:
 		await _start(LEVEL_4)
 		get_nodes_in_group("enemies").map(func(slime): slime.free())
-		for climb: Array in [[55, 12], [113, 12], [125, 18]]:  # From that tile, to that height.
-			await _drop_on_floor(climb[0])
+		for climb: Array in [[55, 12], [113, 12], [125, 18], [179, 8], [177, 16]]:  # From that tile, to that height.
+			if climb[0] == 177:
+				await _walk_to_edge()  # The niche halfway up the last one, where he is now.
+			else:
+				await _drop_on_floor(climb[0])
 			await _bot_climb(late)
 			_bot_move(0.0)
 			_check(_player().global_position.y < 33.0 - 16.0 * climb[1], "%d frames late, he gets to the top from the tile %d (%s)" % [late, climb[0], _player().global_position.round()])
-	await _drop_on_floor(205)  # Fallen in the abyss, he climbs its walls back to where he came from.
+	await _drop_on_floor(207)  # Fallen in the abyss, he climbs its walls back to where he came from.
 	await _bot_climb(20)
 	_bot_move(0.0)
-	for tile: int in [100, 203]:  # Out of the wide pit, and up over the abyss: a full charge.
+	for tile: int in [100, 205]:  # Out of the wide pit, and up over the abyss: a full charge.
 		await _drop_on_floor(tile)
 		var from := _player().global_position.y
 		await _bot_charge()
@@ -4109,6 +4176,15 @@ func _test_shafts() -> void:
 		_bot_move(0.0)
 		_check(_player().global_position.y < from - 40.0, "up from the tile %d" % tile)
 	await _back_to_test_level()
+
+
+## Right, until there is no more ground ahead.
+func _walk_to_edge() -> void:
+	var player := _player()
+	_bot_move(1.0)
+	await _wait_until(func(): return _ray(player.global_position + Vector2(9, -4), player.global_position + Vector2(9, 12)).is_empty())
+	_bot_move(0.0)
+	await _frames(10)
 
 
 ## Puts him on the lowest ground of that column.
@@ -4157,6 +4233,7 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 	var player := _player()
 	var jump_target: Node2D = null  # what the knight is jumping to...
 	var jump_offset := Vector2.ZERO  # ...and the landing point relative to it
+	var waited := 0  # frames at an edge, for an enemy below to leave
 	var done := false
 	for frame in 60 * 180:
 		done = player.player_state == player.PlayerState.WIN
@@ -4172,13 +4249,23 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 		else:
 			jump_target = null
 			var pos := player.global_position
+			var leap := _dodge_leap(pos)
+			if leap != Vector2.INF:
+				_bot_move(leap.x)
+				await physics_frame
+				continue
 			var slime := _slime_ahead(pos)
 			if slime:
 				_bot_move(0.0)
 				await _cast_at(slime)
 				continue
-			if not _ray(pos + Vector2(9, -4), pos + Vector2(9, 12)) and _slime_below(pos):
+			if not _ray(pos + Vector2(9, -4), pos + Vector2(9, 12)) and _slime_below(pos) \
+					and not (charged and _find_landing(pos, true)):  # Over it, he can go.
 				_bot_move(0.0)  # Don't drop on its head.
+				waited += 1
+				if charged and waited > 300:
+					waited = 0
+					await _bot_charge()  # Tars don't walk away from him: he leaps over them.
 				await physics_frame
 				continue
 			var wall := _ray(pos + Vector2(0, -8), pos + Vector2(14, -8))
@@ -4208,6 +4295,9 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 						jump_offset = landing.position - jump_target.global_position
 				elif charged and _is_wall(pos + Vector2(80, 0), [24]) and not _is_wall(pos + Vector2(80, 0), [88]):
 					await _bot_charge()  # A higher ledge on the other side.
+				elif charged and _in_niche(pos):
+					await _bot_climb()  # Halfway up a shaft: the rest of it.
+					continue
 				elif charged and landing.is_empty() and _ray(pos + Vector2(14, 0), pos + Vector2(14, 400)):
 					pass  # A shaft: he drops in, against its far wall.
 				else:
@@ -4434,6 +4524,12 @@ func _bot_climb(late := 6) -> void:
 	_check(player.global_position.y < from - 40.0, "climbs the shaft at the tile %d" % int(player.global_position.x / 16))
 
 
+## In a hole in the left wall of a shaft: rock over his head, and the other wall 3 tiles away.
+func _in_niche(pos: Vector2) -> bool:
+	return not _ray(pos + Vector2(-12, -8), pos + Vector2(-12, -56)).is_empty() \
+		and not _ray(pos + Vector2(0, -8), pos + Vector2(64, -8)).is_empty()
+
+
 ## Solid from above him to `to`, at every one of those heights over it.
 func _is_wall(to: Vector2, heights: Array) -> bool:
 	var x := _player().global_position.x
@@ -4488,6 +4584,23 @@ func _slime_ahead(pos: Vector2) -> Node2D:
 				and not _ray(pos + eye, slime.global_position + eye):
 			return slime
 	return null
+
+
+## A tar about to leap at him or in the air: he waits for the leap, which goes to where he is, and
+## then walks out of it. INF if there is none.
+func _dodge_leap(pos: Vector2) -> Vector2:
+	for tar: Node2D in get_nodes_in_group("enemies"):
+		var d := tar.global_position - pos
+		if not tar.has_method("_leap_to") or tar.is_dead or tar.is_stunned() or absf(d.x) > 130.0 or absf(d.y) > 80.0:
+			continue
+		if tar.phase == tar.Phase.WINDUP:
+			return Vector2.ZERO
+		if tar.phase == tar.Phase.ATTACK:
+			for side: float in [-signf(d.x), signf(d.x)]:  # Away, or under it if there is no room.
+				if _ray(pos + Vector2(0, -8), pos + Vector2(side * 40, -8)).is_empty() \
+						and not _ray(pos + Vector2(side * 14, -4), pos + Vector2(side * 14, 12)).is_empty():
+					return Vector2(side, 0)
+	return Vector2.INF
 
 
 func _slime_near(point: Vector2) -> bool:
