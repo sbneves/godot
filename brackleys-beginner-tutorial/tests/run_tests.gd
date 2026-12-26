@@ -450,6 +450,30 @@ func _test_tar() -> void:
 	_check(await _wait_event("tar", "leaps") and await _wait_event("tar", "landed"), "leaps from below")
 	_check(absf(tar.global_position.y + 42.0) < 3.0, "onto the shelf (%.1f)" % tar.global_position.y)
 	await _back_to_test_level()
+	# A platform too high for it: it waits below.
+	made = await _foe("tar", 40, 0)
+	tar = made[0]
+	top = made[1]
+	player = _player()
+	shelf = _add_block(top + Vector2(0, -64), Vector2(48, 8))
+	player.global_position = shelf + Vector2(0, -1)
+	var seen := events.size()
+	await _frames(200)
+	_check(not events.slice(seen).any(func(e): return e[0] == "tar" and "WINDUP" in e[1]), "doesn't leap 4 tiles up")
+	# He goes up during the warning: the leap falls short.
+	made = await _foe("tar", 60, 0)
+	tar = made[0]
+	top = made[1]
+	player = _player()
+	await _wait_event("tar", "ROAM -> WINDUP")
+	var highest := 0.0
+	for i in 120:
+		player.global_position = top + Vector2(0, -130)
+		player.velocity = Vector2.ZERO
+		await physics_frame
+		highest = maxf(highest, top.y - tar.global_position.y)
+	_check(highest > 40.0 and highest <= 61.0, "never leaps higher than 60 px (%.1f)" % highest)
+	_check(player.health == 5, "and doesn't reach him")
 	# Over a pit it stays where it is.
 	await _load(GAME)
 	var ledge := _add_block(Vector2(100, -2000), Vector2(100, 16))
@@ -476,6 +500,17 @@ func _test_wraith() -> void:
 	_check(await _wait_event("player", "took 1 damage from Wraith", 60), "hits who stands still")
 	_check(await _wait_event("wraith", "RECOVER -> ROAM", 200), "rests")
 	_check(wraith.global_position.y < top.y - 10.0, "and is up again (%.0f)" % (top.y - wraith.global_position.y))
+	# He runs away during the warning: the dive falls short.
+	made = await _foe("wraith", 120, 0)
+	wraith = made[0]
+	player = _player()
+	await _wait_event("wraith", "ROAM -> WINDUP", 400)
+	player.global_position.x -= 110.0
+	await _wait_event("wraith", "dives")
+	var start := wraith.global_position
+	await _wait_event("wraith", "ATTACK -> RECOVER")
+	var dive := start.distance_to(wraith.global_position)
+	_check(dive > 80.0 and dive < 125.0, "dives 118 px at most (%.0f)" % dive)
 	# Through the shelves of the sandbox, but not into its walls or floor.
 	game_state.start_level(SANDBOX_COMBAT)
 	await _wait_event("scene", "game.tscn")
