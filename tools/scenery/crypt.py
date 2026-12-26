@@ -26,13 +26,14 @@ OUT, LEVEL = GAME / 'assets/scenery/crypt', GAME / 'levels/level_04.tscn'
 TERRAIN = [
     (0, 6, 26), (6, 22, 13),                                                # the way in, far above the ossuary
     (22, 27, 2), (27, 36, 1), (36, 44, 3), (44, 57, 1),                     # a drop down a shaft, and the ossuary
-    (57, 62, 12), (62, 75, 11), (75, 78, 2), (78, 85, 4), (85, 98, 3),      # climb 1, the plain one; down again, over thorns; the catacombs
+    (57, 62, 12), (62, 75, 11), (75, 78, 2), (78, 85, 4), 
+    (85, 90, 3), (90, 95, 4), (95, 98, 3),                                  # climb 1, the plain one; down again, over thorns; the catacombs
     (98, 104, -1), (104, 115, 2),                                           # a wide pit, for charged wind
     (115, 127, 12), (127, 134, 21), (134, 145, 19),                         # climbs 2 and 3, up to the highest gallery
-    (145, 151, 13), (151, 156, 8), (156, 161, 4), (161, 176, 2), (176, 183, 4),      # giant steps down an open cavern, to the well of bones
-    (183, 188, 9), (188, 197, 6), (197, 204, 7),                            # a high wall
-    (204, 207, 1), (207, 213, 12), (213, 224, 11), (224, 226, 22)]          # a leap up over an abyss, which he climbs out of if he falls, and the altar
-TILES, BOTTOM = 226, 7                    # width, and the row where the ground ends
+    (145, 151, 13), (151, 156, 8), (156, 161, 4), (161, 181, 2),          # giant steps down an open cavern, to the well of bones
+    (181, 187, 16), (187, 195, 12), (195, 200, 14), (200, 206, 7),          # climb 4, away from the tars in the well; a den he looks down on: fight, or leap over it
+    (206, 209, -1), (209, 215, 12), (215, 226, 11), (226, 228, 22)]          # a leap up over an abyss, which he climbs out of if he falls, and the altar
+TILES, BOTTOM = 228, 7                    # width, and the row where the ground ends
 TOP = -416                                # y of the top row of the picture in the level
 
 
@@ -45,14 +46,16 @@ def hanging(a, b, low, high=None):
 BLOCKS = [hanging(26, 29, 5), hanging(78, 81, 7),
           hanging(52, 54, 4, 16),                                           # climb 1: from the floor to the top
           hanging(110, 112, 8, 17),                                         # climb 2: it hangs so high that only charged wind gets him between the walls
-          hanging(118, 124, 15, 18)]                                        # climb 3: it lets him out on the left, on top of this slab; from there, back over the shaft
+          hanging(118, 124, 15, 18),                                       # climb 3: it lets him out on the left, on top of this slab; from there, back over the shaft
+          # climb 4: the tallest, with a niche halfway up, open to the shaft: he rests there, where no tar can leap
+          hanging(173, 178, 5, 8), hanging(173, 174, 8, 11), hanging(173, 178, 11)]
 STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
 # from tile, how many, height. Always at the bottom of a hole, 2 tiles under the path or more, wall to wall (there is a test).
 THORNS = [(75, 3, 2)]
 # x of the first candle, height of the ground, how many.
 CANDLES = [(120, 13, 3), (330, 13, 2), (372, 2, 3), (590, 3, 2), (742, 1, 3), (880, 1, 2), (922, 12, 3), (1180, 11, 2), (1262, 4, 3), (1520, 3, 2),
            (1608, -1, 4), (1680, 2, 2), (1812, 2, 3), (1852, 12, 2), (2004, 12, 3), (2042, 21, 3), (2170, 19, 2), (2300, 19, 2), (2340, 13, 3), (2440, 8, 2),
-           (2520, 4, 3), (2700, 2, 2), (2830, 4, 4), (2948, 9, 2), (3084, 6, 1), (3178, 7, 3), (3268, 1, 3), (3322, 12, 2), (3436, 11, 5), (3524, 11, 5)]
+           (2520, 4, 3), (2700, 2, 2), (2802, 8, 2), (2874, 2, 3), (2936, 16, 3), (3008, 12, 1), (3128, 14, 2), (3210, 7, 3), (3300, -1, 3), (3354, 12, 2), (3468, 11, 5), (3556, 11, 5)]
 FLAME = (1, 9)                            # of the first one's flame, from the ground
 
 GREY = '000000 ffffff'                    # the layers here only hold values
@@ -174,19 +177,19 @@ def ground():
     shelves(0, 190, 13, 31); column(250, 13, 5); shelves(0, 300, 13, 32)
     pile(480, 1, 18, 3); shelves(0, 520, 1, 33); tomb(620, 3); column(684, 3, 6, 66); shelves(0, 776, 1, 40)
     statue(962, 12); tomb(1010, 11); shelves(1, 1090, 11, 34); tomb(1130, 11, 34, True); column(1186, 11, 7, 50)
-    statue(1340, 4); shelves(0, 1400, 3, 35); tomb(1436, 3, 40, True); pile(1494, 3, 16, 4); column(1530, 3, 8, 60)
+    statue(1340, 4); shelves(0, 1400, 3, 35); tomb(1444, 4, 34, True); pile(1498, 4, 14, 4); column(1540, 3, 8, 60)
     pile(1636, -1, 14, 9); tomb(1704, 2); statue(1748, 2, 42, False)
     shelves(0, 1868, 12, 36); statue(1976, 12)
     column(2088, 21, 9, 58); tomb(2104, 21, 34); shelves(1, 2200, 19, 37); tomb(2246, 19, 40, True)
     column(2392, 13, 14, 44); shelves(0, 2468, 8, 38); statue(2558, 4)
     shelves(0, 2620, 2, 41); pile(2616, 2, 26, 6); pile(2720, 2, 32, 7); shelves(1, 2772, 2, 42); pile(2794, 2, 18, 8)
-    tomb(2874, 4); column(2996, 9, 11, 50); shelves(1, 3044, 6, 43); tomb(3100, 6); shelves(0, 3182, 7, 39); pile(3294, 1, 12, 5)
+    tomb(2946, 16); column(3030, 12, 11, 50); shelves(1, 3084, 12, 43); tomb(3146, 14); shelves(0, 3228, 7, 39); pile(3326, -1, 12, 5)
     y = y_of(11)                                           # the altar
-    column(3428, 11, 12); column(3564, 11, 13)
-    g = round_arch(3496, 60, y - 92, y); R.masonry(round_arch(3496, 74, y - 100, y) & ~g, .36, 7, 9, 14, .03, .1, .06, 1); R.put(g, .08 + .03 * noise(15, 9, 9, 1))
-    for x in (3476, 3516): statue(x, 11, 40)
-    q = R.box(3464, y - 13, 3528, y); R.masonry(q, .36, 13, 16, 16, .02, .1, .06, 1); q = R.box(3460, y - 17, 3532, y - 13); R.put(q, .46); R.rim(q, 0, -1, .14)
-    for x, h, up in ((420, 1, 150), (640, 3, 118), (980, 12, 132), (1470, 3, 126), (1616, -1, 170), (1740, 2, 120), (2220, 19, 104), (2380, 13, 120), (2500, 8, 150), (2740, 2, 140), (3070, 6, 118)):
+    column(3460, 11, 12); column(3596, 11, 13)
+    g = round_arch(3528, 60, y - 92, y); R.masonry(round_arch(3528, 74, y - 100, y) & ~g, .36, 7, 9, 14, .03, .1, .06, 1); R.put(g, .08 + .03 * noise(15, 9, 9, 1))
+    for x in (3508, 3548): statue(x, 11, 40)
+    q = R.box(3496, y - 13, 3560, y); R.masonry(q, .36, 13, 16, 16, .02, .1, .06, 1); q = R.box(3492, y - 17, 3564, y - 13); R.put(q, .46); R.rim(q, 0, -1, .14)
+    for x, h, up in ((420, 1, 150), (640, 3, 118), (980, 12, 132), (1470, 3, 126), (1616, -1, 170), (1740, 2, 120), (2220, 19, 104), (2380, 13, 120), (2500, 8, 150), (2740, 2, 140), (3070, 12, 104)):
         chain(R, x, 0, y_of(h) - up + 60)
 
     P = Layer(GREY)
