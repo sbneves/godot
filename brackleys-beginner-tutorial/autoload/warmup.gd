@@ -6,8 +6,17 @@ extends Node
 ## A new shader, kind of particles or sound effect should be added here.
 
 const FLASH_SHADER := preload("res://components/flash.gdshader")
-const SlimeSplat := preload("res://enemies/slime/slime_splat.gd")
-const SlimeDrops := preload("res://enemies/slime/slime_drops.gd")
+## The bodies and what they throw; their goo is in Goo.
+const FOES: Array[Texture2D] = [
+	preload("res://assets/sprites/maw_body.png"),
+	preload("res://assets/sprites/bones_body.png"),
+	preload("res://assets/sprites/tar_body.png"),
+	preload("res://assets/sprites/wraith_body.png"),
+	preload("res://assets/sprites/bone_shot.png"),
+	preload("res://assets/sprites/bone_shatter.png"),
+	preload("res://assets/sprites/maw_bite.png"),
+	preload("res://assets/sprites/wraith_fade.png"),
+]
 const DARKNESS_SHADER := preload("res://levels/darkness.gdshader")
 const SLIME := preload("res://assets/sprites/slime_body.png")
 ## The projectiles: their Trail and Burst particles are drawn, and the frames of their bursts.
@@ -32,6 +41,11 @@ const SOUNDS: Array[AudioStream] = [
 	preload("res://assets/sounds/wind_burst.wav"),
 	preload("res://assets/sounds/wind_charge.wav"),
 	preload("res://assets/sounds/wind_slam.wav"),
+	preload("res://assets/sounds/maw_attack.wav"),
+	preload("res://assets/sounds/bones_attack.wav"),
+	preload("res://assets/sounds/bone_break.wav"),
+	preload("res://assets/sounds/tar_attack.wav"),
+	preload("res://assets/sounds/wraith_attack.wav"),
 ]
 const TIME := 0.5
 
@@ -77,8 +91,8 @@ func draw_effects() -> CanvasLayer:
 	layer.add_child(splash)
 	wind.free()
 	layer.add_child(WIND_GUST.instantiate())
-	# The images of the hero and of a dying slime, so that the first use doesn't have to send them to the GPU.
-	for texture: Texture2D in Hero.TEXTURES + SlimeSplat.TEXTURES + SlimeDrops.TEXTURES + [WallDust.SHEET, WindSlam.SHEET]:
+	# The images of the hero and of the enemies, so that the first use doesn't have to send them to the GPU.
+	for texture: Texture2D in Hero.TEXTURES + Goo.textures() + FOES + [WallDust.SHEET, WindSlam.SHEET]:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)

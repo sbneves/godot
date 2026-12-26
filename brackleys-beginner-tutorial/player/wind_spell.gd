@@ -26,19 +26,15 @@ extends Spell
 @export var charged_length := 96.0
 @export var half_angle := 24.0
 @export var charged_half_angle := 32.0
-## Push on enemies: sideways (x), to the side of him they are on, and up (y,
+## Push on enemies, which each kind feels more or less (Enemy.wind_push): sideways (x), to the side of him they are on, and up (y,
 ## negative). At the far end of the cone only `edge_strength` of the sideways
 ## push is left.
-@export var enemy_push := Vector2(210.0, -160.0)
+@export var enemy_push := Vector2(250.0, -130.0)
 @export var charged_enemy_push := Vector2(480.0, -200.0)
 @export_range(0.0, 1.0) var edge_strength := 0.8
 ## What it does to the enemies it throws, by itself or into each other (Enemy.arm_slam()):
-## the wind doesn't hurt, what they hit does. Damage of a wall or ceiling, without charge
-## and, like the fire's, one more for each part of the charge; and of two enemies that
-## bump, to each one. Slower than `slam_min_speed` nothing hurts.
-@export var slam_damage := 1
-@export var charged_slam_damage := 2
-@export var bump_damage := 1
+## the wind doesn't hurt, what they hit does. How much is up to each enemy
+## (Enemy.slam_damage...). Slower than `slam_min_speed` nothing hurts.
 @export var slam_min_speed := 110.0
 ## The part of its speed that an enemy passes on to the one it bumps into.
 @export_range(0.0, 1.5) var bump_transfer := 0.8
@@ -361,11 +357,10 @@ func _draw_splash(strip: Dictionary) -> void:
 func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 	var push := enemy_push.lerp(charged_enemy_push, charge)
 	push.x *= side * lerpf(1.0, edge_strength, distance)
-	enemy.take_hit(0, self, push)
+	enemy.take_hit(0, self, enemy.pushed(push))
 	enemy.arm_slam({
 		gust = get_instance_id(),
-		damage = slam_damage + int((charged_slam_damage - slam_damage) * charge),
-		bump_damage = bump_damage,
+		charge = charge,
 		min_speed = slam_min_speed,
 		transfer = bump_transfer,
 	})
