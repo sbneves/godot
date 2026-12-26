@@ -4132,7 +4132,7 @@ func _test_level_5(late: int, fight: bool) -> void:
 	await _bot_walk(56.0)  # The breach, the gatehouse, the foot of the wall.
 	await _bot_leap(1.0)  # There and back: to the wall, off it to the ledge behind him, and over the wall.
 	await _bot_wall(late)
-	await _bot_kick(-1.0)
+	await _bot_kick_off(-1.0)
 	_check(_is_at(47, 54, 10), "on the ledge behind him (%s)" % _tile())
 	await _bot_walk(53.0)
 	await _bot_leap(1.0)
@@ -4144,7 +4144,7 @@ func _test_level_5(late: int, fight: bool) -> void:
 	await _wait_until(func(): return player.global_position.y > 32.0 - 9.6 * 16.0)
 	var hurt: int = player.health
 	await _frames(late)
-	await _bot_kick(-1.0)
+	await _bot_kick_off(-1.0)
 	_check(_is_at(86, 95, 8) and player.health == hurt, "off the wall into the floor below (%s)" % _tile())
 	await _bot_walk(71.0)
 	await _bot_land()
@@ -4303,7 +4303,7 @@ func _bot_wall(late: int) -> void:
 
 
 ## Quick wind at the wall he is on, and off to that side until he lands.
-func _bot_kick(side: float) -> void:
+func _bot_kick_off(side: float) -> void:
 	_player().get_node("WindCaster").press()
 	_player().get_node("WindCaster").release(Vector2.ZERO)
 	_bot_move(side)
