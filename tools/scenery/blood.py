@@ -15,20 +15,33 @@ GAME = Path(__file__).resolve().parents[2] / 'brackleys-beginner-tutorial'
 OUT, LEVEL = GAME / 'assets/scenery/blood', GAME / 'levels/level_05.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
+# Every stretch joins mechanics of the levels before it, and none asks for fine movement (there is a test): see "Fase 5" in CLAUDE.md.
 TERRAIN = [
-    (0, 6, 13), (6, 14, 0), (14, 17, -2), (17, 20, 0), (20, 22, 2), (22, 29, 1), (29, 31, 3), (31, 38, 1),        # the breach in the outer wall
-    (42, 45, 1), (49, 51, 2), (54, 56, 3), (64, 70, 3),                                 # what is left of a bridge
-    (70, 74, 7), (74, 80, 8), (80, 83, 6), (83, 90, 8), (90, 94, 4), (94, 98, 1), (98, 104, 3),                   # over the battlements
-    (113, 115, 3), (121, 124, 2), (128, 133, 2),                                        # the abyss
-    (133, 141, 0), (141, 144, -2), (144, 152, 0), (152, 156, 4), (156, 162, 5), (162, 164, 3), (164, 170, 5), (170, 175, 2),                         # the battlefield and the keep
-    (178, 180, 3), (183, 185, 4), (188, 190, 5), (196, 199, 5), (207, 214, 4), (214, 217, 2),          # the pillars under the moon
-    (217, 219, 4), (219, 229, 5), (229, 231, 14)]                                                      # the throne
-BRIDGE = [(42, 45), (64, 70), (207, 214)]
-TILES, BOTTOM = 231, 7                    # width, and the row where the ground ends
-TOP = -208                                # y of the top row of the picture in the level
-STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
+    (0, 6, 26), (6, 16, 2), (16, 22, 4), (22, 44, 2),                       # the breach in the outer wall, and a gatehouse to hide under
+    (44, 58, 3), (58, 64, 15),                                              # there and back: up to a ledge behind him, and from it over the wall
+    (64, 78, 1), (78, 86, -2), (86, 112, 1),                                # the cellar, under the two floors of the keep
+    (112, 118, -2), (118, 136, 1), (136, 150, 3),                           # the battlefield, with a crater
+    (150, 158, 13), (158, 174, 4), (174, 183, 11),                          # a wide shaft, for charged kicks; the abyss, with a chimney on the other side
+    (183, 206, 8), (206, 216, 10), (216, 218, 26)]                         # the throne
+TILES, BOTTOM = 218, 7                    # width, and the row where the ground ends
+TOP = -416                                # y of the top row of the picture in the level
+
+
+def slab(a, b, low, high):
+    """Stone that hangs in the air, between two heights."""
+    return a, b, 2 - high, 2 - low
+
+
+ROOFS = [slab(27, 33, 6, 7), slab(67, 73, 18, 19), slab(80, 86, 18, 19), slab(91, 97, 18, 19)]      # where the wraiths can't dive
+BLOCKS = ROOFS + [
+    slab(47, 54, 9, 10),                                                    # the ledge behind him
+    slab(64, 90, 12, 14), slab(90, 97, 13, 14), slab(72, 86, 6, 7), slab(86, 95, 6, 8),                               # the floors of the keep: he goes right on one, left on the other
+    slab(95, 99, 4, 6), slab(99, 103, 4, 24),                               # thorns under the drop, and the wall to kick off
+    slab(141, 143, 6, 14),                                                  # the other side of the wide shaft
+    slab(166, 171, 7, 12)]                                                 # the far side of the abyss, and the wall of its chimney
+STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
 # from tile, how many, height. Always at the bottom of a hole, 2 tiles under the path or more, wall to wall (there is a test).
-THORNS = [(14, 3, -2), (80, 3, 6), (94, 4, 1), (141, 3, -2), (162, 2, 3), (214, 3, 2)]
+THORNS = [(95, 4, 6)]
 
 SKY = '0a0406 16070b 280c12 41121a 631a21 8c2a2a b54838 d9774f f2b07a ffe3b8'
 STONE = '050304 0c0608 160b0e 251116 3c1a1e 5f2a29 95443a d17f5c f8c792'
@@ -108,8 +121,6 @@ def ground():
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
     y_of, solid = STAGE.y_of, STAGE.solid()
     D = STAGE.darkness(solid, '080305')
-    pits = [(a, n, h) for a, n, h in THORNS if a != 94]    # dug in the ground: dark stone behind them. The other one is between two ruins
-    for a, n, h in pits: D.a &= ~((XX >= a * 16) & (XX < (a + n) * 16))
     R = Layer(SKY, .4)                                     # what stands right behind the path, not solid
 
     def wall(a, b, h, top, seed, windows=(), base=.2, ends=(10, 14)):
@@ -132,28 +143,47 @@ def ground():
 
     def dead_tree(x, h, size, seed, lean=0.): tree(R, x, y_of(h) + 1, size, seed, .1, lean, 6, (-1, .24))
 
-    for a, n, h in pits:
-        q = R.box(a * 16, y_of(h + 2), (a + n) * 16, y_of(h)); R.masonry(q, .13, 7, 11, a, .02, .06, .02); R.add(q & (YY < y_of(h + 2) + 5), -.05)
-    wall(96, 200, 0, 96, 4, [(150, 20, 66, 44)], ends=(4, 40)); field(248, 312, 0, 3); banner(300, 0, 44)      # the breach
-    dead_tree(388, 1, 42, 3, .1); field(410, 460, 1, 4); keep(480, 26, 3, 52, 5, 'broken'); field(506, 600, 1, 5); dead_tree(584, 1, 38, 11, -.1)
-    for a, b in BRIDGE:                                    # posts under what is left of the bridges, and torn ropes
-        for cx in (a * 16 + 10, b * 16 - 10):
-            q = R.box(cx - 5, y_of(1), cx + 5, H) & ~solid; R.masonry(q, .2, 7, 10, cx, .03, .08, .03); R.rim(q, -1, 0, .12); R.add(q, -np.clip((YY - y_of(0)) / 60, 0, 1) * .2)
-    keep(1052, 30, 3, 88, 7); banner(1090, 3, 46)
-    for x in [*range(1188, 1270, 22), *range(1332, 1430, 22)]: q = R.box(x, y_of(8) - 13, x + 12, y_of(8)); R.masonry(q, .24, 6, 9, x, .03, .08, .04); R.rim(q, 0, -1, .18); R.rim(q, -1, 0, .12)
-    banner(1200, 8, 52); keep(1400, 34, 8, 70, 9, 'broken')
-    wall(1444, 1500, 4, 58, 12, [(1474, 14, 42, 26)]); wall(1572, 1660, 3, 82, 13, [(1614, 20, 60, 42)]); banner(1650, 3, 40)
-    keep(1824, 20, 3, 60, 14, 'broken'); dead_tree(1968, 2, 34, 17, .05); wall(2052, 2126, 2, 76, 15, [(2090, 18, 54, 36)])
-    field(2140, 2250, 0, 6); banner(2190, 0, 52); dead_tree(2240, 0, 48, 8, .1); field(2310, 2420, 0, 7); banner(2350, 0, 40); wall(2376, 2440, 0, 58, 16, ends=(30, 4))
-    keep(2470, 30, 4, 96, 17); wall(2508, 2716, 5, 74, 18, [(2560, 18, 54, 36), (2626, 18, 54, 36), (2684, 16, 50, 32)]); banner(2572, 5, 56)
-    wall(2722, 2796, 2, 88, 19, [(2758, 18, 62, 42)])
-    keep(2864, 16, 3, 40, 20, 'broken'); keep(3160, 24, 5, 56, 21, 'broken'); field(3330, 3420, 4, 8); banner(3408, 4, 44)
-    y = y_of(5)                                            # the throne, between two towers
-    keep(3496, 34, 4, 134, 22, 'spire'); keep(3640, 34, 5, 126, 23, 'spire'); wall(3514, 3622, 5, 70, 24, ends=(8, 8), base=.17)
-    f = round_arch(3568, 62, y - 78, y); R.masonry(f, .28, 6, 7, 25, .03, .09, .04, .9); R.put(round_arch(3568, 50, y - 72, y), .05)
-    q = R.poly([(3552, y), (3552, y - 44), (3558, y - 56), (3568, y - 48), (3578, y - 56), (3584, y - 44), (3584, y)]); R.masonry(q, .32, 9, 12, 26, .03, .1, .05); R.rim(q, 0, -1, .2); R.rim(q, -1, 0, .14)
-    R.put(R.box(3558, y - 38, 3578, y - 14), .44); q = R.box(3546, y - 14, 3590, y); R.masonry(q, .36, 7, 14, 27, .03, .1, .05); R.rim(q, 0, -1, .2)
-    for x in (3524, 3610): banner(x, 5, 62)
+    def inside(a, b, low, high, seed, base=.13, windows=()):
+        """The wall at the back of a room, between two heights, darker than what stands in the open."""
+        y0, y1 = y_of(high), y_of(low); m = R.box(a * 16, y0, b * 16, y1)
+        for t, h, w, tall in windows: m &= ~lancet(int(t * 16), w, y_of(h) - tall, y_of(h))
+        R.masonry(m, base, 7, 12, seed, .02, .06, .02)
+        R.add(m, -.05 * np.clip(1 - (YY - y0) / 14, 0, 1))
+        for t, h, w, tall in windows:
+            f = lancet(int(t * 16), w + 6, y_of(h) - tall - 4, y_of(h) + 3) & m; R.masonry(f, base + .1, 5, 5, seed, .02, .08, .04, .9)
+
+    def pillar(t, low, high, v=.22, w=10):
+        """Holds up a slab."""
+        x, y0, y1 = int(t * 16), y_of(high), y_of(low)
+        q = R.box(x - w // 2, y0, x + w // 2, y1); R.masonry(q, v, 8, w, x, .02, .08, .03); R.rim(q, -1, 0, .13)
+        for yy in (y0, y1 - 4): c = R.box(x - w // 2 - 2, yy, x + w // 2 + 2, yy + 4); R.put(c, v + .06); R.rim(c, 0, -1, .14)
+
+    wall(96, 200, 2, 96, 4, [(150, 20, 66, 44)], ends=(4, 40)); banner(244, 2 + 2, 44); field(270, 344, 4, 3)      # the breach
+    dead_tree(392, 2, 42, 3, .1)                                                                                   # the gatehouse
+    inside(28, 32, 2, 6, 5, .16, [(30, 2, 34, 50)]); pillar(27.5, 2, 6); pillar(32.5, 2, 6)
+    for x in range(27 * 16 + 2, 33 * 16 - 8, 18): q = R.box(x, y_of(7) - 9, x + 10, y_of(7)); R.masonry(q, .24, 5, 8, x, .03, .08, .04); R.rim(q, 0, -1, .18); R.rim(q, -1, 0, .12)
+    field(550, 690, 2, 4); banner(664, 2, 40)
+    inside(47, 54, 3, 9, 6, .15, [(49, 5, 12, 34), (52, 5, 12, 34)]); wall(47 * 16, 54 * 16, 10, 40, 7, ends=(26, 4))          # there and back
+    banner(934, 15, 50); keep(990, 26, 15, 66, 8, 'broken')
+    wall(64 * 16, 97 * 16, 14, 86, 12, [(1128, 18, 52, 40), (1224, 24, 60, 46), (1336, 18, 52, 40), (1428, 22, 58, 44), (1510, 16, 48, 36)], base=.17, ends=(8, 16))      # the gallery
+    for a, b, *_ in ROOFS[1:]: pillar(a + .7, 14, 18, .27); pillar(b - .7, 14, 18, .27)
+    inside(64, 99, 7, 12, 13, .14, [(67, 8.5, 14, 36), (75, 8, 14, 40), (80, 8, 14, 40), (91, 9, 12, 36)]); inside(90, 97, 12, 13, 13, .12); inside(97, 99, 12, 14, 13, .12)
+    inside(64, 103, -2, 7, 14, .1)                                                                                 # the cellar
+    for t in (73.5, 87.5, 93.5): pillar(t, 1, 6 if t < 95 else 4, .16, 12)
+    banner(1350, 7, 44)
+    inside(112, 118, -2, 1, 15, .1); field(1660, 1780, 1, 5); dead_tree(1730, 1, 48, 8, .1); field(1900, 2050, 1, 6); banner(1965, 1, 52); dead_tree(2080, 1, 38, 11, -.1); field(2060, 2160, 1, 7)      # the battlefield
+    inside(143, 150, 3, 13, 15, .13, [(146.5, 5, 18, 44), (146.5, 9.5, 14, 36)]); wall(141 * 16, 150 * 16, 13, 26, 16, base=.15, ends=(4, 16)); pillar(141.8, 3, 6, .2, 14)      # the wide shaft
+    banner(2408, 13, 46); keep(2478, 30, 13, 70, 9, 'broken')
+    keep(2596, 34, 4, 96, 17, 'broken'); field(2540, 2620, 4, 9)                                                   # the abyss
+    inside(166, 174, 4, 7, 18, .11); inside(171, 174, 7, 11, 18, .11); wall(166 * 16, 171 * 16, 12, 44, 19, [(2696, 16, 32, 26)], ends=(6, 20))
+    banner(2800, 11, 50); wall(2830, 2926, 11, 70, 20, [(2880, 18, 54, 36)], ends=(6, 24))
+    field(2950, 3040, 8, 10); dead_tree(3060, 8, 40, 17, .05); wall(3090, 3210, 8, 70, 21, [(3130, 18, 50, 36), (3176, 18, 50, 36)], ends=(18, 8)); banner(3228, 8, 52); field(3214, 3290, 8, 12)
+    y = y_of(10)                                           # the throne, between two towers
+    keep(3320, 34, 10, 134, 22, 'spire'); keep(3440, 30, 10, 126, 23, 'spire'); wall(3338, 3446, 10, 70, 24, ends=(8, 8), base=.17)
+    f = round_arch(3392, 62, y - 78, y); R.masonry(f, .28, 6, 7, 25, .03, .09, .04, .9); R.put(round_arch(3392, 50, y - 72, y), .05)
+    q = R.poly([(3376, y), (3376, y - 44), (3382, y - 56), (3392, y - 48), (3402, y - 56), (3408, y - 44), (3408, y)]); R.masonry(q, .32, 9, 12, 26, .03, .1, .05); R.rim(q, 0, -1, .2); R.rim(q, -1, 0, .14)
+    R.put(R.box(3382, y - 38, 3402, y - 14), .44); q = R.box(3370, y - 14, 3414, y); R.masonry(q, .36, 7, 14, 27, .03, .1, .05); R.rim(q, 0, -1, .2)
+    for x in (3345, 3424): banner(x, 10, 62)
 
     P = STAGE.stone(solid, STONE)
     T = Layer(SPIKES, .3); STAGE.thorns(T, THORNS)

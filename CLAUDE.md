@@ -126,7 +126,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Inimigos que atacam
 
-- São quatro (pedido do dono: inimigos que atiram, atacam corpo a corpo e voam), feitos com os desenhos que ele guardou. Por enquanto só na sandbox de combate; nenhuma fase os usa.
+- São quatro (pedido do dono: inimigos que atiram, atacam corpo a corpo e voam), feitos com os desenhos que ele guardou. Além da sandbox de combate, o Espectro está na fase 5.
   - **Bocarra** (`enemies/maw/`, 4 de vida): corre atrás do cavaleiro no mesmo piso, encolhe-se com a boca aberta e dá um bote com mordida. Não sai da plataforma.
   - **Ossos** (`enemies/bones/`, 3 de vida): atira um osso em arco, também para outras plataformas, e recua se ele chega perto. Sob um teto baixo o arco fica mais reto.
   - **Piche** (`enemies/tar/`, 3 de vida): achata-se e salta em cima dele, atravessando por baixo as plataformas de mão única. Não salta em buracos. O salto sobe no máximo 60 px (`leap_height`, pedido do dono: ele acertava o cavaleiro no alto da fase, vindo de fora da tela), então alcança plataformas até 3 tiles acima; mais alto que isso, espera embaixo.
@@ -151,7 +151,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 - **Fase 3**, `levels/level_03.tscn`, a vila abandonada: 164 tiles (praça do poço, casas, ponte quebrada, moinho, igreja), 9 slimes, 5 checkpoints, com `tools/scenery/village.py`.
 - **Lampiões** (`objects/lamp.gd`, `Lamp`): a chama e a luz no cenário são pintadas pelo script (`LAMPS`, `Layer.lamp()`); o nó `Lamp` na cena, no mesmo lugar (há um teste), ilumina o personagem e os inimigos. Só o mais próximo de cada um conta. Precisa de `light` no `Level`.
 - **Fase 4**, `levels/level_04.tscn`, a cripta: 226 tiles e 26 de altura (entrada no alto, queda até o ossuário, catacumbas, galeria, caverna em degraus, poço de ossos, salto sobre o abismo, altar), 18 slimes, 6 checkpoints, com `tools/scenery/crypt.py`. É difícil (pedido do dono: as fases 4 e 5 mais difíceis), sem pedir precisão. É a primeira feita com as regras de "Level design"; os testes "no fine movement" e "slow taps" as conferem.
-- **Fase 5**, `levels/level_05.tscn`, a lua de sangue: 231 tiles (brecha na muralha, ponte destruída, ameias, abismo, campo de batalha, salão, pilares sob a lua, trono), 16 slimes, 5 checkpoints, com `tools/scenery/blood.py`. Difícil como a 4, e sem a escuridão.
+- **Fase 5**, `levels/level_05.tscn`, a lua de sangue: 218 tiles e 26 de altura (brecha, ida e volta, torre de menagem em três andares, campo de batalha, poço largo, abismo, trono), 9 espectros e 5 slimes, 7 checkpoints, com `tools/scenery/blood.py`. **Combina as mecânicas das fases anteriores** (pedido do dono), segue as regras de "Level design" e é a única que também anda para a esquerda: por isso os testes a jogam com um roteiro próprio (`_test_level_5()`), que muda junto com o mapa.
 - **Espinhos** (`objects/thorns.tscn`): **sempre no fundo de um buraco** (pedido do dono), de parede a parede e a pelo menos 2 tiles abaixo do caminho, nunca no nível do piso. Um `HitBox` por canteiro, esticado na horizontal (`scale.x` = tiles). O desenho é do script do cenário (`THORNS`, em tiles) e o nó da cena é o que fere: mude os dois (há um teste). Ferem 1 e jogam o cavaleiro para longe do meio, e ele tem tempo de sair antes de ferir de novo. Os slimes passam por eles.
 - **Moedas** (pedido do dono): nenhuma pode depender do jeito de chegar. Ponha-a 10 px acima de onde ele pisa (a 18 px ele passa por baixo sem pegar) e, numa plataforma móvel, como filha dela, para andar junto. O teste "every coin can be picked up" confere as fases 4 e 5.
 - **Fase escura** (`levels/darkness.gd`, nó `Darkness`, e `darkness.gdshader`): o cenário só ganha cor perto de uma luz. As luzes são todas `Lamp`: as velas, as mãos dele (as duas no vento = luz verde-azulada; carregar aumenta o alcance; feridas, apagam) e o fogo que ele lança, que deixa um clarão onde explode (`light_reach` e `burst_light_reach` no `Spell`). As imagens da cripta **não têm cor**: são dados para o shader (vermelho = claridade da pedra, azul = chama), por isso parecem estranhas abertas à parte; `crypt.py --preview` mostra o resultado. As cores ficam no material `Scenery` da cena, que vai também em `scenery_material` do `Level`, para as plataformas.
@@ -165,7 +165,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Level design
 
-Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (as fases 1, 2, 3 e 5 são anteriores a elas):
+Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (as fases 1, 2 e 3 são anteriores a elas):
 
 - **Sem movimento fino** (muito difícil no toque): nada de plataformas móveis nem de pilares estreitos. Todo pouso tem pelo menos 5 tiles, ou uma parede que o segure.
 - **Nenhum buraco de morte instantânea**: todo fosso tem fundo e saída. O castigo é um desvio ou, com espinhos, 1 de vida.
@@ -173,6 +173,10 @@ Regras gerais do dono, aprovadas na fase 4, para toda fase nova ou refeita (as f
 - **Sem padrões repetidos**: o dono notou, mais de uma vez, trechos iguais nas fases (três escaladas com a mesma altura, largura e duração, e as mesmas 2 moedas no topo). Cada subida, queda ou fosso precisa de uma ideia própria, não só de outras medidas; varie também o tamanho dos grupos de inimigos e o lugar e o número das moedas. Antes de entregar, liste os trechos do mesmo tipo e compare um a um.
 
 Ideias já usadas na fase 4, para não copiar: escalada simples do chão ao topo; escalada cuja parede da esquerda começa tão alto que só o vento carregado entra; escalada que sai pela esquerda, em cima de uma laje, com um salto carregado de volta por cima do poço; salto carregado para cima, sobre um abismo que se escala se cair; queda por um poço até o piso; queda junto à parede com espinhos ao lado da saída; caverna aberta em degraus gigantes; fosso largo para o vento carregado.
+
+Ideias já usadas na fase 5: ida e volta (salto carregado até a parede, chute rápido para uma laje atrás dele, salto carregado por cima da parede); galeria com telhado furado (por baixo, protegido, ou por cima, com mais moedas); queda em que só um chute na parede evita os espinhos e entra no andar de baixo, para a esquerda; fosso largo sob teto baixo (vento carregado na diagonal, ou subir pelo fundo); cratera com um espectro em cima; poço de 7 tiles, em que só chutes carregados, segurando a parede, chegam ao outro lado; abismo de 8 tiles (salto carregado e mais um toque no ar), com uma chaminé para quem cai.
+
+**Terreno para o espectro**: ele paira 58 px acima e não atravessa pedra, então um teto a 4 tiles do piso é abrigo, e um buraco no teto é por onde ele entra. Ponha-o a uns 5 tiles do piso, a mais de 13 tiles de um checkpoint e longe de onde é preciso carregar na parede.
 
 Medidas: escalada entre paredes a 3 tiles uma da outra (com 4, um toque lento quase não sobe), com a parede suspensa (`hanging()` em `crypt.py`) a 3 tiles do piso; uma parede só não dá para escalar. O vento carregado sobe uns 6 tiles e atravessa uns 7 no plano. Na queda com espinhos, o poço tem 3 tiles de largura e a parede da direita termina 3 tiles acima da saída: quem só anda para a direita encosta nela e cai na saída.
 
