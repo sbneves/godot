@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://enemies/bones/bones.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/bones_body.png" id="2_sheet"]
+[ext_resource type="Script" path="res://components/hitbox.gd" id="3_hitbox"]
+[ext_resource type="AudioStream" uid="uid://cojhqgncr6n7p" path="res://assets/sounds/hurt.wav" id="4_hurt"]
+[ext_resource type="AudioStream" uid="uid://ceqp1u7adahix" path="res://assets/sounds/explosion.wav" id="5_death"]
+[ext_resource type="AudioStream" path="res://assets/sounds/bones_attack.wav" id="6_attack"]
+
+[sub_resource type="RectangleShape2D" id="Body"]
+size = Vector2(13, 14)
+
+[node name="Bones" type="Node2D"]
+script = ExtResource("1_script")
+sheet = ExtResource("2_sheet")
+goo = &"bones"
+speed = 22.0
+chase_speed = 40.0
+sight = Vector2(140, 90)
+windup_time = 0.7
+attack_time = 0.5
+recover_time = 1.1
+health_bar_height = 22.0
+
+[node name="HitBox" type="Area2D" parent="."]
+collision_mask = 2
+script = ExtResource("3_hitbox")
+debug_category = "bones"
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="HitBox"]
+position = Vector2(0, -7)
+shape = SubResource("Body")
+
+[node name="AnimatedSprite2D" type="AnimatedSprite2D" parent="."]
+position = Vector2(0, -17)
+
+[node name="HitSound" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("4_hurt")
+volume_db = -4.0
+pitch_scale = 1.4
+bus = &"SFX"
+
+[node name="DeathSound" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("5_death")
+volume_db = -6.0
+bus = &"SFX"
+
+[node name="AttackSound" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("6_attack")
+bus = &"SFX"

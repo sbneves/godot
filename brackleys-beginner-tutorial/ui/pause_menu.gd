@@ -11,6 +11,8 @@ const DIM_DEVELOPER := 0.88
 
 @onready var dim: ColorRect = $Dim
 @onready var resume_button: Button = %ResumeButton
+## Only in the combat sandbox: which enemies come.
+@onready var enemies_button: Button = %EnemiesButton
 @onready var quit_button: Button = %QuitButton
 @onready var main_box: Control = $CenterContainer/VBoxContainer
 @onready var options_box: Control = %OptionsBox
@@ -71,6 +73,7 @@ func set_paused(value: bool) -> void:
 		Debug.event("pause", "paused" if value else "resumed")
 	get_tree().paused = value
 	visible = value
+	_show_enemies_choice()
 	if value:
 		_show_page(developer_menu if _reopen_developer else main_box)
 	else:
@@ -79,6 +82,22 @@ func set_paused(value: bool) -> void:
 
 func _on_resume_button_pressed() -> void:
 	set_paused(false)
+
+
+func _enemy_spawner() -> EnemySpawner:
+	return get_tree().get_first_node_in_group("enemy_spawner")
+
+
+func _show_enemies_choice() -> void:
+	var spawner := _enemy_spawner()
+	enemies_button.visible = spawner != null
+	if spawner:
+		enemies_button.text = "Enemies: %s" % spawner.choice_name()
+
+
+func _on_enemies_button_pressed() -> void:
+	_enemy_spawner().next_choice()
+	_show_enemies_choice()
 
 
 func _on_restart_button_pressed() -> void:

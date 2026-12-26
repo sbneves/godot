@@ -135,6 +135,15 @@ func _run() -> void:
 	await _scenario("checkpoint: no enemy reaches the knight there", _test_checkpoints_safe)
 	await _scenario("checkpoint: the tutorial's open gates stay open", _test_checkpoint_gate)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
+	await _scenario("combat sandbox: the pause menu chooses the enemies", _test_enemy_choice)
+	await _scenario("new enemies: the sheets have every drawing and shining eyes", _test_foe_sheets)
+	await _scenario("maw: warns, bites who stays, misses who leaves", _test_maw)
+	await _scenario("maw: doesn't leave its platform", _test_maw_ledge)
+	await _scenario("bones: throws at him, and walls protect", _test_bones)
+	await _scenario("bones: a bone sent back by the wind hurts enemies, not him", _test_bone_deflected)
+	await _scenario("tar: leaps up to him and lands", _test_tar)
+	await _scenario("wraith: hovers, dives and rises again", _test_wraith)
+	await _scenario("new enemies: a hit breaks the attack, and they die for good", _test_foes_hit)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
 	await _scenario("movement sandbox: tapping the wind climbs the walls without aiming", _test_wind_climb_taps)
@@ -203,6 +212,7 @@ func _test_sandbox_combat() -> void:
 	await _frames(2)
 	var player := _player()
 	var spawner := _level().get_node("Enemies/EnemySpawner")
+	spawner.choice = 0
 	# Out of reach: this is about the slimes.
 	player.global_position = _add_block(Vector2(256, -165), Vector2(40, 8))
 	var frames: Array[int] = []
@@ -255,7 +265,259 @@ func _test_sandbox_combat() -> void:
 	for dir: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
 		_check(not _ray(center, center + dir * 400.0).is_empty(), "wall towards %s" % dir)
 	_check(not _ray(Vector2(180, -20), Vector2(180, -400)).is_empty(), "closed at the top")
+	spawner.choice = -1
 	await _back_to_test_level()
+
+
+func _test_enemy_choice() -> void:
+	game_state.start_level(SANDBOX_COMBAT)
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+	_player().global_position = _add_block(Vector2(256, -165), Vector2(40, 8))
+	var spawner := _level().get_node("Enemies/EnemySpawner")
+	var button: Button = current_scene.get_node("PauseMenu").enemies_button
+	await _tap_action("pause")
+	_check(button.visible and button.text == "Enemies: Mix", "starts with all (%s)" % button.text)
+	for title in ["Slime", "Maw", "Bones", "Tar", "Wraith"]:
+		button.pressed.emit()
+		await process_frame
+		await process_frame
+		_check(button.text == "Enemies: " + title, "%s in the button (%s)" % [title, button.text])
+		var there := get_nodes_in_group("enemies")
+		_check(there.size() == 1 and there[0].name.begins_with(title), "only a %s (%s)" % [title, there])
+	button.pressed.emit()
+	await process_frame
+	_check(button.text == "Enemies: Mix", "back to all")
+	await _tap_action("pause")
+	# Every kind comes, but only a few of those that attack at the same time.
+	var kinds := {}
+	for i in 14:
+		spawner.spawn()
+	for enemy in get_nodes_in_group("enemies"):
+		kinds[enemy.scene_file_path] = true
+	_check(kinds.size() == 5, "all kinds (%d)" % kinds.size())
+	_check(spawner._hunters == 5, "5 attackers at most (%d)" % spawner._hunters)
+	await _back_to_test_level()
+	await _tap_action("pause")
+	_check(not current_scene.get_node("PauseMenu").enemies_button.visible, "no button in the levels")
+	await _tap_action("pause")
+
+
+const FOES := ["maw", "bones", "tar", "wraith"]
+
+
+## A floor far from the level, the knight on it and one enemy that looks at him.
+## Returns [enemy, middle of the floor].
+func _foe(kind: String, foe_x: float, player_x: float) -> Array:
+	await _load(GAME)
+	var top := _add_block(Vector2(0, -2000), Vector2(900, 16))
+	_player().global_position = top + Vector2(player_x, -1)
+	_player().velocity = Vector2.ZERO
+	var foe: Node2D = load("res://enemies/%s/%s.tscn" % [kind, kind]).instantiate()
+	foe.position = top + Vector2(foe_x, 0)
+	_level().add_child(foe)
+	return [foe, top]
+
+
+func _test_foe_sheets() -> void:
+	var code: String = (load("res://components/flash.gdshader") as Shader).code
+	var shining := []
+	for part in code.get_slice("SHINING[8] = {", 1).get_slice("};", 0).split("vec3(").slice(1):
+		var rgb := part.get_slice(")", 0).split_floats(",")
+		shining.append(Color8(int(rgb[0]), int(rgb[1]), int(rgb[2])))
+	for i in FOES.size():
+		var sheet := (load("res://assets/sprites/%s_body.png" % FOES[i]) as Texture2D).get_image()
+		_check(sheet.get_size() == Vector2i(40 * 8, 34 * 4), "%s: 8 x 4 drawings" % FOES[i])
+		for row in 4:
+			var eyes := false
+			for column in 8:
+				var cell := sheet.get_region(Rect2i(column * 40, row * 34, 40, 34))
+				var used := cell.get_used_rect()
+				_check(used.has_area(), "%s drawing %d, %d" % [FOES[i], row, column])
+				# Cut off by the cell?
+				_check(used.position.x > 0 and used.end.x < 40 and used.position.y > 0, "%s drawing %d, %d fits (%s)" % [FOES[i], row, column, used])
+				for y in 34:
+					for x in 40:
+						eyes = eyes or cell.get_pixel(x, y) in [shining[i * 2], shining[i * 2 + 1]]
+			# Hurt, some shut their eyes.
+			_check(eyes or row == 3, "%s: eyes that shine in row %d" % [FOES[i], row])
+
+
+func _test_maw() -> void:
+	var made: Array = await _foe("maw", 100, 0)
+	var maw: Node2D = made[0]
+	var player := _player()
+	_check(await _wait_event("maw", "ROAM -> WINDUP"), "crouches when near")
+	var warned := Engine.get_physics_frames()
+	_check(player.health == 5, "not hurt yet")
+	_check(await _wait_event("maw", "bites"), "bites")
+	_check(Engine.get_physics_frames() - warned >= 30, "with a warning of 0.5 s or more")
+	await _frames(10)
+	_check(player.health == 4, "it hurts, once (%d)" % player.health)
+	# Out of the way in time.
+	made = await _foe("maw", 100, 0)
+	player = _player()
+	await _wait_event("maw", "ROAM -> WINDUP")
+	Input.action_press("move_left")
+	_check(await _wait_event("maw", "bites"), "bites the air")
+	await _frames(15)
+	Input.action_release("move_left")
+	_check(player.health == 5, "running away works")
+
+
+func _test_maw_ledge() -> void:
+	await _load(GAME)
+	var ledge := _add_block(Vector2(60, -2000), Vector2(120, 16))
+	_player().global_position = _add_block(Vector2(-60, -2000), Vector2(60, 16)) + Vector2(0, -1)
+	var maw: Node2D = load("res://enemies/maw/maw.tscn").instantiate()
+	maw.position = ledge
+	_level().add_child(maw)
+	for i in 300:
+		await physics_frame
+		if maw.global_position.x < ledge.x - 60.0 or maw.global_position.y != ledge.y:
+			_check(false, "left its platform (%s)" % maw.global_position)
+			return
+
+
+func _test_bones() -> void:
+	var made: Array = await _foe("bones", 110, 0)
+	var player := _player()
+	_check(await _wait_event("bones", "ROAM -> WINDUP"), "sees him from afar")
+	_check(await _wait_event("bones", "throws a bone"), "throws")
+	_check(await _wait_event("player", "took 1 damage from"), "it hits who stands still")
+	_check(await _wait_event("bone", "broke"), "and breaks")
+	# A higher platform is within reach too.
+	made = await _foe("bones", 100, 0)
+	player = _player()
+	player.global_position = _add_block(Vector2(0, -2040), Vector2(40, 8)) + Vector2(0, -1)
+	_check(await _wait_event("player", "took 1 damage from", 300), "hits him on a platform")
+	# Under a low shelf, a flatter throw.
+	made = await _foe("bones", 100, 0)
+	_add_block(made[1] + Vector2(50, -36), Vector2(100, 6))
+	_check(await _wait_event("player", "took 1 damage from", 300), "hits him under a shelf")
+	# Behind a wall it doesn't even try.
+	made = await _foe("bones", 100, 0)
+	_add_block(made[1] + Vector2(50, -60), Vector2(16, 120))
+	var seen := events.size()
+	await _frames(200)
+	_check(not events.slice(seen).any(func(e): return e[0] == "bones" and "WINDUP" in e[1]), "a wall hides him")
+	_check(_player().health == 5, "and protects him")
+
+
+func _test_bone_deflected() -> void:
+	var made: Array = await _foe("bones", 100, 0)
+	var bones: Node2D = made[0]
+	_check(await _wait_event("bones", "throws a bone"), "throws")
+	await _frames(10)
+	var shots := get_nodes_in_group("enemy_projectiles")
+	_check(shots.size() == 1, "one bone in the group")
+	var way: Vector2 = (bones.global_position + Vector2(0, -7) - shots[0].global_position).normalized()
+	shots[0].deflect(way)
+	_check(await _wait_event("bones", "hp 3 -> 1"), "sent back, it takes 2 from who threw it")
+	# Through him, without hurting.
+	var shot: Node2D = load("res://enemies/bones/bone_shot.gd").new()
+	_level().add_child(shot)
+	shot.global_position = _player().global_position + Vector2(-30, -6)
+	shot.deflect(Vector2.RIGHT)
+	await _frames(12)
+	_check(_player().health == 5, "doesn't hurt him anymore")
+
+
+func _test_tar() -> void:
+	var made: Array = await _foe("tar", 90, 0)
+	var tar: Node2D = made[0]
+	var top: Vector2 = made[1]
+	var player := _player()
+	var shelf := _add_block(Vector2(0, -2032), Vector2(48, 8))
+	player.global_position = shelf + Vector2(0, -1)
+	_check(await _wait_event("tar", "ROAM -> WINDUP"), "flattens")
+	_check(await _wait_event("tar", "leaps"), "leaps")
+	_check(await _wait_event("tar", "landed"), "lands")
+	_check(absf(tar.global_position.y - shelf.y) < 1.0 and absf(tar.global_position.x) < 24.0, "on his platform (%s)" % (tar.global_position - top))
+	_check(player.health == 4, "on him")
+	# From right below a shelf of the sandbox, through it.
+	game_state.start_level(SANDBOX_COMBAT)
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+	_level().get_node("Enemies/EnemySpawner/Timer").stop()
+	_player().global_position = Vector2(256, -41)
+	tar = load("res://enemies/tar/tar.tscn").instantiate()
+	tar.position = Vector2(256, 0)
+	_level().add_child(tar)
+	_check(await _wait_event("tar", "leaps") and await _wait_event("tar", "landed"), "leaps from below")
+	_check(absf(tar.global_position.y + 42.0) < 3.0, "onto the shelf (%.1f)" % tar.global_position.y)
+	await _back_to_test_level()
+	# Over a pit it stays where it is.
+	await _load(GAME)
+	var ledge := _add_block(Vector2(100, -2000), Vector2(100, 16))
+	tar = load("res://enemies/tar/tar.tscn").instantiate()
+	tar.position = ledge
+	_level().add_child(tar)
+	player = _player()
+	for i in 200:
+		player.global_position = ledge + Vector2(-90, -10)
+		player.velocity = Vector2.ZERO
+		await physics_frame
+	_check(tar.global_position.y == ledge.y, "doesn't leap into a pit")
+
+
+func _test_wraith() -> void:
+	var made: Array = await _foe("wraith", 120, 0)
+	var wraith: Node2D = made[0]
+	var top: Vector2 = made[1]
+	var player := _player()
+	_check(await _wait_event("wraith", "ROAM -> WINDUP", 400), "gets in place")
+	_check(wraith.global_position.y < top.y - 35.0, "above him (%.0f)" % (top.y - wraith.global_position.y))
+	_check(player.health == 5, "without touching him")
+	_check(await _wait_event("wraith", "dives"), "dives")
+	_check(await _wait_event("player", "took 1 damage from Wraith", 60), "hits who stands still")
+	_check(await _wait_event("wraith", "RECOVER -> ROAM", 200), "rests")
+	_check(wraith.global_position.y < top.y - 10.0, "and is up again (%.0f)" % (top.y - wraith.global_position.y))
+	# Through the shelves of the sandbox, but not into its walls or floor.
+	game_state.start_level(SANDBOX_COMBAT)
+	await _wait_event("scene", "game.tscn")
+	await _frames(2)
+	_level().get_node("Enemies/EnemySpawner/Timer").stop()
+	player = _player()
+	player.global_position = Vector2(220, -1)
+	wraith = load("res://enemies/wraith/wraith.tscn").instantiate()
+	wraith.position = Vector2(330, 0)
+	_level().add_child(wraith)
+	for i in 2:
+		_check(await _wait_event("wraith", "dives", 400), "dives from above a shelf")
+	for i in 200:
+		player.global_position = Vector2(8, -1)
+		await physics_frame
+		var middle: Vector2 = wraith.global_position + Vector2(0, -11)
+		if middle.x < 0.0 or middle.y > 0.0 or middle.y < -192.0:
+			_check(false, "went out of the box (%s)" % middle)
+			break
+	await _back_to_test_level()
+	# Pushed by the wind, it doesn't fall.
+	made = await _foe("wraith", 300, 0)
+	wraith = made[0]
+	await _frames(60)
+	var height := wraith.global_position.y
+	wraith.take_hit(0, null, Vector2(150, -100))
+	_check(await _wait_event("wraith", "landed"), "the push ends")
+	_check(absf(wraith.global_position.y - height) < 4.0, "at the same height (%.1f)" % (wraith.global_position.y - height))
+
+
+func _test_foes_hit() -> void:
+	for kind: String in FOES:
+		var made: Array = await _foe(kind, 60, 0)
+		var foe: Node2D = made[0]
+		_check(await _wait_event(kind, "ROAM -> WINDUP", 400), "%s: about to attack" % kind)
+		await _frames(5)
+		foe.take_hit(1, _player())
+		var seen := events.size()
+		await _wait_event(kind, "RECOVER -> ROAM", 400)
+		_check(not events.slice(seen).any(func(e): return e[0] == kind and "-> ATTACK" in e[1]), "%s: the hit broke it" % kind)
+		_check(foe.is_dead == false and foe.health_bar.visible, "%s: hurt" % kind)
+		foe.take_hit(9, _player())
+		var id := foe.get_instance_id()
+		_check(await _wait_until(func(): return not is_instance_id_valid(id), 240), "%s: gone" % kind)
+		await _frames(20)
 
 
 func _test_sandbox_movement() -> void:
@@ -1098,6 +1360,7 @@ func _test_developer_combat() -> void:
 func _test_warmup() -> void:
 	var warmup := root.get_node("Warmup")
 	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
+			"enemies/maw/maw", "enemies/bones/bones", "enemies/tar/tar", "enemies/wraith/wraith",
 			"objects/checkpoint", "objects/coin", "objects/gate", "objects/goal"]:
 		var scene: Node = load("res://%s.tscn" % path).instantiate()
 		for node: Node in [scene] + scene.find_children("*", "", true, false):
@@ -1107,7 +1370,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 22, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 45, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -2768,11 +3031,12 @@ func _test_slime_death() -> void:
 func _test_slime_goo() -> void:
 	var splat_script: Script = load("res://enemies/slime/slime_splat.gd")
 	var drops_script: Script = load("res://enemies/slime/slime_drops.gd")
-	for sheet in [[splat_script.BURST, splat_script.BURST_CELL], [splat_script.MELT, splat_script.MELT_CELL],
-			[drops_script.DROP, drops_script.DROP_CELL], [drops_script.SPLAT, drops_script.SPLAT_CELL],
-			[drops_script.DRIP, drops_script.DRIP_CELL]]:
-		var size: Vector2 = sheet[0].get_size()
-		_check(size.posmodv(sheet[1]) == Vector2.ZERO, "%s in cells of %s" % [size, sheet[1]])
+	var goos: Dictionary = load("res://enemies/goo.gd").SHEETS
+	for goo in goos:
+		for sheet in [["burst", splat_script.BURST_CELL], ["melt", splat_script.MELT_CELL], ["drop", drops_script.DROP_CELL],
+				["splat", drops_script.SPLAT_CELL], ["drip", drops_script.DRIP_CELL]]:
+			var size: Vector2 = goos[goo][sheet[0]].get_size()
+			_check(size.posmodv(sheet[1]) == Vector2.ZERO, "%s %s: %s in cells of %s" % [goo, sheet[0], size, sheet[1]])
 	await _load(GAME)
 	# A floor with its edge 10 px to the left and a wall 16 px to the right.
 	var start := _add_block(Vector2(190, -2000), Vector2(400, 16))
