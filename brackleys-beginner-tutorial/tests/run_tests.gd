@@ -163,8 +163,10 @@ func _run() -> void:
 		await _scenario("%s: the stone in the picture is where the ground is" % level[0], _test_level_picture.bind(level[1]))
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
-		# From level 4 on, some places ask for charged wind.
-		var charged: bool = level[1] in [LEVEL_4, LEVEL_5]
+		if level[1] == LEVEL_5:
+			continue  # It also goes left: see _test_level_5().
+		# In level 4, some places ask for charged wind.
+		var charged: bool = level[1] == LEVEL_4
 		await _scenario("%s can be played from start to goal" % level[0], _test_playthrough.bind(level[1], false, charged))
 		await _scenario("%s can be played with %s wind instead of jumps" % [level[0], "quick and charged" if charged else "quick"],
 			_test_playthrough.bind(level[1], true, charged))
@@ -173,11 +175,15 @@ func _run() -> void:
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
-	for level: Array in [["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
+	for level: Array in [["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 0]]:
 		await _scenario("%s: every coin can be picked up, however he arrives" % level[0], _test_coins_in_reach.bind(level[1], level[2]))
 	for level: Array in [["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
 		await _scenario("%s: thorns hurt him where they are painted, and let him out" % level[0], _test_thorns.bind(level[1]))
 	await _scenario("level 4: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_4))
+	await _scenario("level 5: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_5))
+	await _scenario("level 5 can be played from start to goal, against its wraiths", _test_level_5.bind(4, true))
+	await _scenario("level 5: late on the walls, he still gets through", _test_level_5.bind(20, false))
+	await _scenario("level 5: its pits have a way out, and its mechanics are needed", _test_level_5_falls)
 	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
@@ -4046,20 +4052,24 @@ func _test_thorns(path: String) -> void:
 		player.velocity = Vector2.ZERO
 		await _frames(30)
 		_check(player.health == player.stats.max_health - 1, "%s hurts once (hp %d)" % [thorn.name, player.health])
-		var edge := thorn.global_position.x + thorn.scale.x * 8.0 + 12.0
+		var side := 1.0  # Forward, or back to the left if there is only a tall wall ahead.
+		var above := thorn.global_position + Vector2(0, -40)
+		if _ray(above, above + Vector2(thorn.scale.x * 8.0 + 8.0, 0)):
+			side = -1.0
+		var edge := thorn.scale.x * 8.0 + 12.0  # From its middle.
 		await _wait_until(player.can_act, 60)
 		for frame in 60 * 2:  # He jumps out before it hurts again.
-			_bot_move(1.0)
+			_bot_move(side)
 			if player.is_on_floor():
 				Input.action_press("jump")
 			elif player.velocity.y >= 0.0:
 				Input.action_release("jump")
-			if player.global_position.x > edge:
+			if (player.global_position.x - thorn.global_position.x) * side > edge:
 				break
 			await physics_frame
 		_bot_move(0.0)
 		Input.action_release("jump")
-		_check(player.global_position.x > edge and player.health == player.stats.max_health - 1,
+		_check((player.global_position.x - thorn.global_position.x) * side > edge and player.health == player.stats.max_health - 1,
 			"%s lets him out (x %.0f, hp %d)" % [thorn.name, player.global_position.x, player.health])
 	await _back_to_test_level()
 
@@ -4109,6 +4119,202 @@ func _test_shafts() -> void:
 		_bot_move(0.0)
 		_check(_player().global_position.y < from - 40.0, "up from the tile %d" % tile)
 	await _back_to_test_level()
+
+
+## The way through level 5, one mechanic after another, against its enemies. The bot of
+## _test_playthrough() only knows how to go right; here he also goes back. `late`: how many
+## frames after he gets to a wall he shoots at it.
+func _test_level_5(late: int, fight: bool) -> void:
+	await _start(LEVEL_5)
+	if not fight:
+		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+	var player := _player()
+	await _bot_walk(56.0)  # The breach, the gatehouse, the foot of the wall.
+	await _bot_leap(1.0)  # There and back: to the wall, off it to the ledge behind him, and over the wall.
+	await _bot_wall(late)
+	await _bot_kick(-1.0)
+	_check(_is_at(47, 54, 10), "on the ledge behind him (%s)" % _tile())
+	await _bot_walk(53.0)
+	await _bot_leap(1.0)
+	await _bot_land()
+	_check(_is_at(58, 64, 15), "on top of the wall (%s)" % _tile())
+	await _bot_walk(95.5)  # The gallery, and the drop: off the wall into the floor below, before the thorns.
+	_bot_move(1.0)
+	await _frames(20)
+	await _wait_until(func(): return player.global_position.y > 32.0 - 9.6 * 16.0)
+	var hurt: int = player.health
+	await _frames(late)
+	await _bot_kick(-1.0)
+	_check(_is_at(86, 95, 8) and player.health == hurt, "off the wall into the floor below (%s)" % _tile())
+	await _bot_walk(71.0)
+	await _bot_land()
+	_check(_is_at(64, 78, 1), "in the cellar (%s)" % _tile())
+	await _bot_walk(77.4)
+	await _bot_leap(1.0, Vector2(-1, 1).normalized())
+	await _bot_land()
+	_check(_is_at(86, 99, 1), "over the pit, under a low ceiling (%s)" % _tile())
+	for i in 3:  # The wraith may break the charge: then he fights it, and tries again.
+		await _bot_walk(111.4)
+		await _bot_leap(1.0)
+		await _bot_land()
+		if player.global_position.x > 118 * 16.0:
+			break
+	_check(_is_at(118, 136, 1), "over the crater (%s)" % _tile())
+	await _bot_walk(147.0)
+	await _bot_leap(1.0)  # The wide shaft: charging on the wall, holding on to it.
+	var side := 1.0
+	for i in 8:
+		await _bot_wall(late)
+		if player.is_on_floor():
+			break
+		player.get_node("WindCaster").press()
+		await _frames(85)
+		player.get_node("WindCaster").release(Vector2.ZERO)
+		side = -side
+		_bot_move(side)
+	_bot_move(0.0)
+	_check(_is_at(150, 158, 13), "up the wide shaft (%s)" % _tile())
+	await _bot_walk(157.0)
+	await _bot_leap(1.0)  # The abyss: a full charge, and one more tap in the air.
+	await _frames(25 + late)
+	player.get_node("WindCaster").press()
+	player.get_node("WindCaster").release(Vector2.ZERO)
+	await _bot_land()
+	_check(_is_at(166, 171, 12), "over the abyss (%s)" % _tile())
+	await _bot_walk(170.2)  # A hop over the top of the chimney.
+	await _bot_jump(true)
+	_bot_move(1.0)
+	await _bot_land()
+	_check(_is_at(174, 183, 11), "past the chimney (%s)" % _tile())
+	await _bot_walk(208.0)
+	_bot_move(1.0)
+	_check(await _wait_until(func(): return player.player_state == player.PlayerState.WIN, 200), "goal reached (%s, hp %d)" % [_tile(), player.health])
+	_bot_move(0.0)
+	_check(_checkpoints().all(func(c): return c.is_active), "every checkpoint is on the way")
+	await _back_to_test_level()
+
+
+## What happens to whoever fails in level 5: every pit has a way out, forward.
+func _test_level_5_falls() -> void:
+	await _start(LEVEL_5)
+	get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+	var player := _player()
+	for leap: Array in [[84, 86, 99, 1], [115, 118, 136, 1]]:  # The low pit and the crater: from that tile, to where.
+		await _drop_on_floor(leap[0])
+		await _bot_leap(1.0)
+		await _bot_land()
+		_check(_is_at(leap[1], leap[2], leap[3]), "out of the pit at the tile %d (%s)" % [leap[0], _tile()])
+	await _drop_on_floor(172)  # The bottom of the abyss leads to a chimney.
+	var side := 1.0
+	_bot_move(side)
+	await _bot_jump(true)
+	for i in 12:
+		await _bot_wall(20)
+		if player.is_on_floor():
+			break
+		player.get_node("WindCaster").press()
+		player.get_node("WindCaster").release(Vector2.ZERO)
+		side = -side
+		_bot_move(side)
+	_bot_move(0.0)
+	_check(player.global_position.y < 32.0 - 10.5 * 16.0, "up the chimney (%s)" % _tile())
+	# Without its mechanic, nothing gets him through: a straight leap over the abyss, steering back in the drop.
+	await _bot_place(156, 13)
+	await _bot_leap(1.0)
+	await _bot_land()
+	_check(_is_at(158, 174, 4), "the abyss asks for one more push (%s)" % _tile())
+	await _bot_place(95, 14)
+	_bot_move(1.0)
+	await _wait_until(func(): return not player.is_on_floor())
+	await _frames(6)
+	_bot_move(-1.0)
+	await _wait_until(func(): return player.health < 5)
+	_check(player.health == 4, "the drop asks for a kick (%s)" % _tile())
+	_bot_move(0.0)
+	await _back_to_test_level()
+
+
+func _tile() -> String:
+	var at := _player().global_position
+	return "tile %.1f, height %.1f" % [at.x / 16.0, (32.0 - at.y) / 16.0]
+
+
+## On the floor of that height, between those tiles.
+func _is_at(from: int, to: int, height: int) -> bool:
+	var at := _player().global_position
+	return _player().is_on_floor() and at.x > from * 16.0 - 8.0 and at.x < to * 16.0 + 8.0 and absf(32.0 - height * 16.0 - at.y) < 3.0
+
+
+func _bot_place(tile: int, height: int) -> void:
+	_bot_move(0.0)
+	_player().global_position = Vector2(tile * 16 + 8, 30 - height * 16)
+	_player().velocity = Vector2.ZERO
+	await _frames(20)
+
+
+## Walks to that tile, either way, up steps with quick wind, and stops to fight whoever is near.
+func _bot_walk(tile: float) -> void:
+	var player := _player()
+	var side := signf(tile * 16.0 - player.global_position.x)
+	for frame in 60 * 90:
+		if (tile * 16.0 - player.global_position.x) * side <= 0.0 or not player.can_act() and player.health <= 0:
+			break
+		var foe: Node2D = null
+		for enemy: Node2D in get_nodes_in_group("enemies"):
+			var eye := Vector2(0, -9)
+			if not enemy.is_dead and player.global_position.distance_to(enemy.global_position) < 135.0 \
+					and not _ray(player.global_position + eye, enemy.global_position + eye) \
+					and (foe == null or player.global_position.distance_to(enemy.global_position) < player.global_position.distance_to(foe.global_position)):
+				foe = enemy
+		if foe and player.is_on_floor():
+			_bot_move(0.0)
+			await _cast_at(foe)
+			continue
+		_bot_move(side)
+		var pos := player.global_position
+		if player.is_on_floor() and _ray(pos + Vector2(0, -8), pos + Vector2(14 * side, -8)):
+			player.get_node("WindCaster").press()
+			player.get_node("WindCaster").release(Vector2.ZERO)
+			await _frames(6)
+		await physics_frame
+	_bot_move(0.0)
+	await _frames(8)
+
+
+## A full charge, shot down or that way, and off to that side.
+func _bot_leap(side: float, way := Vector2.ZERO) -> void:
+	var caster: Node2D = _player().get_node("WindCaster")
+	_bot_move(0.0)
+	await _frames(10)
+	caster.press()
+	await _frames(90)
+	caster.release(way)
+	_bot_move(side)
+	await _frames(6)
+
+
+## Until he is next to a wall in the air, and `late` frames more. Or on the ground.
+func _bot_wall(late: int) -> void:
+	var player := _player()
+	await _frames(9)
+	await _wait_until(func(): return player.is_on_floor() or absf(player.get_node("WindCaster")._default_dir().x) > 0.1, 120)
+	if not player.is_on_floor():
+		await _frames(late)
+
+
+## Quick wind at the wall he is on, and off to that side until he lands.
+func _bot_kick(side: float) -> void:
+	_player().get_node("WindCaster").press()
+	_player().get_node("WindCaster").release(Vector2.ZERO)
+	_bot_move(side)
+	await _bot_land()
+
+
+func _bot_land() -> void:
+	await _frames(4)
+	await _wait_until(func(): return _player().is_on_floor(), 300)
+	_bot_move(0.0)
+	await _frames(2)
 
 
 ## Puts him on the lowest ground of that column.
