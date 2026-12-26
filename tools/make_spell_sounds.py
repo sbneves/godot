@@ -136,6 +136,14 @@ def wind_charge(rng):
     save("wind_charge.wav", seamless(raw, length), 0.32, 0.5)
 
 
+def wind_slam(rng):
+    """An enemy thrown against a wall: a dull thud, with the air knocked out of it."""
+    length = 0.32
+    puff = band(noise(length, rng), lambda t: 240.0 + 900.0 * math.exp(-t * 26.0), 0.8)
+    kick = thump(int(length * RATE), 70.0, 170.0, 15.0)
+    save("wind_slam.wav", mix((0.8, shape(puff, swell(0.003, length, 3.5))), (0.9, kick)), 0.32, 2.0)
+
+
 # The fire is a little louder than the wind, but no louder than the rest of the
 # game: about the loudness of the hurt and checkpoint sounds at full charge.
 
@@ -181,3 +189,4 @@ if __name__ == "__main__":
     fire_cast(random.Random(4))
     fire_burst(random.Random(5))
     fire_charge(random.Random(6))
+    wind_slam(random.Random(7))
