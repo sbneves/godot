@@ -13,6 +13,11 @@ const GAME := "res://game/game.tscn"
 const LEVEL_1 := "res://levels/level_01.tscn"
 const LEVEL_2 := "res://levels/level_02.tscn"
 const LEVEL_3 := "res://levels/level_03.tscn"
+## The kicks of level 3: the floor where he stands (from tile, to tile, height), the tile where he
+## hops, and the side of the wall that he kicks off with one tap of wind.
+const KICKS := [[38, 41, 1, 40, -1.0], [94, 105, 1, 103, 1.0], [94, 102, 5, 96, -1.0], [146, 155, 8, 154, 1.0]]
+## Its deep gaps have the same way out, for whoever falls in.
+const KICKS_OUT := [[54, 57, 1, 55, 1.0], [155, 158, 4, 156, 1.0]]
 const LEVEL_4 := "res://levels/level_04.tscn"
 const LEVEL_5 := "res://levels/level_05.tscn"
 const SANDBOX_COMBAT := "res://levels/sandbox_combat.tscn"
@@ -173,11 +178,13 @@ func _run() -> void:
 		await _scenario("%s: the background covers any screen" % level[0], _test_backdrops.bind(level[1]))
 		await _scenario("%s: its light is on the hero and the enemies" % level[0], _test_level_light.bind(level[1]))
 	await _scenario("level 4: his hands and his fire light the dark", _test_darkness)
-	for level: Array in [["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
+	for level: Array in [["level 3", LEVEL_3, 0], ["level 4", LEVEL_4, 0], ["level 5", LEVEL_5, 4]]:
 		await _scenario("%s: every coin can be picked up, however he arrives" % level[0], _test_coins_in_reach.bind(level[1], level[2]))
 	for level: Array in [["level 4", LEVEL_4], ["level 5", LEVEL_5]]:
 		await _scenario("%s: thorns hurt him where they are painted, and let him out" % level[0], _test_thorns.bind(level[1]))
-	await _scenario("level 4: no fine movement, nothing narrow or moving to land on", _test_wide_ground.bind(LEVEL_4))
+	for level: Array in [["level 3", LEVEL_3], ["level 4", LEVEL_4]]:
+		await _scenario("%s: no fine movement, nothing narrow or moving to land on" % level[0], _test_wide_ground.bind(level[1]))
+	await _scenario("level 3: one unhurried kick off a wall, never a quick hop, gets up each ledge", _test_kicks)
 	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
 	await _scenario("the test level can be played from start to goal", _test_playthrough.bind(TEST_LEVEL, false))
 	await _scenario("the test level can be played with quick wind instead of jumps", _test_playthrough.bind(TEST_LEVEL, true))
@@ -4111,6 +4118,51 @@ func _test_shafts() -> void:
 	await _back_to_test_level()
 
 
+## Late by a sixth to half a second after he gets to the wall, he still gets up. A quick hop
+## alone never does, or the level wouldn't teach the kick.
+func _test_kicks() -> void:
+	await _start(LEVEL_3)
+	get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+	for kick: Array in KICKS + KICKS_OUT:
+		for late: int in [-1, 10, 20, 30]:
+			var player := _player()
+			player.global_position = Vector2(kick[3] * 16.0 + 8.0, 31.0 - 16.0 * kick[2])
+			player.velocity = Vector2.ZERO
+			await _frames(30)
+			await _bot_kick(kick[4], late)
+			_bot_move(0.0)
+			var up: float = (32.0 - player.global_position.y) / 16.0 - kick[2]
+			_check(up < 2.5 if late < 0 else up > 2.5, "%s from the tile %d: %.1f tiles up" % [
+				"only a hop" if late < 0 else "kick %d frames late" % late, kick[3], up])
+	await _back_to_test_level()
+
+
+func _is_on(kick: Array) -> bool:
+	var at := _player().global_position
+	return at.x > kick[0] * 16.0 and at.x < kick[1] * 16.0 and absf(at.y - 32.0 + 16.0 * kick[2]) < 4.0
+
+
+## A quick hop to the wall on that side and, `late` frames after he gets there, a tap of wind
+## off it. Until he lands. Negative: only the hop.
+func _bot_kick(side: float, late := 12) -> void:
+	var player := _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	_bot_move(0.0)
+	await _frames(25)  # the cooldown
+	_bot_move(side)
+	caster.press()
+	caster.release(Vector2.ZERO)
+	await _frames(8)
+	await _wait_until(func(): return player.is_on_floor() or absf(caster._default_dir().x) > 0.1, 90)
+	if late >= 0:
+		await _frames(late)
+		caster.press()
+		caster.release(Vector2.ZERO)
+		_bot_move(-side)
+		await _frames(4)
+	await _wait_until(func(): return player.is_on_floor(), 300)
+
+
 ## Puts him on the lowest ground of that column.
 func _drop_on_floor(tile: int) -> void:
 	var player := _player()
@@ -4158,8 +4210,18 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 	var jump_target: Node2D = null  # what the knight is jumping to...
 	var jump_offset := Vector2.ZERO  # ...and the landing point relative to it
 	var done := false
+	# He never dodges, so where enemies throw things at him he may die once, and go on from the checkpoint.
+	var lives := 1 if get_nodes_in_group("enemies").any(func(enemy): return enemy.debug_category == "bones") else 0
 	for frame in 60 * 180:
 		done = player.player_state == player.PlayerState.WIN
+		if player.player_state == player.PlayerState.DEATH and lives > 0:
+			lives -= 1
+			_bot_move(0.0)
+			await _wait_event("player", "reloading level", 400)
+			await _wait_event("scene", "game.tscn", 400)
+			await _frames(30)
+			player = _player()
+			jump_target = null
 		if done or player.player_state == player.PlayerState.DEATH:
 			break
 		var move := 1.0
@@ -4176,6 +4238,15 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 			if slime:
 				_bot_move(0.0)
 				await _cast_at(slime)
+				continue
+			var kicks := (KICKS + KICKS_OUT).filter(func(k): return path == LEVEL_3 and _is_on(k))
+			if kicks:
+				var way: float = kicks[0][3] * 16.0 + 8.0 - pos.x
+				if absf(way) > 8.0:
+					_bot_move(signf(way))
+					await physics_frame
+				else:
+					await _bot_kick(kicks[0][4])
 				continue
 			if not _ray(pos + Vector2(9, -4), pos + Vector2(9, 12)) and _slime_below(pos):
 				_bot_move(0.0)  # Don't drop on its head.
@@ -4498,7 +4569,8 @@ func _slime_near(point: Vector2) -> bool:
 func _slime_below(pos: Vector2) -> bool:
 	for slime: Node2D in get_nodes_in_group("enemies"):
 		var d := slime.global_position - pos
-		if not slime.is_dead and d.x > -10 and d.x < 90 and d.y >= 12 and d.y < 70:
+		# (Bones would throw at him from down there for as long as he waited.)
+		if not slime.is_dead and slime.debug_category != "bones" and d.x > -10 and d.x < 90 and d.y >= 12 and d.y < 70:
 			return true
 	return false
 
