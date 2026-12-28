@@ -55,6 +55,9 @@ const FROM_HAND_TIME := 0.1
 ## louder.
 @export var cast_sound: AudioStream
 @export var burst_sound: AudioStream
+## Added to both. They play from a place in the level, which costs 6 dB compared
+## to sounds without one, like the charge.
+@export var sound_boost_db := 0.0
 
 var direction := Vector2.RIGHT
 var charge := 0.0
@@ -265,7 +268,7 @@ func _play_sound(stream: AudioStream) -> void:
 	sound.bus = &"SFX"
 	sound.pitch_scale = lerpf(SOUND_PITCH.x, SOUND_PITCH.y, charge) \
 		* randf_range(1.0 - SOUND_PITCH_VARIATION, 1.0 + SOUND_PITCH_VARIATION)
-	sound.volume_db = lerpf(SOUND_VOLUME_DB.x, SOUND_VOLUME_DB.y, charge)
+	sound.volume_db = sound_boost_db + lerpf(SOUND_VOLUME_DB.x, SOUND_VOLUME_DB.y, charge)
 	sound.position = position
 	sound.autoplay = true
 	sound.finished.connect(sound.queue_free)

@@ -79,6 +79,7 @@ color_initial_ramp = SubResource("Gradient_confetti")
 
 [node name="WinSound" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3_win")
+volume_db = -4.0
 bus = &"SFX"
 
 [connection signal="body_entered" from="." to="." method="_on_body_entered"]
