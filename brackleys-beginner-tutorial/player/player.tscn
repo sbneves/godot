@@ -57,3 +57,5 @@ default_direction = Vector2(0, 1)
 line_color = Color(0.7, 0.95, 1, 0.9)
 mouse_button = 1
 charge_sound = ExtResource("6_charge")
+charge_pitch_start = 0.9
+charge_volume_start_db = -15.0

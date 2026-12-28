@@ -44,6 +44,10 @@ signal casted(direction: Vector2, charge: float)
 @export var can_auto_aim := false
 ## Optional sound while charging, a loop: pitch and volume rise with the charge.
 @export var charge_sound: AudioStream
+## Its pitch and volume when the charge starts (see CHARGE_PITCH_FULL): too quiet,
+## and the charge seems to take longer.
+@export var charge_pitch_start := 0.7
+@export var charge_volume_start_db := -24.0
 
 ## How strong the aim_* input must be (0..1) to count as aiming.
 const AIM_THRESHOLD := 0.5
@@ -71,9 +75,9 @@ const AUTO_AIM_HEAD := Vector2(0.0, -5.0)
 ## `charge_time` more.
 const CHARGE_DELAY := 0.25
 
-## Pitch and volume of the charge sound when it starts and when it is full.
-const CHARGE_PITCH := Vector2(0.7, 1.5)
-const CHARGE_VOLUME_DB := Vector2(-24.0, -7.0)
+## Pitch and volume of the charge sound when the charge is full.
+const CHARGE_PITCH_FULL := 1.5
+const CHARGE_VOLUME_FULL_DB := -7.0
 ## Fade when it stops, so it doesn't click.
 const CHARGE_FADE := 0.08
 
@@ -365,8 +369,8 @@ func _update_charge_sound() -> void:
 	if _charge_fade:
 		_charge_fade.kill()
 		_charge_fade = null
-	_charge_player.pitch_scale = lerpf(CHARGE_PITCH.x, CHARGE_PITCH.y, charge())
-	_charge_player.volume_db = lerpf(CHARGE_VOLUME_DB.x, CHARGE_VOLUME_DB.y, sqrt(charge()))
+	_charge_player.pitch_scale = lerpf(charge_pitch_start, CHARGE_PITCH_FULL, charge())
+	_charge_player.volume_db = lerpf(charge_volume_start_db, CHARGE_VOLUME_FULL_DB, sqrt(charge()))
 	if not _charge_player.playing:
 		_charge_player.play()
 
