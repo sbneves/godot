@@ -117,7 +117,7 @@ func _run() -> void:
 	await _scenario("wind on the ground or a wall throws the knight, on a slime it doesn't", _test_wind_player)
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
 	await _scenario("hero: every pose is inside its sheet", _test_hero_poses)
-	await _scenario("hero: both hands take the element of the spell in use", _test_hero_hands)
+	await _scenario("hero: charges with both hands, casts quickly with the one of the element", _test_hero_hands)
 	await _scenario("hero: looks where he runs, whatever the aim", _test_hero_facing)
 	await _scenario("hero: the poses follow the ground, the flight, the hit and the death", _test_hero_states)
 	await _scenario("fire bursts where the aim line ends, with any charge", _test_aim_matches)
@@ -829,7 +829,9 @@ func _wall_slide_fire(player: CharacterBody2D, hero: Node2D, floor_top: Vector2)
 		caster.release(Vector2(1.0, 1.0))
 		_check(await _wait_event("spell", "cast dir (0.71, 0.71)"), "%s aimed at the wall goes there" % caster.name)
 		await _frames(1)
-		_check(hero.side() == -1.0 and hero.pose().begins_with("down_back"), "his back still to it (%s, %s)" % [hero.pose(), hero.side()])
+		# The free hand throws the fire; the wind throws him off, so it comes from its own.
+		var pose := "down_back_slide" if caster == fire else "wind_down_back_"
+		_check(hero.side() == -1.0 and hero.pose().begins_with(pose), "his back still to it (%s, %s)" % [hero.pose(), hero.side()])
 		await _frames(30)
 
 
@@ -2741,7 +2743,7 @@ func _test_hero_poses() -> void:
 	# Whatever his legs do, he can charge and cast in any direction.
 	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall", "slide"]:
 		_check(poses["charge_" + legs].size() == (5 if legs.begins_with("run") else 19), "charge " + legs)
-		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back"]:
+		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back", "back", "up_back"]:
 			_check(poses["%s_%s" % [direction, legs]].size() == 7, "%s %s" % [direction, legs])
 
 
@@ -2775,6 +2777,28 @@ func _test_hero_hands() -> void:
 	_check(hero.pose() == "up_stand" and hero.hands() == [0, 0], "casting up: %s %s" % [hero.pose(), hero.hands()])
 	await _frames(40)
 	_check(hero.pose() == "idle" and hero.hands() == [1, 0], "back to one in each hand")
+	# Quickly, one hand is enough and none changes its element.
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2(1, -1).normalized()]:
+		fire.cast(way)
+		var spell: Node2D = player.get_parent().get_child(-1)
+		var from: Vector2 = spell.to_global(spell._drawn_at())
+		_check(from.distance_to(hero.cast_hand(Vector2.ZERO)) < 0.1, "%s: the fire leaves his hand (%s)" % [way, from])
+		_check((from - player.cast_origin()).dot(way) > 5.0, "%s: which is on that side of him" % way)
+		await _frames(3)
+		_check(hero.pose().begins_with("fire_") and hero.hands() == [1, 0], "%s: one hand: %s %s" % [way, hero.pose(), hero.hands()])
+		await _frames(5)
+		_check(spell._drawn_at() == Vector2.ZERO, "%s: then on its way" % way)
+		await _frames(40)
+	wind.cast(Vector2.DOWN)
+	await _frames(3)
+	_check(hero.pose().begins_with("wind_down_") and hero.hands() == [1, 0], "the wind with the other: %s %s" % [hero.pose(), hero.hands()])
+	await _frames(20)
+	_check(not player.is_on_floor(), "in the air")
+	fire.cast(Vector2.RIGHT)
+	await _frames(3)
+	_check(hero.pose().begins_with("fire_front_") and hero.hands() == [1, 0], "there too, one hand: %s %s" % [hero.pose(), hero.hands()])
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(30)
 	fire.press()
 	await _frames(30)
 	player.take_damage(1)
@@ -2814,7 +2838,8 @@ func _test_hero_facing() -> void:
 	# Back at every angle, from straight up to straight down, on both sides.
 	var wind: Node2D = player.get_node("WindCaster")
 	var wrong: Array[String] = []
-	for going in [1.0, -1.0]:
+	for turn: Array in [[wind, 1.0], [wind, -1.0], [fire, 1.0], [fire, -1.0]]:
+		var going: float = turn[1]
 		var key := "move_right" if going > 0.0 else "move_left"
 		Input.action_release("move_left")
 		Input.action_release("move_right")
@@ -2824,11 +2849,11 @@ func _test_hero_facing() -> void:
 			player.position.y = start.y
 			player.velocity = Vector2(going * 130.0, 0.0)
 			await _frames(16)
-			wind.cast(Vector2(cos(deg_to_rad(angle)) * going, sin(deg_to_rad(angle))), 1.0)
+			turn[0].cast(Vector2(cos(deg_to_rad(angle)) * going, sin(deg_to_rad(angle))), 1.0)
 			for i in 12:
 				await process_frame
 				if hero.side() != going and player.velocity.x * going > 20.0:
-					wrong.append("%d deg: %s" % [angle, hero.pose()])
+					wrong.append("%s %d deg: %s" % [turn[0].name, angle, hero.pose()])
 					break
 	_check(wrong.is_empty(), "never runs backwards, whatever the angle: %s" % [wrong])
 	Input.action_release("move_left")
@@ -2837,7 +2862,18 @@ func _test_hero_facing() -> void:
 	await _frames(40)
 	fire.cast(Vector2.LEFT)
 	await _frames(3)
-	_check(hero.side() < 0.0 and hero.pose().begins_with("front_run"), "turns to cast fire back")
+	_check(hero.side() > 0.0 and hero.pose().begins_with("fire_back_run"), "fire too: %s" % hero.pose())
+	# Turning meanwhile, he goes on casting to the same side.
+	Input.action_release("move_right")
+	Input.action_press("move_left")
+	await _frames(3)
+	_check(hero.side() < 0.0 and hero.pose().begins_with("fire_front_"), "turned to it, it is ahead of him: %s" % hero.pose())
+	Input.action_release("move_left")
+	Input.action_press("move_right")
+	await _frames(30)
+	fire.cast(Vector2.LEFT, 1.0)
+	await _frames(3)
+	_check(hero.side() > 0.0 and hero.pose().begins_with("back_run"), "charged as well: %s" % hero.pose())
 	await _frames(30)
 	_check(hero.side() > 0.0 and hero.pose().begins_with("run"), "and runs on")
 	Input.action_release("move_right")
@@ -2872,7 +2908,7 @@ func _test_hero_states() -> void:
 	player.get_node("WindCaster").cast(Vector2.DOWN)
 	await _frames(20)
 	await _wait_until(func(): return player.is_on_floor())
-	for title in ["down_push", "cast_rise", "cast_top", "air_fall"]:
+	for title in ["wind_down_push", "cast_rise", "cast_top", "air_fall"]:
 		_check(title in seen, "wind shows " + title)
 	seen.clear()
 	player.take_damage(1)

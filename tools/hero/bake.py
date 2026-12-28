@@ -94,6 +94,21 @@ CASTS = {
     'back': [((-8.4, 2.4), (-7, 5), 3, 0), ((-9, 2.4), (-7.6, 5.2), 3, 0), ((-8.8, 2.6), (-7.4, 5.2), 3, 0), ((-7, 4.6), (0, 7.6), 2, 0)],
     'up_back': [((-8, -3), (-7.6, .4), 1.5, 0), ((-8.6, -3.6), (-8, 0), 1.5, 0), ((-8.2, -3.2), (-7.8, .2), 1.5, 0), ((-7, 2), (0, 6), 1.5, 0)],
 }
+# A quick cast takes only the hand of its element, with the same blow. The other fist
+# meanwhile: the near one of a cast by the far hand, which is the fire's, and the reverse, the wind's.
+FIRE = {'front': (-8, 3.6), 'up': (-6, 7.4), 'up_front': (-7.4, 5.6), 'down_front': (-8, 1), 'down': (-8, 0),
+        'down_back': (-5, 6), 'back': (-5, 6), 'up_back': (-5, 6)}
+WIND = {'front': (5, 7), 'up': (7.6, 4.4), 'up_front': (6, 7), 'down_front': (8.6, -1), 'down': (8.8, .4),
+        'down_back': (8.6, .6), 'back': (8.4, 2), 'up_back': (8, 4)}
+# Casting behind him as he goes, he twists from the waist up (poses.twisted()) and his legs go on: the
+# fist that throws, the other one if it throws too, both from their own shoulders, over the 4 frames of
+# the blow; and the one that doesn't, ahead of him. On a wall it is the CASTS above.
+BEHIND = {
+    'back': [((-9, .4), (-9, 3)), ((-9.8, .4), (-9.6, 3)), ((-9.4, .6), (-9.2, 3.2)), ((-6.6, 3), (-5, 5))],
+    'up_back': [((-7.4, -6.6), (-8.4, -.6)), ((-8, -7.2), (-9, -1)), ((-7.6, -6.8), (-8.6, -.6)), ((-6.6, -1.6), (-5, 3))],
+    'down_back': [((-6.4, 6), (-7.4, 7)), ((-7, 6.6), (-7.8, 7.6)), ((-6.8, 6.2), (-7.6, 7.2)), ((-4.6, 6.4), (-4, 7.4))],
+}
+AHEAD = (4.6, 4.4)
 anims = {}          # name -> frames: (behind the far hand, in front of it, near, far, kind near, kind far, far hand in front)
 
 
@@ -116,6 +131,14 @@ def add_image(name, im):          # a pose with its hands drawn
 
 def ease(k, n):
     return 1 - (1 - min(1, (k + 1) / n)) ** 2
+
+
+def cast_behind(direction, element, k, legs, bob, phase, lift, wave):
+    """A frame of the blow, before he turns back. element: whose hand throws alone, or None = both."""
+    blow, second = BEHIND[direction][k]
+    ahead = (AHEAD[0] + (1 if k == 1 else 0), AHEAD[1])
+    near, far = {'fire': (ahead, blow), 'wind': (blow, ahead), None: (blow, second)}[element]
+    return p.twisted(legs, bob, 1, near, far, element == 'fire', phase, lift, wave)
 
 
 def legs_of(name):
@@ -197,11 +220,36 @@ def bake_poses():
                 near, far, tilt, look = blow[min(k, 3)]
                 w = ease(k - 4, 4) if k > 3 else 0
                 sink = (0 if run else 3 if low else 1) if name == 'stand' or run else 0
-                over = direction.endswith('back') and k < 3
+                if direction in BEHIND and k < 4:
+                    add('%s_%s' % (direction, name), cast_behind(
+                        direction, None, k, legs, bob + sink, phase + (0 if run else k / 8), lift + .35, wave), kinds, True)
+                    continue
                 add('%s_%s' % (direction, name), body(
                     legs, bob + (0 if k > 3 else sink), tilt + (1.2 if run and direction.startswith('up') and k < 3 else 0) + (lean - tilt) * w,
                     lerp(near, rest[0], w), lerp(far, rest[1], w), phase + (0 if run else k / 8),
-                    lift + (.35 if k < 3 else 0), wave, look, behind=over), kinds, over)
+                    lift + (.35 if k < 3 else 0), wave, look), kinds)
+    # the same with one hand
+    for element, others in (('fire', FIRE), ('wind', WIND)):
+        for direction, other in others.items():
+            for name in LEGS:
+                legs, bob, lean, rest, lift, wave, phase, kinds = legs_of(name)
+                run, low = legs[0] == 'run', direction.startswith('down')
+                for k in range(7):
+                    near, far, tilt, look = CASTS[direction][min(k, 3)]
+                    if element == 'fire':
+                        near = lerp(other, rest[0], .5 if k == 3 else .3 if run else 0)
+                    else:
+                        far = lerp(other, rest[1], .5 if k == 3 else .3 if run else 0)
+                    w = ease(k - 4, 4) if k > 3 else 0
+                    sink = (0 if run else 3 if low else 1) if name == 'stand' or run else 0
+                    if direction in BEHIND and k < 4:
+                        add('%s_%s_%s' % (element, direction, name), cast_behind(
+                            direction, element, k, legs, bob + sink, phase + (0 if run else k / 8), lift + .35, wave), kinds, True)
+                        continue
+                    add('%s_%s_%s' % (element, direction, name), body(
+                        legs, bob + (0 if k > 3 else sink), tilt + (1.2 if run and direction.startswith('up') and k < 3 else 0) + (lean - tilt) * w,
+                        lerp(near, rest[0], w), lerp(far, rest[1], w), phase + (0 if run else k / 8),
+                        lift + (.35 if k < 3 else 0), wave, look), kinds)
     # hurt: thrown back twice, touching the ground, stumbling; then getting up again
     for w in (1, .6):
         add('hurt', body(('hurt',), 0, -4 * w, (5.6, 3), (9, -1.6), .25, -.35, .4))
