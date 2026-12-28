@@ -25,8 +25,8 @@ const SOUND_PITCH := Vector2(1.25, 0.85)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
 const BURST_LIGHT_TIME := 1.1
-## The projectile is drawn leaving the hand that throws it, and joins its real way in this
-## many seconds.
+## The projectile of a quick cast on the ground is drawn leaving the hand that throws it,
+## and joins its real way in this many seconds.
 const FROM_HAND_TIME := 0.1
 
 ## It starts this far ahead of the knight.
@@ -61,7 +61,7 @@ var charge := 0.0
 var off_floor_time := INF
 ## Player.can_air_push() when it was cast, set by the caster.
 var can_air_push := false
-## From where it starts to the hand that threw it, set by the caster. Only for the drawing.
+## From where it starts to the hand that threw it (zero = no such hand), set by the caster. Only for the drawing.
 var from_hand := Vector2.ZERO
 var _age := 0.0
 var _done := false

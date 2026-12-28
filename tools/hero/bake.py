@@ -94,11 +94,11 @@ CASTS = {
     'back': [((-8.4, 2.4), (-7, 5), 3, 0), ((-9, 2.4), (-7.6, 5.2), 3, 0), ((-8.8, 2.6), (-7.4, 5.2), 3, 0), ((-7, 4.6), (0, 7.6), 2, 0)],
     'up_back': [((-8, -3), (-7.6, .4), 1.5, 0), ((-8.6, -3.6), (-8, 0), 1.5, 0), ((-8.2, -3.2), (-7.8, .2), 1.5, 0), ((-7, 2), (0, 6), 1.5, 0)],
 }
-# On his feet and in the air the far hand, the one ahead of him, charges the ball and throws it, as on a
-# wall. The near one stays behind and swings the other way: its fist during the blow. Only the wind he
-# blows behind him takes both, as the near hand is already there.
-BALL = (8.4, 3.8)
-BALANCE = {'front': (-8, 3.6), 'up': (-6, 7.4), 'up_front': (-7.4, 5.6), 'down_front': (-8, 1), 'down': (-8, 0)}
+# A quick cast on the ground takes only the hand of its element, with the same blow. The other fist
+# meanwhile: the near one of a cast by the far hand, which is the fire's, and the reverse, the wind's.
+FIRE = {'front': (-8, 3.6), 'up': (-6, 7.4), 'up_front': (-7.4, 5.6), 'down_front': (-8, 1), 'down': (-8, 0)}
+WIND = {'front': (5, 7), 'up': (7.6, 4.4), 'up_front': (6, 7), 'down_front': (8.6, -1), 'down': (8.8, .4),
+        'down_back': (8.6, .6), 'back': (8.4, 2), 'up_back': (8, 4)}
 anims = {}          # name -> frames: (behind the far hand, in front of it, near, far, kind near, kind far, far hand in front)
 
 
@@ -181,18 +181,18 @@ def bake_poses():
             w = ease(k, 2)
             add('land_run', body(('run', i, sink), p.BOB[i] + sink, 2.5 + sink * .6, lerp((-7, -1), near, w), lerp((8, -1), far, w),
                                    i / 8, 1 + [1, .7, .4, .2, 0, 0, 0][k], .8, round(sink / 3)), (RUNNING, RUNNING))
-    # charging: 3 frames to bring the far hand ahead, then held: 8 with the cloak waving, each
+    # charging: 3 frames to join the hands behind him, then held: 8 with the cloak waving, each
     # still and shaking (2 while running, whose legs already move)
     for name in LEGS + ['low']:
         legs, bob, lean, rest, lift, wave, phase, kinds = legs_of('stand' if name == 'low' else name)
         run = legs[0] == 'run'
         end_bob, end_lean = {'stand': (1, 0), 'low': (3, 1.5)}.get(name, (bob, 2.5 if run else 1.5))
-        near = lerp((-7, 4.4), rest[0], .4) if run else rest[0]       # running, it swings less
         steps = [(ease(k, 4), 0, phase + (0 if run else k / 8)) for k in range(3)]
         steps += [(1, s, phase) for s in (0, 1)] if run else [(1, s, k / 8) for k in range(8) for s in (0, 1)]
         for w, shake, ph in steps:
             add('charge_' + name, body(legs, bob + round((end_bob - bob) * w), lean + (end_lean - lean) * w,
-                                         lerp(rest[0], near, w), lerp(rest[1], (BALL[0], BALL[1] - shake), w), ph, lift, wave), kinds)
+                                         lerp(rest[0], (-8, 3.4), w), lerp(rest[1], (-7, 6.6 - shake), w), ph, lift, wave,
+                                         behind=w > .5), kinds, w > .5)
     # casting: 4 frames of the blow, 3 to come back
     for direction, blow in CASTS.items():
         for name in LEGS:
@@ -200,8 +200,6 @@ def bake_poses():
             run, low = legs[0] == 'run', direction.startswith('down')
             for k in range(7):
                 near, far, tilt, look = blow[min(k, 3)]
-                if direction in BALANCE:
-                    near = lerp(BALANCE[direction], rest[0], .5 if k == 3 else .3 if run else 0)
                 w = ease(k - 4, 4) if k > 3 else 0
                 sink = (0 if run else 3 if low else 1) if name == 'stand' or run else 0
                 over = direction.endswith('back') and k < 3
@@ -209,6 +207,24 @@ def bake_poses():
                     legs, bob + (0 if k > 3 else sink), tilt + (1.2 if run and direction.startswith('up') and k < 3 else 0) + (lean - tilt) * w,
                     lerp(near, rest[0], w), lerp(far, rest[1], w), phase + (0 if run else k / 8),
                     lift + (.35 if k < 3 else 0), wave, look, behind=over), kinds, over)
+    # the same with one hand
+    for element, others in (('fire', FIRE), ('wind', WIND)):
+        for direction, other in others.items():
+            for name in LEGS:
+                legs, bob, lean, rest, lift, wave, phase, kinds = legs_of(name)
+                run, low = legs[0] == 'run', direction.startswith('down')
+                for k in range(7):
+                    near, far, tilt, look = CASTS[direction][min(k, 3)]
+                    if element == 'fire':
+                        near = lerp(other, rest[0], .5 if k == 3 else .3 if run else 0)
+                    else:
+                        far = lerp(other, rest[1], .5 if k == 3 else .3 if run else 0)
+                    w = ease(k - 4, 4) if k > 3 else 0
+                    sink = (0 if run else 3 if low else 1) if name == 'stand' or run else 0
+                    add('%s_%s_%s' % (element, direction, name), body(
+                        legs, bob + (0 if k > 3 else sink), tilt + (1.2 if run and direction.startswith('up') and k < 3 else 0) + (lean - tilt) * w,
+                        lerp(near, rest[0], w), lerp(far, rest[1], w), phase + (0 if run else k / 8),
+                        lift + (.35 if k < 3 else 0), wave, look), kinds)
     # hurt: thrown back twice, touching the ground, stumbling; then getting up again
     for w in (1, .6):
         add('hurt', body(('hurt',), 0, -4 * w, (5.6, 3), (9, -1.6), .25, -.35, .4))

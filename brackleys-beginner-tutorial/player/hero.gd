@@ -6,9 +6,9 @@ extends Node2D
 ## that he keeps facing the way he goes when he blows the wind behind him.
 ##
 ## He is drawn in parts, because the hands are animated on their own: each one has its
-## element (fire in the far hand, wind in the near one), and they go out while he is hurt.
-## The far one, ahead of him, charges the spells and throws them, so it takes their
-## element; the near one always keeps the wind. The poses are chosen by
+## element (fire in the far hand, wind in the near one), both take the element of the
+## spell being charged or cast, and they go out while he is hurt. A quick cast on the
+## ground is different: only the hand of its element throws it, and neither changes. The poses are chosen by
 ## what the legs do (stand, run, in the air) and what the arms do (nothing, charge, cast in
 ## one of five directions). All the images and HeroFrames come from tools/hero/bake.py.
 
@@ -46,7 +46,7 @@ const NEAR_HAND_OFFSET := 11
 const STRIDE := 6.5
 ## Slower than this he isn't going anywhere.
 const MOVING := 20.0
-## The hand keeps the element this long after a cast.
+## Both hands keep the element this long after a cast.
 const CAST_KEEP := 0.25
 ## Frames of a cast; a charged one holds the third for longer.
 const CAST_FRAMES: Array[int] = [0, 1, 2, 3, 4, 5, 6]
@@ -102,6 +102,8 @@ var _cast_time := 1000.0
 var _cast_element := NONE
 var _cast_direction := Vector2.RIGHT
 var _cast_charged := false
+## The hand that casts alone, NONE = both (or, on a wall, the free one).
+var _cast_hand := NONE
 ## Cast behind him while he goes the other way: he doesn't turn.
 var _cast_behind := false
 
@@ -174,13 +176,16 @@ func shine() -> Vector2:
 	return count
 
 
-## Where the hand that throws is, right after a cast.
-func cast_hand() -> Vector2:
-	var data: Array = HeroFrames.POSES["%s_%s" % [_cast_name, _legs()]][0]
-	return to_global((Vector2(data[14], data[15]) - FEET) * Vector2(_facing(null), 1.0))
+## Where the hand that casts alone is, right after the cast; with both hands, `otherwise`.
+func cast_hand(otherwise: Vector2) -> Vector2:
+	if _cast_hand == NONE:
+		return otherwise
+	var data: Array = HeroFrames.POSES[_cast_pose(_legs())][0]
+	var at := 12 if _cast_hand == NEAR else 14
+	return to_global((Vector2(data[at], data[at + 1]) - FEET) * Vector2(_facing(null), 1.0))
 
 
-## Charge of the ball in his hand, 0 to 1.
+## Charge of the ball in his hands, 0 to 1.
 func charge() -> float:
 	var caster := _charging_caster()
 	return caster.charge() if caster else 0.0
@@ -196,6 +201,7 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 	_cast_element = _element_of(caster)
 	_cast_direction = direction
 	_cast_charged = charge > 0.0
+	_cast_hand = HAND_ELEMENTS.find(_cast_element) if not _cast_charged and player.is_on_floor() else NONE
 	_cast_time = 0.0
 	if absf(direction.y) > STRAIGHT:
 		_cast_name = "down" if direction.y > 0.0 else "up"
@@ -255,7 +261,7 @@ func _follow_ground(delta: float) -> void:
 		_by_cast = true
 
 
-## The spell whose ball is in his hand: with two, the last one that was pressed.
+## The spell whose ball is in his hands: with two, the last one that was pressed.
 func _charging_caster() -> Node:
 	var last: Node = null
 	for caster in _casters:
@@ -301,7 +307,7 @@ func _choose_pose(charging: Node) -> void:
 		_:
 			var legs := _legs()
 			if _casting():
-				_show("%s_%s" % [_cast_name, legs], _cast_frames()[int(_cast_time / FRAME)])
+				_show(_cast_pose(legs), _cast_frames()[int(_cast_time / FRAME)])
 			elif charging:
 				_choose_charge(charging, legs)
 			elif not player.is_on_floor():
@@ -317,6 +323,12 @@ func _choose_pose(charging: Node) -> void:
 				_show("land", int(_ground_time / FRAME))
 			else:
 				_show("idle", int(_time / IDLE_FRAME))
+
+
+func _cast_pose(legs: String) -> String:
+	if _cast_hand == NONE or legs == "slide":
+		return "%s_%s" % [_cast_name, legs]
+	return "%s_%s_%s" % [ELEMENTS[_cast_element], _cast_name, legs]
 
 
 func _show(pose_name: String, frame: int) -> void:
@@ -388,9 +400,11 @@ func _light_hands(charging: Node) -> void:
 		var element := HAND_ELEMENTS[hand]
 		if _state == Player.PlayerState.DAMAGE or _state == Player.PlayerState.DEATH and _down_time > HANDS_OUT:
 			element = NONE
-		elif hand == FAR and _cast_time < CAST_KEEP:
+		elif hand == NEAR and player.slide_side():
+			element = ELEMENTS.find("wind")  # it holds him to the wall, whatever the other one does
+		elif _cast_time < CAST_KEEP and _cast_hand == NONE:
 			element = _cast_element
-		elif hand == FAR and charging:
+		elif charging:
 			element = _element_of(charging)
 		if element == _hands[hand]:
 			continue
@@ -426,18 +440,21 @@ func _draw() -> void:
 	if _pose.ends_with("slide"):
 		_draw_grip(near)
 	_draw_hand(NEAR, near, data[16])
+	var middle := ((near + far) / 2.0).round()
+	if _pose.ends_with("_slide"):
+		middle = far  # the near hand holds on to the wall
 	if _pose.begins_with("charge"):
-		_draw_ball(far)
+		_draw_ball(near if _pose != "charge_slide" and not far_in_front else middle)
 	for hand in 2:
 		var at := near if hand == NEAR else far
 		if data[16] == NONE:
 			break  # the hands are part of the pose
 		_draw_effect(SWAP, _swap_time[hand] * FLASH_FPS, _hands[hand], Vector2(24, 24), at - Vector2(12, 12))
 		_draw_effect(FADE, _fade_time[hand] * EFFECT_FPS, _faded[hand], Vector2(32, 32), at - Vector2(16, 22))
+	if _cast_hand != NONE:
+		middle = near if _cast_hand == NEAR else far
 	if _cast_time * FLASH_FPS < CAST.get_width() / 48.0:
-		# Behind him the two hands blow together, except on a wall, which the near one holds.
-		var from := ((near + far) / 2.0).round() if far_in_front and not _pose.ends_with("_slide") else far
-		draw_set_transform(Vector2(from.x * _side, from.y), _cast_direction.angle())
+		draw_set_transform(Vector2(middle.x * _side, middle.y), _cast_direction.angle())
 		_draw_effect(CAST, _cast_time * FLASH_FPS, _cast_element * 2 + int(_cast_charged), Vector2(48, 48), Vector2(-16, -24))
 
 
@@ -476,7 +493,7 @@ func _sputtering() -> bool:
 	return SPUTTER.any(func(gap: Vector2): return _down_time > gap.x and _down_time < gap.y)
 
 
-## The ball of energy that grows in his hand, over it.
+## The ball of energy that grows between his hands, over them.
 func _draw_ball(at: Vector2) -> void:
 	var caster := _charging_caster()
 	if caster == null:

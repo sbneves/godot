@@ -117,7 +117,7 @@ func _run() -> void:
 	await _scenario("wind on the ground or a wall throws the knight, on a slime it doesn't", _test_wind_player)
 	await _scenario("holding charges the spell, aiming or not", _test_charge)
 	await _scenario("hero: every pose is inside its sheet", _test_hero_poses)
-	await _scenario("hero: the hand ahead charges the spell and throws it", _test_hero_hands)
+	await _scenario("hero: charges with both hands, casts quickly with the one of the element", _test_hero_hands)
 	await _scenario("hero: looks where he runs, whatever the aim", _test_hero_facing)
 	await _scenario("hero: the poses follow the ground, the flight, the hit and the death", _test_hero_states)
 	await _scenario("fire bursts where the aim line ends, with any charge", _test_aim_matches)
@@ -2740,8 +2740,6 @@ func _test_hero_poses() -> void:
 				_check("push" in title or data[at + 5] + data[at + 3] <= 37, "%s goes into the ground" % title)
 	# Whatever his legs do, he can charge and cast in any direction.
 	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall", "slide"]:
-		for data: Array in poses["charge_" + legs].slice(3):  # once he has raised it
-			_check(data[14] > data[12] + 3 and data[18] == 0, "charge %s: the far hand stays ahead" % legs)
 		_check(poses["charge_" + legs].size() == (5 if legs.begins_with("run") else 19), "charge " + legs)
 		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back"]:
 			_check(poses["%s_%s" % [direction, legs]].size() == 7, "%s %s" % [direction, legs])
@@ -2766,7 +2764,7 @@ func _test_hero_hands() -> void:
 	await _frames(6)
 	_check(hero.pose() == "idle" and hero.hands() == [1, 0], "nothing on a quick press")
 	await _frames(24)
-	_check(hero.pose() == "charge_stand" and hero.hands() == [1, 0], "charging fire: %s %s" % [hero.pose(), hero.hands()])
+	_check(hero.pose() == "charge_stand" and hero.hands() == [0, 0], "charging fire: %s %s" % [hero.pose(), hero.hands()])
 	# With both, the last one pressed.
 	wind.press()
 	await _frames(30)
@@ -2774,19 +2772,31 @@ func _test_hero_hands() -> void:
 	wind.drop_button()
 	fire.release(Vector2.UP)
 	await _frames(3)
-	_check(hero.pose() == "up_stand" and hero.hands() == [1, 0], "casting up: %s %s" % [hero.pose(), hero.hands()])
+	_check(hero.pose() == "up_stand" and hero.hands() == [0, 0], "casting up: %s %s" % [hero.pose(), hero.hands()])
 	await _frames(40)
 	_check(hero.pose() == "idle" and hero.hands() == [1, 0], "back to one in each hand")
-	# The fire is drawn leaving that hand, and joins the way of the line right after.
+	# Quickly, on the ground, one hand is enough and none changes its element.
 	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2(1, -1).normalized()]:
-		fire.cast(way, 1.0)
+		fire.cast(way)
 		var spell: Node2D = player.get_parent().get_child(-1)
 		var from: Vector2 = spell.to_global(spell._drawn_at())
-		_check(from.distance_to(hero.cast_hand()) < 0.1, "%s: from his hand (%s, %s)" % [way, from, hero.cast_hand()])
+		_check(from.distance_to(hero.cast_hand(Vector2.ZERO)) < 0.1, "%s: the fire leaves his hand (%s)" % [way, from])
 		_check((from - player.cast_origin()).dot(way) > 5.0, "%s: which is on that side of him" % way)
-		await _frames(8)
+		await _frames(3)
+		_check(hero.pose().begins_with("fire_") and hero.hands() == [1, 0], "%s: one hand: %s %s" % [way, hero.pose(), hero.hands()])
+		await _frames(5)
 		_check(spell._drawn_at() == Vector2.ZERO, "%s: then on its way" % way)
 		await _frames(40)
+	wind.cast(Vector2.DOWN)
+	await _frames(3)
+	_check(hero.pose().begins_with("wind_down_") and hero.hands() == [1, 0], "the wind with the other: %s %s" % [hero.pose(), hero.hands()])
+	await _frames(20)
+	_check(not player.is_on_floor(), "in the air")
+	fire.cast(Vector2.RIGHT)
+	await _frames(3)
+	_check(hero.pose().begins_with("front_") and hero.hands() == [0, 0], "in the air, both: %s %s" % [hero.pose(), hero.hands()])
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(30)
 	fire.press()
 	await _frames(30)
 	player.take_damage(1)
@@ -2849,7 +2859,7 @@ func _test_hero_facing() -> void:
 	await _frames(40)
 	fire.cast(Vector2.LEFT)
 	await _frames(3)
-	_check(hero.side() < 0.0 and hero.pose().begins_with("front_run"), "turns to cast fire back")
+	_check(hero.side() < 0.0 and hero.pose().begins_with("fire_front_run"), "turns to cast fire back")
 	await _frames(30)
 	_check(hero.side() > 0.0 and hero.pose().begins_with("run"), "and runs on")
 	Input.action_release("move_right")
@@ -2884,7 +2894,7 @@ func _test_hero_states() -> void:
 	player.get_node("WindCaster").cast(Vector2.DOWN)
 	await _frames(20)
 	await _wait_until(func(): return player.is_on_floor())
-	for title in ["down_push", "cast_rise", "cast_top", "air_fall"]:
+	for title in ["wind_down_push", "cast_rise", "cast_top", "air_fall"]:
 		_check(title in seen, "wind shows " + title)
 	seen.clear()
 	player.take_damage(1)
