@@ -1,0 +1,114 @@
+class_name BoneShot
+extends Node2D
+## A bone thrown by enemies/bones/bones.gd. It flies in an arc and breaks on the knight, whom it
+## hurts, or on the level. The wind sends it back (deflect()): then it flies straight, no longer
+## hurts him and hurts the first enemy it meets.
+## The sheet comes from tools/spell_fx/render.mjs: one column per turn.
+
+const SHEET := preload("res://assets/sprites/bone_shot.png")
+const BREAK_SOUND := preload("res://assets/sounds/bone_break.wav")
+const CELL := Vector2(16.0, 16.0)
+const TURNS := 16
+const SPIN := 22.0  # drawings per second
+const RADIUS := 4.0
+const LIFETIME := 3.0
+const WORLD_MASK := 1
+const PLAYER_MASK := 2
+const DEFLECT_SPEED := 300.0
+const DEFLECT_DAMAGE := 2
+const DEFLECT_PUSH := Vector2(150.0, -160.0)
+
+var velocity := Vector2.ZERO
+var gravity := 420.0
+var is_deflected := false
+## Where it goes: an enemy hit by it is thrown that way.
+var direction := Vector2.RIGHT
+var _age := 0.0
+var _hitbox: HitBox
+
+
+func _ready() -> void:
+	add_to_group("enemy_projectiles")
+	z_index = 1
+	material = ShaderMaterial.new()
+	material.shader = Enemy.FLASH_SHADER
+	if Level.current_light:
+		Level.current_light.apply(material)
+	var circle := CircleShape2D.new()
+	circle.radius = RADIUS
+	var shape := CollisionShape2D.new()
+	shape.shape = circle
+	_hitbox = HitBox.new()
+	_hitbox.name = "HitBox"
+	_hitbox.collision_layer = 0  # spells fly through it
+	_hitbox.collision_mask = PLAYER_MASK
+	_hitbox.repeat_while_touching = false
+	_hitbox.debug_category = "bone"
+	_hitbox.add_child(shape)
+	add_child(_hitbox)
+	# After the HitBox's own handler, which hurts him.
+	_hitbox.body_entered.connect(func(_body): shatter())
+
+
+## Called by the wind when its front gets here. `way`: a unit vector.
+func deflect(way: Vector2) -> void:
+	is_deflected = true
+	velocity = way * DEFLECT_SPEED
+	gravity = 0.0
+	_age = 0.0
+	_hitbox.set_deferred("monitoring", false)
+	Debug.event("bone", "deflected to %s" % way)
+
+
+## Asked by its HitBox.
+func can_hurt() -> bool:
+	return not is_deflected and not is_queued_for_deletion()
+
+
+func _physics_process(delta: float) -> void:
+	_age += delta
+	if _age > LIFETIME:
+		queue_free()
+		return
+	velocity.y += gravity * delta
+	direction = velocity.normalized()
+	var step := velocity.length() * delta
+	if is_deflected:
+		var path := Spell.trace(get_world_2d(), global_position, direction, step, RADIUS)
+		global_position = path.position
+		if path.target:
+			var side := signf(direction.x) if absf(direction.x) > 0.1 else 0.0
+			path.target.take_hit(DEFLECT_DAMAGE, self, Vector2(DEFLECT_PUSH.x * side, DEFLECT_PUSH.y))
+		if path.hit:
+			shatter()
+	else:
+		var hit := Spell.ray(get_world_2d(), global_position, global_position + direction * (step + RADIUS))
+		if hit:
+			global_position = hit.position - direction * RADIUS
+			shatter()
+		else:
+			global_position += direction * step
+	if Level.current_light:
+		Lamp.light(self, material)
+	queue_redraw()
+
+
+func shatter() -> void:
+	if is_queued_for_deletion():
+		return
+	Debug.event("bone", "broke at %s" % global_position.round())
+	var effect := FoeEffect.play(FoeEffect.BONE_SHATTER, get_parent(), position)
+	var sound := AudioStreamPlayer2D.new()
+	sound.stream = BREAK_SOUND
+	sound.bus = &"SFX"
+	sound.position = position
+	sound.pitch_scale = randf_range(0.9, 1.15)
+	sound.autoplay = true
+	sound.finished.connect(sound.queue_free)
+	effect.get_parent().add_child.call_deferred(sound)
+	queue_free()
+
+
+func _draw() -> void:
+	var turn := posmod(int(_age * SPIN) * (1 if velocity.x >= 0.0 else -1), TURNS)
+	draw_texture_rect_region(SHEET, Rect2(-CELL / 2.0, CELL), Rect2(Vector2(turn * CELL.x, 0.0), CELL))

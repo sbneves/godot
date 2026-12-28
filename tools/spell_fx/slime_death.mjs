@@ -6,10 +6,9 @@
 // pixelfx's drawing tools. The ground is at y = 0. There is only as much goo as fits in
 // the slime, 20 px wide and 15 px tall: nothing here should look bigger than it was.
 
-import { BODY as RIM, DEEP, EYE, EYE_CORE, GLINT, LIGHT, OUTLINE } from "./slime_body.mjs";
+import { BONE, BONE_SHADE, BONES, MAW, TAR } from "./foe_bodies.mjs";
+import * as slime from "./slime_body.mjs";
 
-// Thin goo lets more light through than the slime.
-const BODY = "#64223a";
 const GRAVITY = 620;
 /** Its eye, as in its sprite, and closing as it sinks. */
 const FACE = [
@@ -26,21 +25,74 @@ const FACE = [
 ];
 const SHUT = [...FACE.slice(0, 3), "#bbbbbbb#", "#bbbbbbb#", "##bbbbb##", "#d#####d#", ...FACE.slice(7)];
 
+// The other enemies made of goo (foe_bodies.mjs) die the same way: each has its colors, and
+// what is left of it sinks in the puddle.
+const SKULL = [
+  "..#####..",
+  ".#bbbbb#.",
+  "#bbbbbbb#",
+  "#b##b##b#",
+  "#b#e#b#e#",
+  "#sbbb#bb#",
+  ".#sbbbb#.",
+  ".#b#b#b#.",
+  "..#####..",
+];
+const SKULL_OUT = SKULL.map((row) => row.replaceAll("e", "#"));
+const JAWS = [
+  "..######...",
+  ".#llllll##.",
+  "#lyalyalya#",
+  "#rrrrrrrrr#",
+  "#rwrwrwrwr#",
+  "#dtttttttt#",
+  "#dwtwtwtwt#",
+  "#drrrrrrr#.",
+  ".########..",
+];
+const JAWS_SHUT = ["...........", ...JAWS.slice(0, 2), "#l##l##l##", "#rrrrrrrrr#", "#rwrwrwrwr#", "#dwrwrwrwr#", "#drrrrrrr#.", ".########.."];
+const TAR_FACE = [
+  "..######..",
+  ".#llllrr#.",
+  "#leerrrrr#",
+  "#rreyerey#",
+  "#rrrreryr#",
+  "#rw#w#w#w#",
+  "#d#w#w#w#.",
+  "#ddrrrr#..",
+  ".######...",
+];
+const TAR_OUT = TAR_FACE.map((row) => row.replaceAll("e", "d").replaceAll("y", "r"));
+
 /** Radius of the drops, from small to big. */
 export const DROPS = [0.9, 1.3, 1.8];
 export const DIRECTIONS = 16;
 
-export const burst = { duration: 0.6, create: makeBurst };
-export const melt = { duration: 1.6, create: makeMelt };
-/** One frame per direction in which the drop flies, clockwise from the right. */
-export const drop = { duration: DIRECTIONS / 30, create: makeDrop };
-export const splat = { duration: 1.2, create: (fx, radius) => makeSplat(fx, radius, false) };
-/** On a wall on the left of x = 0, where it runs down. */
-export const drip = { duration: 1.2, create: (fx, radius) => makeSplat(fx, radius, true) };
+/** Whose goo it is: its colors, and the face that sinks, awake and then not. BODY is the goo of
+ * the death: thin, it lets more light through than the enemy. */
+export const GOOS = {
+  slime: { ...slime, RIM: slime.BODY, BODY: "#64223a", face: FACE, shut: SHUT },
+  maw: { ...MAW, face: JAWS, shut: JAWS_SHUT },
+  bones: { ...BONES, face: SKULL, shut: SKULL_OUT },
+  tar: { ...TAR, face: TAR_FACE, shut: TAR_OUT },
+};
+
+/** The parts of a death, for one of the GOOS. */
+export const partsOf = (of) => {
+  return {
+    burst: { duration: 0.6, create: (fx, seed) => makeBurst(fx, of, seed) },
+    melt: { duration: 1.6, create: (fx, half) => makeMelt(fx, of, half) },
+    // One frame per direction in which the drop flies, clockwise from the right.
+    drop: { duration: DIRECTIONS / 30, create: (fx, radius) => makeDrop(fx, of, radius) },
+    splat: { duration: 1.2, create: (fx, radius) => makeSplat(fx, of, radius, false) },
+    // On a wall on the left of x = 0, where it runs down.
+    drip: { duration: 1.2, create: (fx, radius) => makeSplat(fx, of, radius, true) },
+  };
+};
 
 // Paints the goo that covers the cells where `inside(x, y)`. The part under the ground is not drawn.
-function goo(fx, p, box, inside, outline = true, floor = 0) {
-  const [x0, y0, x1, y1] = box, color = [OUTLINE, RIM, BODY, GLINT].map(fx.hex);
+function goo(fx, of, p, box, inside, outline = true, floor = 0) {
+  const [x0, y0, x1, y1] = box, color = [of.OUTLINE, of.RIM, of.BODY, of.GLINT].map(fx.hex);
   const at = (x, y) => y < floor && inside(x + 0.5, y + 0.5);
   for (let y = y0; y < Math.min(y1, floor); y++) {
     for (let x = x0; x < x1; x++) {
@@ -67,7 +119,7 @@ const balls = (list) => (x, y) => {
 const dome = (middle, half, height) => (x, y) =>
   half > 0.4 && Math.abs(x - middle) < half && -y < height * Math.sqrt(1 - ((x - middle) / half) ** 2);
 
-function makeBurst(fx, seed) {
+function makeBurst(fx, of, seed) {
   const { Rng, clamp, ease, hex } = fx, rng = new Rng(seed);
   const jets = [], count = 7;
   for (let i = 0; i < count; i++) {
@@ -107,25 +159,27 @@ function makeBurst(fx, seed) {
       for (const f of flecks) {
         if (t > f.life) continue;
         const x = f.vx * t, y = -5 + f.vy * t + GRAVITY * t * t / 2;
-        if (y < -1) p.px(x, y, hex(t < f.life * 0.6 ? GLINT : BODY));
+        if (y < -1) p.px(x, y, hex(t < f.life * 0.6 ? of.GLINT : of.BODY));
       }
-      goo(fx, p, [-36, -41, 36, 0], balls(list));
+      goo(fx, of, p, [-36, -41, 36, 0], balls(list));
       // The skin of the bubble that bursts: a dome that opens and comes apart.
       const u = t / 0.15;
       if (u < 1) {
         const r = 10.5 + 8 * ease.outCubic(u), pieces = 7;
         for (let a = 0; a < Math.PI; a += 0.5 / r) {
           const piece = (a / Math.PI * pieces + seed * 0.37) % 1;
-          if (Math.abs(piece - 0.5) < 0.52 * (1 - u)) p.px(Math.cos(a) * r, -Math.sin(a) * r * 0.9 - 1, hex(u < 0.55 ? GLINT : BODY));
+          if (Math.abs(piece - 0.5) < 0.52 * (1 - u)) p.px(Math.cos(a) * r, -Math.sin(a) * r * 0.9 - 1, hex(u < 0.55 ? of.GLINT : of.BODY));
         }
       }
     },
   };
 }
 
-function makeMelt(fx, half) {
+function makeMelt(fx, of, half) {
   const { clamp, ease, lerp, hex } = fx;
-  const palette = { "#": OUTLINE, d: DEEP, b: RIM, l: LIGHT, a: EYE, y: EYE_CORE };
+  const palette = of === GOOS.bones
+    ? { "#": of.OUTLINE, b: BONE, s: BONE_SHADE, e: of.EYE }
+    : { "#": of.OUTLINE, d: of.DEEP, b: of.RIM, r: of.RIM, l: of.LIGHT, a: of.EYE, e: of.EYE, y: of.EYE_CORE, w: "#e9e2c8", t: "#3f0d18" };
   // Where, when it swells, when it pops, and its size.
   const bubbles = [[-0.6, 0.45, 0.72, 1.7], [0.55, 0.66, 0.94, 2.1], [-0.1, 1, 1.26, 1.8]];
   const FALL = 0.4, SUNK = 1.05, DRY = 1.2, EYE_SHUT = 0.6;
@@ -148,24 +202,24 @@ function makeMelt(fx, half) {
       const inside = (x, y) => parts.some((part) => part(x, y + wave(x)));
       const bottom = Math.round(face());
       if (t < SUNK) {
-        (t > EYE_SHUT ? SHUT : FACE).forEach((row, i) => [...row].forEach((ch, k) => {
-          const y = bottom - FACE.length + i;
-          if (ch !== "." && y < 0) p.px(k - 4, y, hex(palette[ch]));
+        (t > EYE_SHUT ? of.shut : of.face).forEach((row, i) => [...row].forEach((ch, k) => {
+          const y = bottom - of.face.length + i;
+          if (ch !== "." && y < 0) p.px(k - (row.length >> 1), y, hex(palette[ch]));
         }));
       }
-      goo(fx, p, [-half - 6, -16, half + 6, 0], inside);
+      goo(fx, of, p, [-half - 6, -16, half + 6, 0], inside);
       for (const [place, start, end, size] of bubbles) {
         const u = (t - start) / (end - start), x = Math.round(place * half), y = -1.5;
         if (u <= 0) continue;
         if (u < 1) {
           const r = size * (0.35 + 0.65 * ease.outCubic(u));
-          p.circle(x, y - r * 0.4, r + 1, hex(OUTLINE));
-          p.circle(x, y - r * 0.4, r, hex(RIM));
-          p.circle(x - 0.4, y - r * 0.4 - 0.4, r - 0.9, hex(BODY));
-          p.px(x - r * 0.5, y - r * 0.9, hex(GLINT));
+          p.circle(x, y - r * 0.4, r + 1, hex(of.OUTLINE));
+          p.circle(x, y - r * 0.4, r, hex(of.RIM));
+          p.circle(x - 0.4, y - r * 0.4 - 0.4, r - 0.9, hex(of.BODY));
+          p.px(x - r * 0.5, y - r * 0.9, hex(of.GLINT));
         } else if (t - end < 0.12) {
           const out = size + (t - end) * 20;
-          for (const a of [-0.3, -1.1, -2, -2.8]) p.px(x + Math.cos(a) * out, y - 1 + Math.sin(a) * out, hex(t - end < 0.05 ? GLINT : BODY));
+          for (const a of [-0.3, -1.1, -2, -2.8]) p.px(x + Math.cos(a) * out, y - 1 + Math.sin(a) * out, hex(t - end < 0.05 ? of.GLINT : of.BODY));
         }
       }
     },
@@ -173,7 +227,7 @@ function makeMelt(fx, half) {
 }
 
 // A drop with its tail behind it.
-function makeDrop(fx, radius) {
+function makeDrop(fx, of, radius) {
   let t = 0;
   return {
     update(dt) { t += dt; },
@@ -183,12 +237,12 @@ function makeDrop(fx, radius) {
         const back = k * radius * 0.62;
         list.push({ x: Math.cos(a) * (radius * 0.6 - back), y: Math.sin(a) * (radius * 0.6 - back), r: radius * (1 - k * 0.2) * 0.86 });
       }
-      goo(fx, p, [-8, -8, 8, 8], balls(list), radius > 1, 8);
+      goo(fx, of, p, [-8, -8, 8, 8], balls(list), radius > 1, 8);
     },
   };
 }
 
-function makeSplat(fx, radius, on_wall) {
+function makeSplat(fx, of, radius, on_wall) {
   const { clamp, ease, lerp } = fx, big = radius > 1;
   let t = 0;
   return {
@@ -198,11 +252,11 @@ function makeSplat(fx, radius, on_wall) {
       const half = radius * lerp(1.4, 2.2, ease.outCubic(flat)) * (1 - 0.22 * back) * (1 - dry);
       const height = Math.max(1.2, radius * lerp(1.2, 0.75, flat) * (1 + 0.8 * back) * (1 - 0.5 * dry));
       if (dry >= 1) return;
-      if (!on_wall) return goo(fx, p, [-9, -7, 9, 0], dome(0, half, height), big);
+      if (!on_wall) return goo(fx, of, p, [-9, -7, 9, 0], dome(0, half, height), big);
       // The surface is on its side, and a bead runs down from it.
       const run = radius * 4.6 * ease.outCubic(clamp((t - 0.08) / 0.75)), spot = dome(0, half, height);
       const thin = radius * 0.55 * (1 - dry), bead = radius * 0.8 * (1 - dry);
-      goo(fx, p, [0, -8, 8, 18], (x, y) => x > 0 && (spot(y, -x)
+      goo(fx, of, p, [0, -8, 8, 18], (x, y) => x > 0 && (spot(y, -x)
         || (y > 0 && y < run && x < thin) || Math.hypot(x - bead * 0.35, y - run) < bead), big, 18);
     },
   };

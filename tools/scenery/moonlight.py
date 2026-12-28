@@ -14,23 +14,35 @@ GAME = Path(__file__).resolve().parents[2] / 'brackleys-beginner-tutorial'
 OUT, LEVEL = GAME / 'assets/scenery/moonlight', GAME / 'levels/level_01.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
+# The level of the simple jump: quick wind is all it takes, and each stretch asks for another kind of jump. Nothing
+# narrow to land on, nothing that moves, and every hole has a floor and a way out (there are tests).
 TERRAIN = [
-    (0, 15, 0), (15, 19, 1), (19, 24, 0), (24, 29, 1), (29, 34, 2),      # graveyard and its hill
-    (34, 49, 0), (49, 53, 1), (53, 57, -1), (57, 70, 1), (70, 74, 2),    # the ruined chapel
-    (76, 83, 2), (85, 92, 2),                                            # the broken bridge
-    (95, 101, 1), (101, 107, 2), (107, 119, 1), (119, 127, 2),           # the watchtower
-    (127, 138, 0), (138, 150, 2),                                        # the hollow
-    (153, 160, 1), (162, 168, 1), (168, 190, 2),                         # the road to the castle
-    (188, 190, 10)]
-BRIDGE = [(76, 83), (85, 92)]             # only 2 tiles thick, on pillars
-TILES, BOTTOM = 190, 7                    # width, and the row where the ground ends
-TOP = -160                                # y of the top row of the picture in the level
+    (0, 14, 0), (14, 21, 1), (21, 29, 3), (29, 41, 0), (41, 51, 2),          # graveyard: hops up, and a dip to shoot down into
+    (51, 72, 1), (72, 80, 3),                                                # the chapel: over the enemies by the loft, or through them
+    (80, 102, -3), (102, 106, -1), (106, 126, 1),                            # the broken bridge, over a dry river with steps out of it
+    (126, 130, 3), (130, 137, 9), (137, 146, 6), (146, 154, 1),              # the watchtower: up its floors, right, left and right; down the other side
+    (154, 164, 3), (164, 173, 1),                                            # a ledge with someone on it: he waits for the moment to hop up
+    (173, 176, -1), (176, 185, 1), (185, 198, 0), (198, 207, 2),             # an open grave to jump over, and the hollow
+    (207, 210, -2), (210, 216, 0), (216, 218, -2), (218, 240, 2),            # the moat: down to what is left of the drawbridge, and up again
+    (238, 240, 10)]
+DECKS = [(83, 90, 3), (94, 100, 1)]       # what stands of the bridge, 2 tiles thick, on pillars; the second ends short of the step out of the river
+TILES, BOTTOM = 240, 13                   # width, and the row where the ground ends
+TOP = -304                                # y of the top row of the picture in the level
+
+
+def slab(a, b, top, thick=1): return a, b, 2 - top, 2 - top + thick
+
+
+BLOCKS = [slab(a, b, h, 2) for a, b, h in DECKS] + [
+    slab(115, 117, 14, 10),                                                  # the tower's near wall, over its door
+    slab(117, 124, 5), slab(117, 121, 7, 2), slab(123, 130, 9)]              # its floors
+LOFT = 864, 1104, 3                       # x from, x to, height: the blocks of the chapel's loft in the level
 
 AIR = '071017 0b1a22 11262f 1a363e 28494f 3c6264 5b8481 86aba0 b9d2bd e6efd6'
 STONE = '030608 05090c 081015 0d1a20 14272d 21403f 3f6a66 7fa89b c6dcc4'
 
 
-STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
+STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
 
 
 # --- the background: strips that loop sideways. The horizon is near y = 114, where the ground of
@@ -88,9 +100,7 @@ def ground():
     canvas(TILES * 16, BOTTOM * 16 - TOP)
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
     y_of, solid = STAGE.y_of, STAGE.solid()
-    D = STAGE.darkness(solid, '05090c')                    # 1. the bottom of the gaps
-
-    # 2. ruins right behind the path, not solid: paler towards their feet, where the mist is
+    # 1. ruins right behind the path, not solid: paler towards their feet, where the mist is
     R = Layer(AIR)
 
     def wall(a, b, h, top, seed, windows=(), base=.17, ends=(10, 14)):
@@ -115,6 +125,12 @@ def ground():
 
     def dead_tree(x, h, size, seed, lean=0.): tree(R, x, y_of(h) + 1, size, seed, .1, lean, 6, (1, .24))
 
+    def pit(a, b, high, low, seed):
+        """The far side of a hole: rough stone, darker towards the floor."""
+        m = R.box(a * 16, y_of(high) + 3, b * 16, y_of(low)); R.masonry(m, .13, 7, 12, seed, .03, .05, .02, .5)
+        R.add(m, -np.clip((YY - y_of(high)) / (y_of(low) - y_of(high)), 0, 1) * .05); R.rim(m, 0, -1, .1)
+
+    pit(173, 176, 1, -1, 71); pit(207, 210, 0, -2, 72); pit(216, 218, 0, -2, 73)
     dead_tree(24, 0, 44, 3, .1)
     y = y_of(0)                                            # the graveyard's fence, and its gate, shut behind him (LeftWall in the level)
     for x in range(0, 236, 6):
@@ -127,52 +143,68 @@ def ground():
     for x in range(77, 102, 4): R.put(R.box(x, y - 47 + abs(x - 89) // 3, x + 1, y), .24)
     for up in (34, 18, 5): R.put(R.box(75, y - up, 102, y - up + 1), .24)
     y = y_of(1)                                            # a small mausoleum on the step
-    m = R.box(250, y - 38, 294, y) | R.poly([(244, y - 38), (272, y - 56), (300, y - 38)]) | R.box(271, y - 64, 273, y - 54) | R.box(268, y - 61, 276, y - 59)
-    R.masonry(m, .19, 6, 12, 5, .03, .08, .04, .8); R.put(round_arch(272, 16, y - 26, y), .04)
-    for x in (254, 286): R.put(R.box(x, y - 36, x + 5, y), .25); R.rim(R.box(x, y - 36, x + 5, y), 1, 0, .12)
+    m = R.box(258, y - 38, 302, y) | R.poly([(252, y - 38), (280, y - 56), (308, y - 38)]) | R.box(279, y - 64, 281, y - 54) | R.box(276, y - 61, 284, y - 59)
+    R.masonry(m, .19, 6, 12, 5, .03, .08, .04, .8); R.put(round_arch(280, 16, y - 26, y), .04)
+    for x in (262, 294): R.put(R.box(x, y - 36, x + 5, y), .25); R.rim(R.box(x, y - 36, x + 5, y), 1, 0, .12)
     R.rim(m, 1, 0, .16); R.rim(m, 0, -1, .16); R.add(m, np.clip(1 - (y - YY) / 26, 0, 1) * .08)
-    dead_tree(350, 0, 40, 11, .12)
-    dead_tree(498, 2, 40, 5, -.1)
-    wall(560, 776, 0, 84, 7, [(604, 22, 62, 46), (656, 22, 62, 46), (708, 22, 62, 46)])        # the chapel
-    wall(790, 846, 1, 58, 12, [(818, 14, 44, 32)], ends=(20, 26))
-    for i, (x, t) in enumerate([(930, 52), (976, 34), (1022, 60), (1068, 24), (1104, 46)]): column(x, 1, t, 30 + i, i in (0, 2))
-    R.masonry(q := R.box(922, y_of(1) - 64, 1030, y_of(1) - 56) & (noise(3, 12, 12) < .75), .21, 8, 16, 3, .03, .08, .05); R.rim(q, 0, -1, .14)
-    dead_tree(1160, 2, 38, 17, .05)
-    for a, b in BRIDGE:                                    # the pillars of the bridge, down into the dark
-        for cx in (a * 16 + 14, (a + b) * 8, b * 16 - 14):
-            m = R.box(cx - 9, y_of(1), cx + 9, H); R.masonry(m, .24, 7, 11, cx, .03, .08, .03); R.rim(m, 1, 0, .12)
-            R.add(m, -np.clip((YY - y_of(1)) / 70, 0, 1) * .24)
-        for cx in ((3 * a + b) * 4 + 4, (a + 3 * b) * 4 - 4):
-            m = R.box(cx - 24, y_of(0), cx + 24, y_of(0) + 24) & ~round_arch(cx, 34, y_of(0) + 6, H) & (XX >= a * 16) & (XX < b * 16)
-            R.masonry(m, .2, 5, 8, cx, .03, .08, .03); R.rim(m, 0, 1, -.06)
-        for x in range(a * 16 + 6, b * 16 - 4, 26):       # what is left of its parapet
-            t = 13 if (x // 26) % 3 else 6; p = R.box(x, y_of(2) - t, x + 7, y_of(2)); R.masonry(p, .22, 5, 7, x, .02, .08, .04); R.rim(p, 1, 0, .16); R.rim(p, 0, -1, .16)
-    dead_tree(1545, 1, 36, 21, -.1)
-    wall(1700, 1916, 1, 118, 41, [(1738, 16, 96, 34), (1800, 26, 74, 56), (1866, 16, 96, 34)], ends=(16, 50))     # the watchtower
-    dead_tree(1985, 2, 42, 8, -.05)
+    dead_tree(410, 3, 42, 11, .12)
+    m = broken(478, 560, y_of(0) - 44, 16, 15, 6, (0, 26)) & (YY < y_of(0)); R.masonry(m, .16, 6, 11, 15, .035, .07, .03, .6)    # a wall by the dip
+    R.rim(m, 1, 0, .14); R.rim(m, 0, -1, .15); R.add(m, np.clip(1 - (y_of(0) - YY) / 34, 0, 1) * .12)
+    dead_tree(620, 0, 34, 19, .1)
+    dead_tree(770, 2, 42, 5, -.1)
+    wall(822, 1140, 1, 122, 7, [(884, 22, 100, 46), (944, 22, 100, 46), (1024, 26, 106, 52), (1088, 18, 96, 40)])      # the chapel
+    for x in range(LOFT[0] + 6, LOFT[1], 57):              # the posts of its loft, against the wall: it is jumped through
+        m = R.box(x, y_of(LOFT[2]) + 8, x + 5, y_of(1)); R.masonry(m, .3, 9, 6, x, .02, .08, .04); R.rim(m, 1, 0, .16)
+        R.put(R.box(x - 3, y_of(LOFT[2]) + 8, x + 8, y_of(LOFT[2]) + 11), .34)
+    dead_tree(1186, 3, 38, 17, .05)
+    column(1244, 3, 40, 31)
+    y = y_of(-3)                                           # the bridge's pillars, down to the bed of the river, and its arches
+    for a, b, h in DECKS:
+        for cx in (a * 16 + 12, b * 16 - 12):
+            m = R.box(cx - 9, y_of(h - 2), cx + 9, y); R.masonry(m, .2, 7, 11, cx, .03, .08, .03); R.rim(m, 1, 0, .12); R.rim(m, -1, 0, .05)
+            R.add(m, np.clip(1 - (y - YY) / 26, 0, 1) * .07)
+        m = R.box(a * 16 + 21, y_of(h - 2), b * 16 - 21, y_of(h - 2) + 26) & ~round_arch((a + b) * 8, (b - a) * 16 - 48, y_of(h - 2) + 6, H)
+        R.masonry(m, .17, 5, 8, a, .03, .08, .03); R.rim(m, 0, 1, -.06)
+        for x in range(a * 16 + 6, b * 16 - 8, 26):        # what is left of its parapet
+            t = 13 if (x // 26) % 3 else 6; p = R.box(x, y_of(h) - t, x + 7, y_of(h)); R.masonry(p, .22, 5, 7, x, .02, .08, .04); R.rim(p, 1, 0, .16); R.rim(p, 0, -1, .16)
+    m = broken(1452, 1488, y - 26, 9, 52, 5, (8, 12)) & (YY < y); R.masonry(m, .2, 6, 10, 52, .04, .08, .04); R.rim(m, 1, 0, .14); R.rim(m, 0, -1, .15)      # what fell from it
+    dead_tree(1776, 1, 36, 21, -.1)
+    wall(1846, 2112, 1, 236, 41, [(1914, 14, 46, 30), (2040, 14, 106, 30), (1934, 14, 158, 32), (2042, 20, 200, 50)], ends=(4, 40))     # the watchtower, seen from inside
+    for x, h in ((1990, 1), (1944, 5), (2060, 9)):         # torn banners on its walls
+        b = R.box(x - 6, y_of(h) - 40, x + 7, y_of(h)) & (YY < y_of(h) - 10 - 6 * abs(np.sin(XX * .9))); R.put(b, .27); R.add(b, .05 * np.sin(XX * .8))
+    for i, (x, t) in enumerate([(2226, 46), (2282, 28)]): column(x, 6, t, 30 + i, i == 0)
+    dead_tree(2400, 1, 46, 8, -.05)
+    m = broken(2478, 2612, y_of(3) - 66, 12, 23, 6, (30, 10)) & ~round_arch(2546, 70, y_of(3) - 46, y_of(3)) & (YY < y_of(3))      # a lone arch over the ledge
+    R.masonry(m, .17, 6, 10, 23, .035, .07, .03, .6); R.rim(m, 1, 0, .14); R.rim(m, 0, -1, .15); R.add(m, np.clip(1 - (y_of(3) - YY) / 34, 0, 1) * .12)
+    dead_tree(2716, 1, 38, 2, .08)
+    for x in range(2824, 2950, 6):                         # a fence again, past the open grave
+        if x % 42 == 0 or 2870 < x < 2890: continue
+        y = y_of(1); p = R.box(x, y - 19, x + 1, y) | R.box(x - 1, y - 18, x + 2, y - 17) | R.box(x - 3, y - 14, x + 4, y - 13) | R.box(x - 3, y - 4, x + 4, y - 3)
+        R.put(p, .16); R.rim(p, 0, -1, .1)
     y = y_of(0)                                            # an arch over the hollow
-    m = broken(2036, 2204, y - 78, 10, 9, 6, (0, 30)) & ~round_arch(2084, 66, y - 62, y) & ~round_arch(2162, 60, y - 58, y) & (YY < y)
+    m = broken(2976, 3144, y - 78, 10, 9, 6, (0, 30)) & ~round_arch(3024, 66, y - 62, y) & ~round_arch(3102, 60, y - 58, y) & (YY < y)
     R.masonry(m, .17, 6, 10, 9, .035, .07, .03, .6); R.rim(m, 1, 0, .14); R.rim(m, 0, -1, .15); R.rim(m, 0, 1, .06); R.add(m, np.clip(1 - (y - YY) / 34, 0, 1) * .13)
-    dead_tree(2300, 2, 44, 2, .08); dead_tree(2375, 2, 30, 44, -.1)
-    for i, (x, t) in enumerate([(2470, 48), (2512, 28), (2610, 50), (2652, 36)]): column(x, 1, t, 50 + i, i in (0, 2))
+    dead_tree(3230, 2, 44, 44, -.1)
+    for i, (x, t) in enumerate([(3372, 44), (3444, 26)]): column(x, 0, t, 50 + i, i == 0)
     y = y_of(2)                                            # the castle: a wall, two towers and the gate
-    tower(R, 2752, 40, y - 116, 61, .17, 'crenel', 6, 10, 1, .1, 3, y); tower(R, 2972, 46, y - 126, 64, .17, 'crenel', 6, 10, 1, .1, 3, y)
-    m = R.box(2772, y - 76, 2950, y)
-    for x in range(2774, 2950, 12): m |= R.box(x, y - 83, x + 7, y - 76)
+    tower(R, 3552, 40, y - 116, 61, .17, 'crenel', 6, 10, 1, .1, 3, y); tower(R, 3772, 46, y - 126, 64, .17, 'crenel', 6, 10, 1, .1, 3, y)
+    m = R.box(3572, y - 76, 3750, y)
+    for x in range(3574, 3750, 12): m |= R.box(x, y - 83, x + 7, y - 76)
     R.masonry(m, .18, 6, 11, 62, .035, .07, .03, .6); R.rim(m, 0, -1, .16); R.add(m, np.clip(1 - (y - YY) / 34, 0, 1) * .1)
-    f = round_arch(2860, 58, y - 62, y); R.masonry(f, .26, 6, 7, 63, .03, .09, .04, .9); R.put(q := round_arch(2860, 46, y - 56, y), .03)
+    f = round_arch(3660, 58, y - 62, y); R.masonry(f, .26, 6, 7, 63, .03, .09, .04, .9); R.put(q := round_arch(3660, 46, y - 56, y), .03)
     R.put(q & ((XX % 8 < 1) | ((YY % 9) < 1)) & (YY < y - 28), .2)      # a raised portcullis
-    for x in (2806, 2914):                                 # torn banners
+    for x in (3606, 3714):                                 # torn banners
         b = R.box(x - 7, y - 70, x + 8, y - 26 + 0) & (YY < y - 30 - 6 * abs(np.sin(XX * .9)))
         R.put(b, .27); R.add(b, .05 * np.sin(XX * .8)); R.put(b & (abs(np.hypot(XX - x, YY - y + 54) - 4) < 1), .5)
 
-    # 3. the stone he walks on: a pale worn slab, blocks under it, black deep inside
+    # 2. the stone he walks on: a pale worn slab, blocks under it, black deep inside
     P = STAGE.stone(solid, STONE)
-    for x, h, tall in [(30, 0, 13), (46, 0, 16), (176, 0, 15), (192, 0, 11), (210, 0, 14), (322, 0, 14), (396, 1, 13), (420, 1, 10), (482, 2, 15), (522, 2, 12), (584, 0, 11),
-                       (1134, 2, 13), (1530, 1, 14), (1562, 1, 11), (1578, 1, 15), (1924, 2, 12), (1950, 2, 15), (2246, 2, 14), (2330, 2, 11), (2346, 2, 15), (2480, 1, 10), (2712, 2, 12)]:
+    for x, h, tall in [(30, 0, 13), (46, 0, 16), (176, 0, 15), (192, 0, 11), (210, 0, 14), (360, 3, 14), (376, 3, 11), (440, 3, 15), (586, 0, 13), (640, 0, 10),
+                       (672, 2, 12), (800, 2, 15), (1166, 3, 11), (1712, 1, 14), (1812, 1, 11), (2316, 6, 12), (2352, 1, 14), (2440, 1, 11), (2640, 1, 12), (2656, 1, 15),
+                       (2756, 1, 16), (2836, 1, 13), (2880, 1, 16), (2940, 1, 11), (3186, 2, 14), (3290, 2, 12), (3512, 2, 12)]:
         y = y_of(h); m = lancet(x, 9 if tall > 11 else 7, y - tall, y - 1)  # gravestones
         P.put(m, .3); P.rim(m, 1, 0, .4); P.rim(m, 0, -1, .3); P.v[y - tall + 5, x - 2:x + 2] = .1; P.v[y - tall + 7, x - 2:x + 2] = .1
-    return stack(D, R, P)
+    return stack(R, P)
 
 
 if __name__ == '__main__':

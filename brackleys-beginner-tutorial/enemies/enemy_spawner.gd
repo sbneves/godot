@@ -1,12 +1,16 @@
 class_name EnemySpawner
 extends Marker2D
-## Keeps adding enemies to the level: one every `interval` seconds, at a random
+## Keeps adding enemies to the level, of one kind or of all: one every `interval` seconds, at a random
 ## spot of a flat strip of ground. Put it with its origin on the ground, at the
 ## left end of the strip (see levels/sandbox_combat.tscn).
 
 const GROW_TIME := 0.25  # a new enemy pops up from the ground
 
-@export var enemy_scene: PackedScene
+## `choice` when every kind takes part.
+const MIX := -1
+
+## The kinds of enemy it can create. The first one is the common one; there are fewer of the others.
+@export var enemy_scenes: Array[PackedScene]
 ## Seconds between enemies.
 @export var interval := 3.0
 ## Length of the strip, to the right of the spawner.
@@ -16,11 +20,21 @@ const GROW_TIME := 0.25  # a new enemy pops up from the ground
 ## Skips a turn while this many of its enemies are alive, so a long session
 ## doesn't slow the phone down.
 @export var max_alive := 30
+## The same, only for the ones that are not the common kind: they attack.
+@export var max_hunters := 5
+
+## Which kind comes, an index in `enemy_scenes` or MIX. Chosen in the pause menu; static, so it
+## stays the same after a death.
+static var choice := MIX
 
 var _alive := 0
+var _hunters := 0
+## Every kind once in random order, then again.
+var _bag: Array[int] = []
 
 
 func _ready() -> void:
+	add_to_group("enemy_spawner")
 	var timer := Timer.new()
 	timer.name = "Timer"
 	timer.wait_time = interval
@@ -31,15 +45,52 @@ func _ready() -> void:
 	add_child(timer)
 
 
+## The names of the choices, from MIX on.
+func choice_name() -> String:
+	return "Mix" if choice == MIX else _title(enemy_scenes[choice])
+
+
+## The next choice: its enemies replace the ones that are there, and the first comes at once.
+func next_choice() -> void:
+	choice = choice + 1 if choice + 1 < enemy_scenes.size() else MIX
+	Debug.event("spawner", "choice %s" % choice_name())
+	_bag.clear()
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		enemy.queue_free()
+	spawn.call_deferred()
+
+
+func _title(scene: PackedScene) -> String:
+	return scene.resource_path.get_file().get_basename().capitalize()
+
+
+## The kind of the next enemy.
+func _pick_kind() -> int:
+	if choice != MIX:
+		return choice
+	if _bag.is_empty():
+		_bag.assign(range(enemy_scenes.size()))
+		_bag.shuffle()
+	var kind: int = _bag.pop_back()
+	return kind if _hunters < max_hunters else 0
+
+
 func spawn() -> void:
 	if _alive >= max_alive:
 		return
-	var enemy: Node2D = enemy_scene.instantiate()
+	var kind := _pick_kind()
+	var is_hunter := kind != 0
+	if is_hunter and _hunters >= max_hunters:
+		return
+	var enemy: Node2D = enemy_scenes[kind].instantiate()
 	enemy.position = global_position + Vector2(_pick_x(), 0.0)
 	if "direction" in enemy:
 		enemy.direction = [-1, 1].pick_random()
 	_alive += 1
-	enemy.tree_exited.connect(func(): _alive -= 1)
+	_hunters += int(is_hunter)
+	enemy.tree_exited.connect(func():
+		_alive -= 1
+		_hunters -= int(is_hunter))
 	# Next to the spawner, so the enemies' coordinates are the level's.
 	get_parent().add_child(enemy, true)
 	enemy.scale = Vector2.ONE * 0.1

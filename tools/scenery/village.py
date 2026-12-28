@@ -15,19 +15,32 @@ GAME = Path(__file__).resolve().parents[2] / 'brackleys-beginner-tutorial'
 OUT, LEVEL = GAME / 'assets/scenery/village', GAME / 'levels/level_03.tscn'
 
 # --- the map: from tile, to tile, height in tiles. The top of height 0 is y = 32 in the level.
+# What is new here is the kick: a hop at a wall and one tap of wind off it, up to a ledge 4 tiles high, which a quick hop
+# doesn't reach. Each kick has an idea of its own, and there is always a wide floor under it (see "Level design" in CLAUDE.md).
 TERRAIN = [
-    (0, 6, 10), (6, 15, 0), (15, 17, 1), (17, 32, 0), (32, 37, 1), (37, 46, 2),      # the road and the square with the well
-    (49, 54, 2), (54, 68, 0), (68, 71, 1),                                            # the row of houses by the stream
-    (74, 81, 1), (84, 90, 1),                                                         # what is left of its bridge
-    (90, 95, 3), (95, 107, 5), (107, 124, 2),                                         # the hill of the windmill
-    (127, 132, 2), (132, 134, 4), (134, 143, 2), (143, 146, 3), (146, 162, 4),        # the last houses and the church
-    (162, 164, 14)]
-BRIDGE = [(74, 81)]
-TILES, BOTTOM = 164, 7                    # width, and the row where the ground ends
-TOP = -208                                # y of the top row of the picture in the level
-STAGE = Stage(LEVEL, TERRAIN, BRIDGE, BOTTOM, TOP)
+    (0, 6, 14), (6, 20, 2), (20, 41, 1),                                    # the road, the square with the well, and a back yard
+    (41, 54, 5), (54, 57, 1), (57, 66, 6), (66, 70, 2), (70, 78, 4),        # over the roofs, with an alley between two houses
+    (78, 84, 2), (84, 105, 1), (105, 111, 8),                               # the windmill, up through its floors
+    (111, 118, 9), (118, 123, 6), (123, 128, 8), (128, 133, 7), (133, 136, 8), (136, 142, 10), (142, 146, 9),      # a dale, and a house in the middle of it
+    (146, 155, 8), (155, 158, 4), (158, 165, 13),                           # the gatehouse of the bridge, and its pier
+    (165, 170, 10), (170, 178, 8), (178, 184, 9), (184, 196, 7),            # the other bank
+    (196, 202, 9), (202, 208, 11), (208, 226, 13), (226, 228, 23)]          # the steps of the graveyard, and the church
+TILES, BOTTOM = 228, 7                    # width, and the row where the ground ends
+TOP = -352                                # y of the top row of the picture in the level
+
+
+def slab(a, b, low, high):
+    """Stone in the air: from tile, to tile, between two heights."""
+    return a, b, 2 - high, 2 - low
+
+
+BLOCKS = [slab(36, 38, 3, 13),                                              # kick 1: the back of a house. He comes through its door and kicks off it, up to the terrace
+          slab(92, 94, 3, 14), slab(94, 102, 4, 5), slab(97, 105, 7, 8),    # kicks 2 and 3: the windmill. Off its far wall and back over the way in, then off the wall with the door and out
+          slab(146, 149, 11, 20), slab(157, 158, 9, 13)]                                           # kick 4: through the gatehouse, off the pier over the ravine, and back onto what is left of the deck (the Blocks in the .tscn)
+STAGE = Stage(LEVEL, TERRAIN, [], BOTTOM, TOP, BLOCKS)
 # x of the post, height of the ground, side where the lamp hangs
-LAMPS = [(212, 0, 1), (476, 0, 1), (690, 2, -1), (906, 0, 1), (1208, 1, 1), (1366, 1, -1), (1548, 5, 1), (1826, 2, 1), (2052, 2, 1), (2248, 2, -1), (2392, 4, 1), (2552, 4, -1)]
+LAMPS = [(212, 2, 1), (438, 1, 1), (690, 5, 1), (944, 6, -1), (1290, 2, 1), (1546, 1, 1), (1706, 8, 1), (1858, 9, -1), (2010, 8, 1), (2226, 10, 1),
+         (2362, 8, 1), (2560, 13, 1), (2696, 10, -1), (2990, 7, 1), (3266, 11, 1), (3456, 13, 1), (3596, 13, -1)]
 FLAME = (9, 36)                           # of the flame, from the foot of the post
 
 NIGHT = '0b0815 140f24 1f1835 2e2449 40335f 594876 7a6490 a588ab d3b6c8 f5e3df'
@@ -149,7 +162,7 @@ def background():
 def ground():
     canvas(TILES * 16, BOTTOM * 16 - TOP)
     H, WW, XX, YY = pix.H, pix.WW, pix.XX, pix.YY
-    y_of, solid = STAGE.y_of, STAGE.solid()
+    y_of, solid = lambda h: int(STAGE.y_of(h)), STAGE.solid()
     D = STAGE.darkness(solid, DARK)
     R = Layer(NIGHT, .5, EMBER)                            # what stands right behind the path, not solid
     lit = np.zeros((H, WW), bool)
@@ -177,53 +190,71 @@ def ground():
     def crate(x, h, up=0): 
         y = y_of(h) - up; q = planks(x, y - 13, x + 14, y, .2, 4); R.put(q & ((abs((XX - x) - (YY - y + 13)) < 1.2) | (YY == y - 13) | (YY == y - 1) | (XX == x) | (XX == x + 13)), .29)
 
-    y = y_of(0)                                            # the road in: a palisade, shut behind him
+    def hall(a, b, low, high, seed, windows):
+        """The inside of a building, between two walls he can touch: from tile, to tile, between two heights."""
+        nonlocal lit
+        x0, x1, y0, y1 = a * 16, b * 16, y_of(high), y_of(low)
+        q = R.box(x0, y0, x1, y1); R.masonry(q, .17, 6, 11, seed, .03, .07, .02, .6)
+        for y in range(y1 - 64, y0, -64): R.put(R.box(x0, y, x1, y + 4), .1); R.rim(R.box(x0, y, x1, y + 4), 0, -1, .14)
+        for x in range(x0 + 20, x1 - 4, 44): R.put(R.box(x, y0, x + 4, y1), .1); R.rim(R.box(x, y0, x + 4, y1), -1, 0, .1)
+        for x, h in windows:
+            y = y_of(h); w = R.box(x - 6, y - 14, x + 6, y); R.put(R.box(x - 8, y - 16, x + 8, y + 2), .28); R.put(w, .05); lit |= w
+
+    def grave(x, h):
+        y = y_of(h); m = lancet(x, 9, y - 14, y - 1); R.put(m, .26); R.rim(m, -1, 0, .3); R.rim(m, 0, -1, .3)
+
+    y = y_of(2)                                            # the road in: a palisade, shut behind him
     for i, x in enumerate(range(96, 134, 7)):
         t = 44 + i * 5 % 9; q = R.box(x, y - t, x + 6, y) | R.poly([(x, y - t), (x + 3, y - t - 6), (x + 5, y - t)]); R.put(q, .19); R.rim(q, -1, 0, .15); R.rim(q, 1, 0, -.08)
     for up in (12, 34): R.put(R.box(96, y - up, 138, y - up + 3), .27)
-    dead_tree(160, 0, 46, 3, .12)
+    dead_tree(160, 2, 46, 3, .12)
     q = planks(180, y - 24, 206, y - 15, .28, 30); R.put(R.box(191, y - 15, 194, y), .2); R.put(q & (YY % 3 == 0) & (XX > 184) & (XX < 202) & (XX % 5 != 0), .1)        # a signpost
-    home(330, 0, 78, 58, 30, 8, -.05, True)
-    w = R.box(424, y - 15, 458, y); R.masonry(w, .28, 5, 8, 4, .04, .1, .05); R.rim(w, 0, -1, .2)       # the well
-    for x in (426, 453): R.put(R.box(x, y - 40, x + 3, y - 15), .2)
-    q = R.poly([(418, y - 38), (441, y - 53), (464, y - 38)]); R.masonry(q, .24, 3, 5, 7, .05, .1, .05); R.rim(q, 0, -1, .2)
-    R.put(R.box(441, y - 38, 442, y - 24), .3); R.put(R.box(438, y - 24, 446, y - 17), .3)
-    barrel(390, 0); barrel(404, 0); crate(496, 0)
-    home(560, 1, 84, 66, 34, 9, .04); home(664, 2, 66, 50, 28, 11, -.05, True); fence(704, 734, 2, 5)
-    fence(786, 850, 2, 6); dead_tree(826, 2, 38, 12, -.1)
-    home(944, 0, 80, 64, 30, 10, .05, True); home(1046, 0, 72, 52, 28, 13, -.06); crate(996, 0); crate(1003, 0, 13); barrel(1078, 0)
-    fence(1090, 1134, 1, 7)
-    a, b = BRIDGE[0]                                       # the bridge: posts down into the stream, and its rail
-    for cx in (a * 16 + 10, (a + b) * 8, b * 16 - 10):
-        q = R.box(cx - 4, y_of(0), cx + 4, H); R.put(q, .22); R.rim(q, -1, 0, .12); R.add(q, -np.clip((YY - y_of(0)) / 60, 0, 1) * .22)
-    for x in range(a * 16 + 4, b * 16 - 2, 18):
-        if (x // 18) % 4 != 1: R.put(q := R.box(x, y_of(1) - 14, x + 3, y_of(1)), .2); R.rim(q, 0, -1, .2)
-    R.put(R.box(a * 16 + 4, y_of(1) - 11, a * 16 + 60, y_of(1) - 9), .24)
-    home(1400, 1, 62, 50, 26, 14, .06); fence(1444, 1516, 3, 8)
-    y = y_of(5)                                            # the windmill, with its sails torn
-    q = R.poly([(1592, y), (1602, y - 74), (1638, y - 74), (1648, y)]); R.masonry(q, .24, 6, 10, 21, .04, .08, .03, .6); R.rim(q, -1, 0, .16)
-    c = R.poly([(1598, y - 73), (1620, y - 94), (1642, y - 73)]); R.masonry(c, .2, 3, 5, 22, .05, .09, .05); R.rim(c, 0, -1, .2)
-    R.put(round_arch(1620, 16, y - 24, y), .05); R.put(q := R.box(1616, y - 52, 1624, y - 43), .05); lit |= q
+    home(284, 2, 66, 56, 30, 8, -.05, True); y = y_of(1)
+    w = R.box(364, y - 15, 398, y); R.masonry(w, .28, 5, 8, 4, .04, .1, .05); R.rim(w, 0, -1, .2)       # the well
+    for x in (366, 393): R.put(R.box(x, y - 40, x + 3, y - 15), .2)
+    q = R.poly([(358, y - 38), (381, y - 53), (404, y - 38)]); R.masonry(q, .24, 3, 5, 7, .05, .1, .05); R.rim(q, 0, -1, .2)
+    R.put(R.box(381, y - 38, 382, y - 24), .3); R.put(R.box(378, y - 24, 386, y - 17), .3)
+    hall(31, 38, 1, 12, 41, [(522, 8), (556, 8), (556, 4)])                    # the house with the door
+    q = R.poly([(484, y_of(12) + 4), (530, y_of(12) - 40), (606, y_of(12) - 40), (624, y_of(12) + 4)]); R.masonry(q, .19, 4, 5, 42, .05, .1, .06, .9); R.rim(q, 0, -1, .2)
+    q = R.box(496, y_of(12), 500, y); R.put(q, .1); R.rim(q, -1, 0, .16)
+    barrel(518, 1); barrel(532, 1); crate(640, 1)
+    home(756, 5, 74, 50, 28, 9, .04); fence(806, 862, 5, 5)
+    home(984, 6, 70, 52, 28, 11, -.05, True); crate(1034, 6); barrel(888, 1)
+    home(1186, 4, 72, 52, 28, 13, -.06); fence(1072, 1110, 2, 6); dead_tree(1316, 2, 40, 12, -.1); fence(1340, 1400, 1, 7)
+    x0, x1, y = 94 * 16, 107 * 16, y_of(14)                # the windmill, with its sails torn
+    hall(92, 105, 1, 8, 21, [(1630, 5), (1520, 8)]); hall(94, 107, 8, 14, 22, [(1560, 11)])
+    q = round_arch(1668, 44, y_of(11.6), y_of(8)); R.masonry(round_arch(1668, 54, y_of(12), y_of(8)) & ~q, .28, 5, 6, 23, .03, .1, .04, .9); R.cut(q)      # the way out
+    c = R.poly([(x0 - 40, y + 4), (x0 + 20, y - 56), (x1 - 40, y - 56), (x1 + 10, y + 4)]); R.masonry(c, .2, 4, 6, 24, .05, .09, .05); R.rim(c, 0, -1, .2)
     for k in range(4):
-        an = .5 + k * np.pi / 2; dx, dy = np.cos(an), np.sin(an); u = (XX - 1620) * dx + (YY - y + 72) * dy; v = -(XX - 1620) * dy + (YY - y + 72) * dx
-        R.put((u > 0) & (u < 54) & (abs(v) < 1.3), .36)
-        sail = (u > 10) & (u < 52) & (v > 0) & (v < 13); R.put(sail & ((u.astype(int) % 7 == 0) | (v > 11.6)), .32); R.put(sail & (noise(70 + k, 15, 15, 2) > .55), .27)
-    R.put(R.disc(1620, y - 72, 3), .45); fence(1660, 1706, 5, 9); barrel(1534, 5)
-    home(1776, 2, 78, 60, 30, 15, .05); home(1892, 2, 82, 62, 32, 16, -.04, True)
-    y = y_of(2); q = R.box(1722, y - 12, 1762, y - 5); R.put(q, .22); R.rim(q, 0, -1, .2)      # a cart without a wheel
-    d = np.hypot(XX - 1732, YY - y + 7); R.put((abs(d - 6) < 1.2) | (d < 6) & (abs(np.sin(np.arctan2(YY - y + 7, XX - 1732) * 3)) * d < .8), .32)
-    crate(1950, 2); crate(1964, 2)
-    dead_tree(2084, 2, 40, 19, .1); home(2196, 2, 70, 52, 28, 17, .05, True)
-    fence(2300, 2334, 3, 11); dead_tree(2350, 4, 36, 23, -.08)
-    y = y_of(4)                                            # the church, the last lit house
-    tower(R, 2430, 36, y - 104, 33, .22, 'spire', 6, 10, -1, 0, 0, y)
-    q = R.box(2446, y - 62, 2540, y); R.masonry(q, .23, 6, 10, 34, .04, .08, .03, .6); R.rim(q, -1, 0, .1)
-    q = R.poly([(2440, y - 60), (2456, y - 92), (2532, y - 92), (2548, y - 60)]); R.masonry(q, .19, 4, 5, 35, .05, .1, .06, .9); R.rim(q, 0, -1, .2)
-    R.put(R.box(2429, y - 88, 2432, y - 74) | R.box(2425, y - 84, 2436, y - 82), .5)
-    for x in (2464, 2522): R.put(lancet(x, 14, y - 50, y - 20), .1); lit |= lancet(x, 10, y - 47, y - 22)
-    R.masonry(round_arch(2493, 30, y - 40, y), .32, 5, 5, 36, .03, .1, .04, .9); R.put(q := round_arch(2493, 22, y - 35, y), .1); R.add(q & (XX % 4 == 0), -.05)
-    for x, h in ((2116, 2), (2140, 2), (2380, 4), (2570, 4)):                   # graves
-        y = y_of(h); m = lancet(x, 9, y - 14, y - 1); R.put(m, .26); R.rim(m, -1, 0, .3); R.rim(m, 0, -1, .3)
+        an = .5 + k * np.pi / 2; dx, dy = np.cos(an), np.sin(an); X, Y = XX - 1600, YY - y - 6; u = X * dx + Y * dy; v = -X * dy + Y * dx
+        R.put((u > 0) & (u < 92) & (abs(v) < 1.8), .36)
+        sail = (u > 16) & (u < 88) & (v > 0) & (v < 20); R.put(sail & ((u.astype(int) % 9 < 2) | (v > 18)), .3); R.put(sail & (noise(70 + k, 15, 15, 2) > .55), .26)
+    R.put(R.disc(1600, y + 6, 5), .45); barrel(1550, 1); barrel(1564, 1); crate(1590, 5); crate(1620, 8)
+    fence(1730, 1776, 8, 9); dead_tree(1812, 9, 38, 19, .1)
+    home(2010, 8, 58, 50, 26, 14, .06); barrel(1900, 6); crate(2066, 7)                                 # the dale
+    q = R.box(2096, y_of(7) - 12, 2124, y_of(7) - 5); R.put(q, .22); R.rim(q, 0, -1, .2)              # a cart without a wheel
+    d = np.hypot(XX - 2102, YY - y_of(7) + 7); R.put((abs(d - 6) < 1.2) | (d < 6) & (abs(np.sin(np.arctan2(YY - y_of(7) + 7, XX - 2102) * 3)) * d < .8), .32)
+    home(2190, 10, 60, 48, 26, 15, .05); fence(2240, 2268, 10, 8); fence(2280, 2330, 9, 8)
+    hall(146, 149, 8, 19, 25, [(2360, 15)])                # the gatehouse, and the posts that held the bridge
+    q = R.poly([(2328, y_of(19)), (2360, y_of(19) - 46), (2392, y_of(19))]); R.masonry(q, .2, 4, 6, 26, .05, .09, .05); R.rim(q, 0, -1, .2)
+    for x in (2404, 2436, 2468):
+        q = R.box(x - 3, y_of(12) + 8, x + 3, y_of(8)); R.put(q, .2); R.rim(q, -1, 0, .14)
+        for k in (-1, 1): R.line(x, y_of(12) + 26, x + 13 * k, y_of(12) + 10, .22, 3)
+    for x in range(2394, 2478, 18):
+        if (x // 18) % 4 != 1: R.put(q := R.box(x, y_of(12) - 13, x + 3, y_of(12)), .2); R.rim(q, 0, -1, .2)
+    for x in range(2532, 2634, 20): R.put(q := R.box(x, y_of(13) - 13, x + 3, y_of(13)), .2); R.rim(q, 0, -1, .2)
+    R.put(R.box(2532, y_of(13) - 10, 2592, y_of(13) - 8), .24)
+    home(2668, 10, 56, 48, 26, 16, -.04); home(2790, 8, 78, 58, 30, 17, .05, True); crate(2726, 8); barrel(2836, 8); fence(2850, 2940, 9, 11)
+    dead_tree(3018, 7, 42, 23, -.08); fence(2950, 2984, 7, 12); fence(3040, 3090, 7, 13); barrel(3122, 7)
+    for x, h in ((3156, 9), (3182, 9), (3208, 9), (3250, 11), (3300, 11), (3342, 13), (3368, 13), (3400, 13)): grave(x, h)
+    dead_tree(3324, 11, 34, 31, .08)
+    y, o = y_of(13), 1026                                   # the church, the last lit house
+    tower(R, 2430 + o, 36, y - 104, 33, .22, 'spire', 6, 10, -1, 0, 0, y)
+    q = R.box(2446 + o, y - 62, 2540 + o, y); R.masonry(q, .23, 6, 10, 34, .04, .08, .03, .6); R.rim(q, -1, 0, .1)
+    q = R.poly([(2440 + o, y - 60), (2456 + o, y - 92), (2532 + o, y - 92), (2548 + o, y - 60)]); R.masonry(q, .19, 4, 5, 35, .05, .1, .06, .9); R.rim(q, 0, -1, .2)
+    R.put(R.box(2429 + o, y - 88, 2432 + o, y - 74) | R.box(2425 + o, y - 84, 2436 + o, y - 82), .5)
+    for x in (2464 + o, 2522 + o): R.put(lancet(x, 14, y - 50, y - 20), .1); lit |= lancet(x, 10, y - 47, y - 22)
+    R.masonry(round_arch(2493 + o, 30, y - 40, y), .32, 5, 5, 36, .03, .1, .04, .9); R.put(q := round_arch(2493 + o, 22, y - 35, y), .1); R.add(q & (XX % 4 == 0), -.05)
 
     P = Layer(STONE, .45, STONE_WARM)                      # the road he walks on
     Q = STAGE.stone(solid, STONE); P.v, P.a = Q.v, Q.a

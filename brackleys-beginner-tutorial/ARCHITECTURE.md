@@ -20,8 +20,12 @@ components/  peças reutilizáveis por qualquer cena
   level_light.gdshaderinc   a luz da fase, usada pelos shaders dos personagens
 enemies/     inimigos
   enemy.gd         Enemy: classe base (vida, levar dano, morrer)
-  enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos
-  slime/           o slime (movimento, reações, e a morte: slime_splat.gd e slime_drops.gd)
+  enemy_spawner.gd EnemySpawner: cria um inimigo a cada `interval` segundos, de um tipo ou de todos
+  goo_enemy.gd     GooEnemy: inimigo de gosma, com a morte que estoura; goo.gd (Goo) tem as imagens de cada um
+  hunter.gd        Hunter: base dos que atacam (vê o cavaleiro, avisa, ataca, descansa)
+  foe_effect.gd    FoeEffect: toca um efeito pequeno uma vez (mordida, osso quebrando, fumaça)
+  slime/           o slime; aqui estão também slime_splat.gd e slime_drops.gd, a gosma de todos
+  maw/, bones/, tar/, wraith/   bocarra (morde), ossos (atira), piche (salta) e espectro (voa)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
 levels/      as fases
@@ -95,7 +99,7 @@ tests/       testes headless (fora da exportação)
 - **Vida na tela**: o `game.gd` liga `Player.health_changed` à `ui/hud.tscn`,
   que desenha um coração por ponto de `max_health`. Todo `Enemy` cria sozinho a
   sua `HealthBar`, escondida até o primeiro dano.
-- **Dano em inimigos**: a explosão da magia (`Spell`) chama
+- **Dano em inimigos**: a explosão do fogo chama `take_light_hit()` (quase não empurra) e o vento,
   `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
   knockback e pisca o sprite em vermelho. O golpe fatal também empurra (mais
   forte, `death_knockback`), pisca em branco e usa o `Impact`.
@@ -140,9 +144,15 @@ inimigos. Precisa de algo sólido em cima (3 tiles ou mais) e de vir antes do
 2. Na cena: raiz `Node2D` com esse script, um `AnimatedSprite2D` e um filho
    **direto** `HitBox` (Area2D com `components/hitbox.gd`, `collision_mask = 2`
    e um `CollisionShape2D`). O HitBox fere o cavaleiro e é o alvo da magia.
-3. `max_health`, `hit_time`, `knockback` (zero = não é empurrado) e o dano do
+3. Dê a ele valores próprios de `wind_push`, `slam_damage`, `charged_slam_damage`, `bump_damage`,
+   `fire_nudge` e `fire_stagger`, e ponha-o em `ENEMIES` no `ui/developer_menu.gd`.
+   `max_health`, `hit_time`, `knockback` (zero = não é empurrado) e o dano do
    HitBox se ajustam no Inspector (ou
    direto no `.tscn`).
+4. Se ele ataca, estenda `Hunter` em vez de `Enemy`: copie a cena de `enemies/maw/`, escreva
+   `_roam()` (que chama `set_phase(Phase.WINDUP)` quando quer atacar), `_begin_attack()` e
+   `_attack()`, e desenhe o corpo em `tools/spell_fx/foe_bodies.mjs`.
+5. Acrescente as imagens e os sons ao `Warmup` e a cena a `enemy_scenes` na sandbox de combate.
 
 ### Customizar o cavaleiro
 - Valores de movimento e vida: copie `player/knight.tres` (ex.:

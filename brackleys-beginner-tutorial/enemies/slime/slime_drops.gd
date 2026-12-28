@@ -1,29 +1,34 @@
 extends Node2D
-## The drops that a dying slime loses (see slime.gd): they fly, stick to the ground,
+## The drops that a dying enemy of goo loses (see goo_enemy.gd): they fly, stick to the ground,
 ## walls and ceilings they touch, run down the walls and dry up. Only a visual; it frees
 ## itself after finish(), once they are gone.
-## The sheets are made by tools/spell_fx/render.mjs, which has the same cells, origins and
-## FPS. They have one row per size.
+## The sheets (Goo.SHEETS) are made by tools/spell_fx/render.mjs, which has the same cells,
+## origins and FPS. They have one row per size. "drop" has one column per direction, and in "drip"
+## the wall is on its left.
 
-const DROP := preload("res://assets/sprites/slime_drop.png")  # one column per direction
-const SPLAT := preload("res://assets/sprites/slime_splat.png")
-const DRIP := preload("res://assets/sprites/slime_drip.png")  # the wall is on its left
-const TEXTURES: Array[Texture2D] = [DROP, SPLAT, DRIP]
 const DROP_CELL := Vector2(14.0, 14.0)
 const SPLAT_CELL := Vector2(16.0, 8.0)
 const DRIP_CELL := Vector2(8.0, 24.0)
-const SURFACE := 7.0  # of the ground in SPLAT, and of the spot that was hit in DRIP, from the top
+const SURFACE := 7.0  # of the ground in "splat", and of the spot that was hit in "drip", from the top
 const FPS := 30.0
 const SIZES: Array[int] = [0, 0, 0, 1, 1, 2]  # rows, the smaller ones more often
 const GRAVITY := 620.0
 const FLIGHT_TIME := 1.5  # at most
 const WORLD_MASK := 1
 
+## Whose goo it is, one of Goo.SHEETS.
+var goo := &"slime"
+var _drop: Texture2D
+var _splat: Texture2D
+var _drip: Texture2D
 var _drops: Array[Dictionary] = []
 var _finished := false
 
 
 func _ready() -> void:
+	_drop = Goo.SHEETS[goo].drop
+	_splat = Goo.SHEETS[goo].splat
+	_drip = Goo.SHEETS[goo].drip
 	top_level = true  # the drops are in the coordinates of the level
 	z_index = 1  # in front of the ground they stick to
 	material = ShaderMaterial.new()
@@ -88,7 +93,7 @@ func _room_below(from: Vector2) -> float:
 func _is_left(drop: Dictionary) -> bool:
 	if drop.normal == Vector2.ZERO:
 		return drop.age < FLIGHT_TIME
-	return int(drop.age * FPS) < SPLAT.get_width() / SPLAT_CELL.x
+	return int(drop.age * FPS) < _splat.get_width() / SPLAT_CELL.x
 
 
 # A negative size mirrors the image in place.
@@ -97,17 +102,17 @@ func _draw() -> void:
 		var at: Vector2 = drop.position
 		var frame := Vector2(int(drop.age * FPS), drop.size)
 		if drop.normal == Vector2.ZERO:
-			var directions := roundi(DROP.get_width() / DROP_CELL.x)
+			var directions := roundi(_drop.get_width() / DROP_CELL.x)
 			frame.x = posmod(roundi(drop.velocity.angle() / TAU * directions), directions)
-			draw_texture_rect_region(DROP, Rect2(at - DROP_CELL / 2.0, DROP_CELL), Rect2(frame * DROP_CELL, DROP_CELL))
+			draw_texture_rect_region(_drop, Rect2(at - DROP_CELL / 2.0, DROP_CELL), Rect2(frame * DROP_CELL, DROP_CELL))
 		elif absf(drop.normal.x) > 0.7:
 			var on_left: bool = drop.normal.x > 0.0
 			var shown := Vector2(DRIP_CELL.x, SURFACE + drop.room)
-			draw_texture_rect_region(DRIP,
+			draw_texture_rect_region(_drip,
 				Rect2(at - Vector2(0.0 if on_left else DRIP_CELL.x, SURFACE), shown * Vector2(1.0 if on_left else -1.0, 1.0)),
 				Rect2(frame * DRIP_CELL, shown))
 		else:
 			var above: bool = drop.normal.y < 0.0
-			draw_texture_rect_region(SPLAT,
+			draw_texture_rect_region(_splat,
 				Rect2(at - Vector2(SPLAT_CELL.x / 2.0, SURFACE if above else SPLAT_CELL.y - SURFACE), SPLAT_CELL * Vector2(1.0, 1.0 if above else -1.0)),
 				Rect2(frame * SPLAT_CELL, SPLAT_CELL))
