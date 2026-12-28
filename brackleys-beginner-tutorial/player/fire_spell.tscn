@@ -20,6 +20,7 @@ burst_light_reach = 60.0
 blast_sheet = ExtResource("2_blast")
 cast_sound = ExtResource("3_cast")
 burst_sound = ExtResource("4_burst")
+sound_boost_db = 5.0
 
 [node name="Trail" type="CPUParticles2D" parent="."]
 show_behind_parent = true

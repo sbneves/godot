@@ -19,9 +19,10 @@ const ENEMY_MIDDLE := Vector2(0.0, -6.0)
 ## Drawn size of the projectile without charge and fully charged.
 const SMALL_SCALE := 0.8
 const CHARGED_SCALE := 1.6
-## Pitch and volume of the sounds, without charge and fully charged. The pitch
+## Pitch and volume of the sounds, without charge and fully charged: they were
+## made for the full charge, and play as they are then. The pitch
 ## also varies a little at random, so repeated casts don't sound the same.
-const SOUND_PITCH := Vector2(1.25, 0.85)
+const SOUND_PITCH := Vector2(1.25, 1.0)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
 const BURST_LIGHT_TIME := 1.1
@@ -54,6 +55,9 @@ const FROM_HAND_TIME := 0.1
 ## louder.
 @export var cast_sound: AudioStream
 @export var burst_sound: AudioStream
+## Added to both. They play from a place in the level, which costs 6 dB compared
+## to sounds without one, like the charge.
+@export var sound_boost_db := 0.0
 
 var direction := Vector2.RIGHT
 var charge := 0.0
@@ -264,7 +268,7 @@ func _play_sound(stream: AudioStream) -> void:
 	sound.bus = &"SFX"
 	sound.pitch_scale = lerpf(SOUND_PITCH.x, SOUND_PITCH.y, charge) \
 		* randf_range(1.0 - SOUND_PITCH_VARIATION, 1.0 + SOUND_PITCH_VARIATION)
-	sound.volume_db = lerpf(SOUND_VOLUME_DB.x, SOUND_VOLUME_DB.y, charge)
+	sound.volume_db = sound_boost_db + lerpf(SOUND_VOLUME_DB.x, SOUND_VOLUME_DB.y, charge)
 	sound.position = position
 	sound.autoplay = true
 	sound.finished.connect(sound.queue_free)

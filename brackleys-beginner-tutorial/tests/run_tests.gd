@@ -3124,8 +3124,13 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 	await _frames(40)
 	_check(charging.pitch_scale > pitch, "the pitch rises with the charge")
 	Input.action_release(aim + "_down")
-	_check(await _wait_until(func(): return heard.size() == 2), "cast and burst sound")
-	_check(heard == [element + "_cast.wav", element + "_burst.wav"], "in order: %s" % [heard])
+	# The wind has no sound of its own for what it meets.
+	var expected := [element + "_cast.wav"]
+	if element == "fire":
+		expected.append(element + "_burst.wav")
+	_check(await _wait_until(func(): return heard.size() == expected.size()), "all its sounds")
+	await _frames(30)
+	_check(heard == expected, "in order: %s" % [heard])
 	_check(await _wait_until(func(): return not charging.playing), "charging sound stops")
 	# Losing the charge to a hit stops it too.
 	_check(await _wait_until(func(): return player.can_act() and not player.is_invulnerable()), "recovers")

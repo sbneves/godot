@@ -38,7 +38,6 @@ const SOUNDS: Array[AudioStream] = [
 	preload("res://assets/sounds/fire_burst.wav"),
 	preload("res://assets/sounds/fire_charge.wav"),
 	preload("res://assets/sounds/wind_cast.wav"),
-	preload("res://assets/sounds/wind_burst.wav"),
 	preload("res://assets/sounds/wind_charge.wav"),
 	preload("res://assets/sounds/wind_slam.wav"),
 	preload("res://assets/sounds/maw_attack.wav"),
