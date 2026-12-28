@@ -7,8 +7,9 @@ extends Node2D
 ##
 ## He is drawn in parts, because the hands are animated on their own: each one has its
 ## element (fire in the far hand, wind in the near one), both take the element of the
-## spell being charged or cast, and they go out while he is hurt. A quick cast on the
-## ground is different: only the hand of its element throws it, and neither changes. The poses are chosen by
+## spell being charged or cast, and they go out while he is hurt. A quick cast
+## is different: only the hand of its element throws it, and neither changes, except on
+## a wall, where the far one throws both. The poses are chosen by
 ## what the legs do (stand, run, in the air) and what the arms do (nothing, charge, cast in
 ## one of five directions). All the images and HeroFrames come from tools/hero/bake.py.
 
@@ -102,7 +103,7 @@ var _cast_time := 1000.0
 var _cast_element := NONE
 var _cast_direction := Vector2.RIGHT
 var _cast_charged := false
-## The hand that casts alone, NONE = both (or, on a wall, the free one).
+## The hand of the element, which casts alone. NONE = both. On a wall it is always the free one.
 var _cast_hand := NONE
 ## Cast behind him while he goes the other way: he doesn't turn.
 var _cast_behind := false
@@ -181,7 +182,7 @@ func cast_hand(otherwise: Vector2) -> Vector2:
 	if _cast_hand == NONE:
 		return otherwise
 	var data: Array = HeroFrames.POSES[_cast_pose(_legs())][0]
-	var at := 12 if _cast_hand == NEAR else 14
+	var at := 12 if _cast_hand == NEAR and not player.slide_side() else 14
 	return to_global((Vector2(data[at], data[at + 1]) - FEET) * Vector2(_facing(null), 1.0))
 
 
@@ -201,7 +202,6 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 	_cast_element = _element_of(caster)
 	_cast_direction = direction
 	_cast_charged = charge > 0.0
-	_cast_hand = HAND_ELEMENTS.find(_cast_element) if not _cast_charged and player.is_on_floor() else NONE
 	_cast_time = 0.0
 	if absf(direction.y) > STRAIGHT:
 		_cast_name = "down" if direction.y > 0.0 else "up"
@@ -220,6 +220,9 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 			"down_front": _cast_name = "down_back"
 			"front": _cast_name = "back"
 			"up_front": _cast_name = "up_back"
+	# Fire goes behind him only from a wall, which has no pose for one hand in the air.
+	var alone := not _cast_charged and HeroFrames.POSES.has("%s_%s_stand" % [ELEMENTS[_cast_element], _cast_name])
+	_cast_hand = HAND_ELEMENTS.find(_cast_element) if alone else NONE
 
 
 func _follow_state(delta: float) -> void:
@@ -343,12 +346,17 @@ func _stride() -> int:
 func _legs() -> String:
 	if player.is_on_floor():
 		return "stand" if absf(player.velocity.x) < 1.0 else "run%d" % _stride()
-	if player.slide_side():
+	if _on_wall():
 		return "slide"
 	if _took_off and _air_time < 2 * FRAME:
 		return "push"
 	var up := -player.velocity.y
 	return "tuck" if up > TOP_START else "apex" if up > TOP_END else "fall"
+
+
+## Sliding down it, and not thrown off it by his own wind since the last physics frame.
+func _on_wall() -> bool:
+	return player.slide_side() != 0.0 and player.velocity.x * player.slide_side() > -MOVING
 
 
 func _choose_flight() -> void:
@@ -402,7 +410,7 @@ func _light_hands(charging: Node) -> void:
 			element = NONE
 		elif hand == NEAR and player.slide_side():
 			element = ELEMENTS.find("wind")  # it holds him to the wall, whatever the other one does
-		elif _cast_time < CAST_KEEP and _cast_hand == NONE:
+		elif _cast_time < CAST_KEEP and (_cast_hand == NONE or _on_wall()):
 			element = _cast_element
 		elif charging:
 			element = _element_of(charging)
@@ -451,7 +459,7 @@ func _draw() -> void:
 			break  # the hands are part of the pose
 		_draw_effect(SWAP, _swap_time[hand] * FLASH_FPS, _hands[hand], Vector2(24, 24), at - Vector2(12, 12))
 		_draw_effect(FADE, _fade_time[hand] * EFFECT_FPS, _faded[hand], Vector2(32, 32), at - Vector2(16, 22))
-	if _cast_hand != NONE:
+	if _cast_hand != NONE and not _pose.ends_with("_slide"):
 		middle = near if _cast_hand == NEAR else far
 	if _cast_time * FLASH_FPS < CAST.get_width() / 48.0:
 		draw_set_transform(Vector2(middle.x * _side, middle.y), _cast_direction.angle())

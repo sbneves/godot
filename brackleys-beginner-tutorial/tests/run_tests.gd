@@ -829,7 +829,9 @@ func _wall_slide_fire(player: CharacterBody2D, hero: Node2D, floor_top: Vector2)
 		caster.release(Vector2(1.0, 1.0))
 		_check(await _wait_event("spell", "cast dir (0.71, 0.71)"), "%s aimed at the wall goes there" % caster.name)
 		await _frames(1)
-		_check(hero.side() == -1.0 and hero.pose().begins_with("down_back"), "his back still to it (%s, %s)" % [hero.pose(), hero.side()])
+		# The free hand throws the fire; the wind throws him off, so it comes from its own.
+		var pose := "down_back_slide" if caster == fire else "wind_down_back_"
+		_check(hero.side() == -1.0 and hero.pose().begins_with(pose), "his back still to it (%s, %s)" % [hero.pose(), hero.side()])
 		await _frames(30)
 
 
@@ -2775,7 +2777,7 @@ func _test_hero_hands() -> void:
 	_check(hero.pose() == "up_stand" and hero.hands() == [0, 0], "casting up: %s %s" % [hero.pose(), hero.hands()])
 	await _frames(40)
 	_check(hero.pose() == "idle" and hero.hands() == [1, 0], "back to one in each hand")
-	# Quickly, on the ground, one hand is enough and none changes its element.
+	# Quickly, one hand is enough and none changes its element.
 	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2(1, -1).normalized()]:
 		fire.cast(way)
 		var spell: Node2D = player.get_parent().get_child(-1)
@@ -2794,7 +2796,7 @@ func _test_hero_hands() -> void:
 	_check(not player.is_on_floor(), "in the air")
 	fire.cast(Vector2.RIGHT)
 	await _frames(3)
-	_check(hero.pose().begins_with("front_") and hero.hands() == [0, 0], "in the air, both: %s %s" % [hero.pose(), hero.hands()])
+	_check(hero.pose().begins_with("fire_front_") and hero.hands() == [1, 0], "there too, one hand: %s %s" % [hero.pose(), hero.hands()])
 	await _wait_until(func(): return player.is_on_floor())
 	await _frames(30)
 	fire.press()

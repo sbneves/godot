@@ -94,7 +94,7 @@ CASTS = {
     'back': [((-8.4, 2.4), (-7, 5), 3, 0), ((-9, 2.4), (-7.6, 5.2), 3, 0), ((-8.8, 2.6), (-7.4, 5.2), 3, 0), ((-7, 4.6), (0, 7.6), 2, 0)],
     'up_back': [((-8, -3), (-7.6, .4), 1.5, 0), ((-8.6, -3.6), (-8, 0), 1.5, 0), ((-8.2, -3.2), (-7.8, .2), 1.5, 0), ((-7, 2), (0, 6), 1.5, 0)],
 }
-# A quick cast on the ground takes only the hand of its element, with the same blow. The other fist
+# A quick cast takes only the hand of its element, with the same blow. The other fist
 # meanwhile: the near one of a cast by the far hand, which is the fire's, and the reverse, the wind's.
 FIRE = {'front': (-8, 3.6), 'up': (-6, 7.4), 'up_front': (-7.4, 5.6), 'down_front': (-8, 1), 'down': (-8, 0)}
 WIND = {'front': (5, 7), 'up': (7.6, 4.4), 'up_front': (6, 7), 'down_front': (8.6, -1), 'down': (8.8, .4),

@@ -25,7 +25,7 @@ const SOUND_PITCH := Vector2(1.25, 0.85)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
 const BURST_LIGHT_TIME := 1.1
-## The projectile of a quick cast on the ground is drawn leaving the hand that throws it,
+## The projectile of a quick cast is drawn leaving the hand that throws it,
 ## and joins its real way in this many seconds.
 const FROM_HAND_TIME := 0.1
 
