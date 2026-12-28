@@ -2743,7 +2743,7 @@ func _test_hero_poses() -> void:
 	# Whatever his legs do, he can charge and cast in any direction.
 	for legs: String in ["stand", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7", "push", "tuck", "apex", "fall", "slide"]:
 		_check(poses["charge_" + legs].size() == (5 if legs.begins_with("run") else 19), "charge " + legs)
-		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back"]:
+		for direction: String in ["front", "up", "up_front", "down", "down_front", "down_back", "back", "up_back"]:
 			_check(poses["%s_%s" % [direction, legs]].size() == 7, "%s %s" % [direction, legs])
 
 
@@ -2838,7 +2838,8 @@ func _test_hero_facing() -> void:
 	# Back at every angle, from straight up to straight down, on both sides.
 	var wind: Node2D = player.get_node("WindCaster")
 	var wrong: Array[String] = []
-	for going in [1.0, -1.0]:
+	for turn: Array in [[wind, 1.0], [wind, -1.0], [fire, 1.0], [fire, -1.0]]:
+		var going: float = turn[1]
 		var key := "move_right" if going > 0.0 else "move_left"
 		Input.action_release("move_left")
 		Input.action_release("move_right")
@@ -2848,11 +2849,11 @@ func _test_hero_facing() -> void:
 			player.position.y = start.y
 			player.velocity = Vector2(going * 130.0, 0.0)
 			await _frames(16)
-			wind.cast(Vector2(cos(deg_to_rad(angle)) * going, sin(deg_to_rad(angle))), 1.0)
+			turn[0].cast(Vector2(cos(deg_to_rad(angle)) * going, sin(deg_to_rad(angle))), 1.0)
 			for i in 12:
 				await process_frame
 				if hero.side() != going and player.velocity.x * going > 20.0:
-					wrong.append("%d deg: %s" % [angle, hero.pose()])
+					wrong.append("%s %d deg: %s" % [turn[0].name, angle, hero.pose()])
 					break
 	_check(wrong.is_empty(), "never runs backwards, whatever the angle: %s" % [wrong])
 	Input.action_release("move_left")
@@ -2861,7 +2862,18 @@ func _test_hero_facing() -> void:
 	await _frames(40)
 	fire.cast(Vector2.LEFT)
 	await _frames(3)
-	_check(hero.side() < 0.0 and hero.pose().begins_with("fire_front_run"), "turns to cast fire back")
+	_check(hero.side() > 0.0 and hero.pose().begins_with("fire_back_run"), "fire too: %s" % hero.pose())
+	# Turning meanwhile, he goes on casting to the same side.
+	Input.action_release("move_right")
+	Input.action_press("move_left")
+	await _frames(3)
+	_check(hero.side() < 0.0 and hero.pose().begins_with("fire_front_"), "turned to it, it is ahead of him: %s" % hero.pose())
+	Input.action_release("move_left")
+	Input.action_press("move_right")
+	await _frames(30)
+	fire.cast(Vector2.LEFT, 1.0)
+	await _frames(3)
+	_check(hero.side() > 0.0 and hero.pose().begins_with("back_run"), "charged as well: %s" % hero.pose())
 	await _frames(30)
 	_check(hero.side() > 0.0 and hero.pose().begins_with("run"), "and runs on")
 	Input.action_release("move_right")

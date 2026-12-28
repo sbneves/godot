@@ -240,6 +240,64 @@ def body(legs, bob, lean, near, far, phase=0., lift=1., wave=1., head_down=0, be
     return back, front, (round(near[0]), round(near[1])), (round(far[0]), round(far[1]))
 
 
+CHEST = ['dttttd', 'dttttd', 'dttttd', '.dttd.', '.dttd.', '.mygm.']      # from the front
+
+def twisted(legs, bob, lean, near, far, back_turned, phase=0., lift=1., wave=1., head_down=0):
+    """Going right and casting to the left: the legs of body(), and from the waist up he turns around, the
+    head looking back. One shoulder is behind him and the other ahead. back_turned: he turns away from us, so
+    the far shoulder is the one behind; otherwise towards us, and it is the near one. near, far: fists, each from
+    its own shoulder. -> as body(), with both arms in front."""
+    hip = (19, 27 + bob)
+    middle = 20 + round(lean * .5)
+    behind, ahead = (middle - 3, 21 + bob), (middle + 3, 21 + bob)
+    near_shoulder, far_shoulder = (ahead, behind) if back_turned else (behind, ahead)
+    near, far = ((s[0] + f[0], s[1] + f[1]) for s, f in ((near_shoulder, near), (far_shoulder, far)))
+    front = {}
+
+    def put(part, own=()):
+        outline(front, part, lambda z: z in own)
+        front.update(part)
+
+    def arm(shoulder, fist, colour, side):
+        layer, elbow = {}, joint(shoulder, fist, 4.6, side)
+        segment(layer, shoulder, elbow, colour, 2)
+        segment(layer, elbow, fist, colour, 2)
+        return layer
+
+    put(cloak(SOURCE[0], bob, round((lean - 2) * .4), lift, lambda u: wave * math.sin(2 * math.pi * phase + u * .55)))
+    far_hip = (hip[0] + 1, hip[1])
+    if legs[0] == 'run':
+        put(running_leg((legs[1] + 4) % 8, far_hip, False))
+        put(running_leg(legs[1], hip, True))
+    elif legs[0] == 'stand':
+        draw = standing_leg if bob <= 1 else lambda *a: leg(*a, True)
+        put(draw(far_hip, (22.6, GROUND - 1), False))
+        put(draw(hip, (15.8, GROUND - 1), True))
+    else:
+        f, n = AIR[legs[0]]
+        put(leg(far_hip, (far_hip[0] + f[0], far_hip[1] + f[1]), False, False))
+        put(leg(hip, (hip[0] + n[0], hip[1] + n[1]), True, False))
+    colours = {'d': DARK, 't': MID, 'l': LIGHT, **BELT}
+    chest = {(18 + round((5 - j) / 5 * (middle - 20)) + k, 21 + bob + j): colours[ch]
+             for j, row in enumerate(CHEST) for k, ch in enumerate(row) if ch != '.'}
+    if back_turned:              # the cloak falls over his back, its folds pulled towards the throw
+        for (x, y) in chest:
+            j = y - 21 - bob
+            if j < 5:
+                chest[(x, y)] = (LIGHT if (x + j) % 4 == 0 else DARK if (x + j) % 4 == 2 else MID)
+    put(chest, {z for z in front if z[0] <= 18})
+    put(arm(ahead, near if back_turned else far, MID if back_turned else DARK, 1), chest)
+    # the arm that throws goes over the cloak, under the hood
+    put(arm(behind, far if back_turned else near, MID, -1), chest)
+    skull = {(2 * middle + 1 - x - 3, y): c for (x, y), c in head(0, bob + head_down).items()}
+    front.update(skull)
+    for x in range(middle - 2, middle + 4):
+        for y in (20 + bob, 20 + bob + head_down):
+            front.setdefault((x, y), DARK)
+    close_outline(front)
+    return {}, front, (round(near[0]), round(near[1])), (round(far[0]), round(far[1]))
+
+
 def wall_leg(hip, foot, near):
     """A leg with the foot braking on a wall behind him, the sole against it."""
     layer = {}

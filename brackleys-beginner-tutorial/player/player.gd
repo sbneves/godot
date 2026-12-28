@@ -524,6 +524,10 @@ func _slide_side(from: Transform2D, speed: Vector2, direction: float, sliding: b
 
 ## -1, 0 or 1. He has a single running speed: how far the touch stick is pulled
 ## doesn't matter, only the side.
+func steering() -> float:
+	return _run_direction()
+
+
 func _run_direction() -> float:
 	var sideways := Input.get_axis("move_left", "move_right")
 	# Pulled almost straight up or down, the finger's wobble must not make him run.

@@ -3,7 +3,7 @@ extends Node2D
 ## Draws the hooded hero over the player's AnimatedSprite2D, which stays invisible:
 ## player.gd still plays its animations and turns, blinks, squashes and moves it, and
 ## the hero, its child, follows. Only a visual: nothing here changes the game, except
-## that he keeps facing the way he goes when he blows the wind behind him.
+## that he keeps facing the way he goes when he casts behind him.
 ##
 ## He is drawn in parts, because the hands are animated on their own: each one has its
 ## element (fire in the far hand, wind in the near one), both take the element of the
@@ -11,7 +11,8 @@ extends Node2D
 ## is different: only the hand of its element throws it, and neither changes, except on
 ## a wall, where the far one throws both. The poses are chosen by
 ## what the legs do (stand, run, in the air) and what the arms do (nothing, charge, cast in
-## one of five directions). All the images and HeroFrames come from tools/hero/bake.py.
+## one of five directions). Going one way and casting the other, his legs go on and he
+## twists from the waist up (the poses that end in back). All the images and HeroFrames come from tools/hero/bake.py.
 
 const BODY := preload("res://assets/sprites/hero_body.png")
 const HANDS := preload("res://assets/sprites/hero_hands.png")
@@ -105,7 +106,7 @@ var _cast_direction := Vector2.RIGHT
 var _cast_charged := false
 ## The hand of the element, which casts alone. NONE = both. On a wall it is always the free one.
 var _cast_hand := NONE
-## Cast behind him while he goes the other way: he doesn't turn.
+## Cast behind him while he goes the other way: he twists, and his legs don't turn.
 var _cast_behind := false
 
 var _hands: Array[int] = HAND_ELEMENTS.duplicate()
@@ -141,6 +142,8 @@ func _process(delta: float) -> void:
 	_follow_ground(delta)
 	var charging := _charging_caster()
 	_charge_time = _charge_time + delta if charging else 0.0
+	if _casting() and player.steering() and not player.slide_side():
+		_cast_behind = player.steering() * _cast_direction.x < 0.0  # he may turn meanwhile
 	_side = _facing(charging)
 	_run_distance += player.velocity.x * _side * delta
 	_choose_pose(charging)
@@ -198,7 +201,7 @@ func side() -> float:
 
 
 func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
-	var going := signf(player.velocity.x) if absf(player.velocity.x) > MOVING else 0.0
+	var going := _going()
 	_cast_element = _element_of(caster)
 	_cast_direction = direction
 	_cast_charged = charge > 0.0
@@ -209,20 +212,21 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 		_cast_name = "front"
 	else:
 		_cast_name = "down_front" if direction.y > 0.0 else "up_front"
-	if player.slide_side():
-		going = -player.slide_side()
-	# The wind throws him forward: he doesn't turn to blow it behind him. Nor does he
-	# turn to the wall he slides down.
-	_cast_behind = (ELEMENTS[_cast_element] == "wind" or player.slide_side()) and going * direction.x < 0.0
+	# He doesn't turn to cast behind him as he goes, nor to the wall he slides down.
+	_cast_behind = going * direction.x < 0.0
 	if _cast_behind:
 		sprite.flip_h = going < 0.0
-		match _cast_name:
-			"down_front": _cast_name = "down_back"
-			"front": _cast_name = "back"
-			"up_front": _cast_name = "up_back"
-	# Fire goes behind him only from a wall, which has no pose for one hand in the air.
-	var alone := not _cast_charged and HeroFrames.POSES.has("%s_%s_stand" % [ELEMENTS[_cast_element], _cast_name])
-	_cast_hand = HAND_ELEMENTS.find(_cast_element) if alone else NONE
+	_cast_hand = NONE if _cast_charged else HAND_ELEMENTS.find(_cast_element)
+
+
+## The way he goes: where he is steered or, let go, where he looks if he still moves
+## there. Thrown back by his own wind, he isn't going that way. 0 = nowhere.
+func _going() -> float:
+	if player.slide_side():
+		return -player.slide_side()
+	if player.steering():
+		return player.steering()
+	return _side if player.velocity.x * _side > MOVING else 0.0
 
 
 func _follow_state(delta: float) -> void:
@@ -329,9 +333,10 @@ func _choose_pose(charging: Node) -> void:
 
 
 func _cast_pose(legs: String) -> String:
+	var blow := _cast_name.replace("front", "back") if _cast_behind else _cast_name
 	if _cast_hand == NONE or legs == "slide":
-		return "%s_%s" % [_cast_name, legs]
-	return "%s_%s_%s" % [ELEMENTS[_cast_element], _cast_name, legs]
+		return "%s_%s" % [blow, legs]
+	return "%s_%s_%s" % [ELEMENTS[_cast_element], blow, legs]
 
 
 func _show(pose_name: String, frame: int) -> void:
