@@ -19,9 +19,10 @@ const ENEMY_MIDDLE := Vector2(0.0, -6.0)
 ## Drawn size of the projectile without charge and fully charged.
 const SMALL_SCALE := 0.8
 const CHARGED_SCALE := 1.6
-## Pitch and volume of the sounds, without charge and fully charged. The pitch
+## Pitch and volume of the sounds, without charge and fully charged: they were
+## made for the full charge, and play as they are then. The pitch
 ## also varies a little at random, so repeated casts don't sound the same.
-const SOUND_PITCH := Vector2(1.25, 0.85)
+const SOUND_PITCH := Vector2(1.25, 1.0)
 const SOUND_VOLUME_DB := Vector2(-7.0, 0.0)
 const SOUND_PITCH_VARIATION := 0.06
 const BURST_LIGHT_TIME := 1.1

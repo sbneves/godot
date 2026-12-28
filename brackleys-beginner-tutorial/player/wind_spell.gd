@@ -91,7 +91,6 @@ var _surface := {}  # see find_surface()
 var _strip := {}  # see spread()
 var _spread_age := -1.0  # since the front met the surface, negative before
 var _caught := {}  # instance ids of the enemies already thrown, once each
-var _burst_played := false
 
 
 func _ready() -> void:
@@ -227,7 +226,6 @@ func _advance(delta: float) -> void:
 		_spread_age += delta
 	elif _surface and front >= origin.distance_to(_surface.position):
 		_spread_age = delta
-		_play_burst()
 		if _strip:
 			_draw_splash(_strip)
 	# The part of the strip that the air covers so far.
@@ -281,20 +279,12 @@ func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary
 			way = Vector2(-1.0 if offset.x < 0.0 else 1.0, -0.2).normalized()
 		Debug.event("spell", "wind deflected %s to %s" % [shot.name, way.snapped(Vector2.ONE * 0.01)])
 		shot.deflect(way)
-		_play_burst()
 
 
 func _catch(enemy: Enemy, side: float, distance: float) -> void:
 	_caught[enemy.get_instance_id()] = true
 	_affect_enemy(enemy, side, clampf(distance, 0.0, 1.0))
-	_play_burst()
 
-
-## Once, when it first meets something.
-func _play_burst() -> void:
-	if not _burst_played:
-		_burst_played = true
-		_play_sound(burst_sound)
 
 
 ## The speed he is thrown at, or zero.
