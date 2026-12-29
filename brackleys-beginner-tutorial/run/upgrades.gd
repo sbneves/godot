@@ -18,6 +18,9 @@ const ALL := {
 	harvest = {name = "Colheita", text = "A cada 10 inimigos, recupera 1 de vida"},  # run.gd
 }
 
+## About health: not in the tab Upgrades of the Developer menu.
+const LIFE := ["heart", "harvest"]
+
 const CHARGE_TIME := 0.7  # x the time of a full charge
 const BLAST_RADIUS := 1.3
 const WIND_LENGTH := 1.3
@@ -34,3 +37,7 @@ const BURN_RADIUS := 60.0
 const LANDING_HEIGHT := 56.0  # px fallen: more than a quick hop on flat ground
 const LANDING_REACH := 48.0
 const LANDING_PUSH := Vector2(190.0, -150.0)
+
+
+static func names(ids: Array) -> String:
+	return ", ".join(ids.map(func(id: String): return ALL[id].name))

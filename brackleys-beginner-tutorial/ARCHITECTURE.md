@@ -120,7 +120,8 @@ tests/       testes headless (fora da exportação)
   que carrega a fase de onde ela vem. Antes de a fase entrar na árvore, o
   `game.gd` chama `Room.cut()`, que tira o que está fora do trecho. Upgrades são
   perguntas `Run.has(&"id")` no lugar onde agem. Fora de uma partida
-  `Run.has()` é sempre falso, então as fases não mudam.
+  `Run.has()` é falso, então as fases não mudam, a não ser que o upgrade esteja
+  ligado na aba Upgrades do menu Developer.
 
 ## Receitas
 

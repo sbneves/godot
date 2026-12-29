@@ -35,7 +35,11 @@ func _ready() -> void:
 	_show_auto_aim_state()
 	quit_button.visible = GameState.can_quit()
 	if Run.active:
-		_adapt_to_run()
+		# A run has no way back to try a room again.
+		%RestartButton.hide()
+	Run.upgrades_changed.connect(_show_upgrades)
+	Settings.tuning_changed.connect(_show_upgrades)
+	_show_upgrades()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
 	floating_stick_button.visible = adjust_button.visible
@@ -44,16 +48,15 @@ func _ready() -> void:
 	_show_floating_stick_state()
 
 
-## A run has no way back to try a room again; and here he sees what he has.
-func _adapt_to_run() -> void:
-	%RestartButton.hide()
-	Run.upgrades_changed.connect(_show_upgrades)
-	_show_upgrades()
-
-
+## The upgrades of the run, and the ones left on in the Developer menu.
 func _show_upgrades() -> void:
-	upgrades_label.visible = not Run.state.upgrades.is_empty()
-	upgrades_label.text = ", ".join(Run.state.upgrades.map(func(id): return Upgrades.ALL[id].name))
+	var lines: Array[String] = []
+	if Run.active and Run.state.upgrades:
+		lines.append(Upgrades.names(Run.state.upgrades))
+	if Run.tested():
+		lines.append("Developer: " + Upgrades.names(Run.tested()))
+	upgrades_label.visible = not lines.is_empty()
+	upgrades_label.text = "\n".join(lines)
 
 
 func _show_floating_stick_state() -> void:

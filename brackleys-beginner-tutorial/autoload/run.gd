@@ -5,13 +5,16 @@ extends Node
 ## - The room gives its prize and opens two doors; enter() goes through one of them.
 ## - He dies, or gets to the flag of the last room: finish(), and run_panel.gd shows how it went.
 ## The run is saved on arriving at each room, so closing the game loses at most that room.
-## The coins are the score of GameState. Outside a run, `active` is false and nothing of this has any effect.
+## The coins are the score of GameState. Outside a run, `active` is false and nothing of this has any effect,
+## but for the upgrades switched on in the Developer menu.
 
 signal upgrades_changed
 ## The knight gets health back.
 signal healed(amount: int)
 
 const PATH := "user://run.cfg"
+## Settings.tuning[TEST_KEY + id]: an upgrade switched on in the Developer menu.
+const TEST_KEY := "upgrade/"
 const GAME := "res://game/game.tscn"
 ## With the last one, which is always Rooms.FINAL.
 const ROOMS := 9
@@ -207,8 +210,14 @@ func _pick(odds: Dictionary) -> Variant:
 
 # --- what he has -------------------------------------------------------------
 
+## In this run, or switched on in the Developer menu, which counts in the levels and sandboxes too.
 func has(upgrade: StringName) -> bool:
-	return active and String(upgrade) in state.upgrades
+	return Settings.tuning.has(TEST_KEY + upgrade) or active and String(upgrade) in state.upgrades
+
+
+## The ones switched on in the Developer menu (tab Upgrades).
+func tested() -> Array:
+	return Upgrades.ALL.keys().filter(func(id: String): return Settings.tuning.has(TEST_KEY + id))
 
 
 func add_upgrade(id: String) -> void:

@@ -86,6 +86,7 @@ func _run() -> void:
 	await _scenario("options sliders change bus volumes", _test_volume)
 	await _scenario("developer menu changes the movement live", _test_developer)
 	await _scenario("developer menu changes the spells live", _test_developer_combat)
+	await _scenario("developer menu switches the upgrades on, one by one", _test_developer_upgrades)
 	await _scenario("developer menu shows the fps counter", _test_developer_fps)
 	await _scenario("warmup covers every sound effect in use", _test_warmup)
 	await _scenario("the drawing of a burst fills its area and no more", _test_burst_drawing)
@@ -1553,6 +1554,41 @@ func _test_cone_drawing() -> void:
 		root.add_child(drawing)
 		await _frames(ceili(drawing.frame_count() * 2) + 2)
 		_check(not is_instance_valid(drawing), "goes away")
+
+
+func _test_developer_upgrades() -> void:
+	await _load(GAME)
+	var settings := root.get_node("Settings")
+	var menu := current_scene.get_node("PauseMenu")
+	var dev: Control = menu.get_node("%DeveloperMenu")
+	var fire := _player().get_node("FireCaster")
+	await _tap_action("pause")
+	menu.get_node("CenterContainer/VBoxContainer/DeveloperButton").pressed.emit()
+	dev.get_node("%UpgradesTab").pressed.emit()
+	var ids: Array = load("res://run/upgrades.gd").ALL.keys()
+	_check(not dev.has_node("Scroll/Rows/upgrade_heart") and not dev.has_node("Scroll/Rows/upgrade_harvest"), "none about health")
+	ids = ids.filter(func(id): return not id in ["heart", "harvest"])
+	_check(ids.size() == 10, "10 upgrades")
+	for id: String in ids:
+		var row: Control = dev.get_node("Scroll/Rows/upgrade_" + id)
+		var check: CheckBox = row.get_node("Check")
+		_check(row.visible and not check.button_pressed and not run.has(id), "%s off" % id)
+		check.button_pressed = true
+		var on := ids.filter(func(other): return run.has(other))
+		_check(on.size() == 1 and on[0] == id, "only %s on (%s)" % [id, on])
+		_check(row.get_node("Value").text == "On", "it says so")
+		if id == "big_blast":
+			_check(is_equal_approx(fire.current_spell().radius, 18.0 * 1.3), "works outside a run")
+			_check(dev._sliders["fire/radius"].value == 18.0, "without changing the slider")
+			_check(menu.upgrades_label.visible and "Explos" in menu.upgrades_label.text, "the pause menu reminds of it")
+		check.button_pressed = false
+	_check(settings.tuning.is_empty() and fire.current_spell().radius == 18.0, "all off")
+	dev.get_node("Scroll/Rows/upgrade_gale/Check").button_pressed = true
+	dev.get_node("Header/ResetButton").pressed.emit()
+	_check(settings.tuning.is_empty() and not menu.upgrades_label.visible, "Reset Tab turns them off")
+	dev.get_node("%MovementTab").pressed.emit()
+	dev.get_node("Header/BackButton").pressed.emit()
+	await _tap_action("pause")
 
 
 func _test_developer_fps() -> void:
