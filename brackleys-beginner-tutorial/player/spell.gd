@@ -179,6 +179,7 @@ func apply_tuning() -> void:
 			set(property, value > 0.0)
 		else:
 			set(property, value)
+	Run.improve_spell(self)
 
 
 ## What the aim preview shows of a cast from `from` toward `way`:
@@ -231,6 +232,8 @@ func _burst_at(center: Vector2, direct: Node) -> void:
 		elif _reaches(center, offset, size):
 			hits += 1
 			_affect_enemy(enemy, signf(offset.x), offset.length() / size)
+	if charge == 0.0:
+		get_tree().call_group("spell_caster", "count_hits", hits)
 	Debug.event("spell", "burst at %s radius %.0f charge %.2f hit %d" % [
 		center.round(), size, charge, hits])
 

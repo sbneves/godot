@@ -1,7 +1,8 @@
 extends VBoxContainer
 ## Pause > Developer: a slider for every movement value of the knight
 ## (PlayerStats, tab Movement) and for the main values of each spell (Spell, tab
-## Combat) and of each kind of enemy (Enemy, tab Enemies), applied at once. Changes live in `Settings.tuning` on top of
+## Combat) and of each kind of enemy (Enemy, tab Enemies), applied at once. The tab Upgrades
+## switches on the upgrades of the roguelite, one by one. Changes live in `Settings.tuning` on top of
 ## player/knight.tres and of the scenes of the spells and enemies, and are saved with the other
 ## settings; those files never change. A changed value is shown in yellow and listed at the bottom,
 ## so one screenshot is enough to pass the numbers on.
@@ -59,6 +60,9 @@ const COMBAT_ROWS := [
 	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
 	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],
 	["fire/breaks_attacks", "Breaks attacks", "Off: only the wind does", 0.0, 1.0, 1.0, ON_OFF],
+	["fire/uses_charges", "Charges", "Test: a charged cast uses one", 0.0, 1.0, 1.0, ON_OFF],
+	["fire/max_charges", "How many charges", "Only with Charges on", 1.0, 6.0, 1.0, ""],
+	["fire/hits_per_charge", "Hits per charge", "Quick fire hits or wind slams", 1.0, 12.0, 1.0, ""],
 	"Wind",
 	["wind/length", "Min cone length", "Quick tap", 12.0, 200.0, 1.0, "px"],
 	["wind/charged_length", "Max cone length", "Full charge", 12.0, 200.0, 1.0, "px"],
@@ -98,7 +102,10 @@ const ENEMY_ROWS := [
 	["fire_stagger", "Fire delay", "Stops before coming again", 0.0, 1.0, 0.01, "s"],
 ]
 
-enum Tab { MOVEMENT, COMBAT, ENEMIES }
+enum Tab { MOVEMENT, COMBAT, ENEMIES, UPGRADES }
+
+const UPGRADE_HINT_SIZE := 16
+const UPGRADE_TEXT_WIDTH := 740.0
 
 ## Survives reloading the level, like the open page in pause_menu.gd.
 static var _tab := Tab.MOVEMENT
@@ -108,8 +115,8 @@ var _sliders := {}
 var _values := {}
 var _resets := {}
 ## Rows and section titles of each tab.
-var _nodes := {Tab.MOVEMENT: [], Tab.COMBAT: [], Tab.ENEMIES: []}
-var _rows_of := {Tab.MOVEMENT: ROWS, Tab.COMBAT: COMBAT_ROWS, Tab.ENEMIES: _enemy_rows()}
+var _nodes := {Tab.MOVEMENT: [], Tab.COMBAT: [], Tab.ENEMIES: [], Tab.UPGRADES: []}
+var _rows_of := {Tab.MOVEMENT: ROWS, Tab.COMBAT: COMBAT_ROWS, Tab.ENEMIES: _enemy_rows(), Tab.UPGRADES: _upgrade_rows()}
 ## "slime/wind_push" -> the value in its scene.
 var _enemy_defaults := {}
 
@@ -120,6 +127,7 @@ var _enemy_defaults := {}
 @onready var _movement_tab: Button = %MovementTab
 @onready var _combat_tab: Button = %CombatTab
 @onready var _enemies_tab: Button = %EnemiesTab
+@onready var _upgrades_tab: Button = %UpgradesTab
 @onready var _fps_button: Button = %FpsButton
 @onready var _scroll: ScrollContainer = $Scroll
 @onready var _jump_info: Label = %JumpInfo
@@ -134,6 +142,7 @@ func _ready() -> void:
 	_movement_tab.pressed.connect(_show_tab.bind(Tab.MOVEMENT))
 	_combat_tab.pressed.connect(_show_tab.bind(Tab.COMBAT))
 	_enemies_tab.pressed.connect(_show_tab.bind(Tab.ENEMIES))
+	_upgrades_tab.pressed.connect(_show_tab.bind(Tab.UPGRADES))
 	play_button.pressed.connect(play_pressed.emit)
 	%BackButton.pressed.connect(back_pressed.emit)
 	%ResetButton.pressed.connect(_reset_tab)
@@ -169,6 +178,15 @@ static func _enemy_rows() -> Array:
 	return rows
 
 
+## A switch for each upgrade of the roguelite, to try it anywhere, without a run (Run.has()).
+static func _upgrade_rows() -> Array:
+	var rows := ["Upgrades"]
+	for id: String in Upgrades.ALL:
+		if not id in Upgrades.LIFE:
+			rows.append([Run.TEST_KEY + id, Upgrades.ALL[id].name, Upgrades.ALL[id].text, 0.0, 1.0, 1.0, ON_OFF])
+	return rows
+
+
 func _read_enemy_defaults() -> void:
 	for enemy: String in ENEMIES:
 		var node: Node = load(ENEMIES[enemy]).instantiate()
@@ -182,6 +200,7 @@ func _show_tab(tab: Tab) -> void:
 	_movement_tab.set_pressed_no_signal(tab == Tab.MOVEMENT)
 	_combat_tab.set_pressed_no_signal(tab == Tab.COMBAT)
 	_enemies_tab.set_pressed_no_signal(tab == Tab.ENEMIES)
+	_upgrades_tab.set_pressed_no_signal(tab == Tab.UPGRADES)
 	for other: Tab in _nodes:
 		for node: Control in _nodes[other]:
 			node.visible = other == tab
@@ -210,6 +229,9 @@ func _add_row(property: String, label: String, hint: String, low: float, high: f
 	slider.value_changed.connect(_on_slider_changed.bind(property))
 	row.get_node("Less").pressed.connect(func(): slider.value -= step)
 	row.get_node("More").pressed.connect(func(): slider.value += step)
+	if property.begins_with(Run.TEST_KEY):
+		row.get_node("Text").custom_minimum_size.x = UPGRADE_TEXT_WIDTH  # the boxes in one column
+		row.get_node("Text/Hint").add_theme_font_size_override("font_size", UPGRADE_HINT_SIZE)
 	if unit == ON_OFF:
 		# In the place of the slider, which keeps the value.
 		for part: Control in [slider, row.get_node("Less"), row.get_node("More")]:
@@ -233,7 +255,7 @@ func refresh() -> void:
 		return
 	var changed: Array[String] = []
 	var section := ""
-	for row in ROWS + COMBAT_ROWS + _rows_of[Tab.ENEMIES]:
+	for row in ROWS + COMBAT_ROWS + _rows_of[Tab.ENEMIES] + _rows_of[Tab.UPGRADES]:
 		if row is String:
 			section = row
 			continue
@@ -263,6 +285,11 @@ func refresh() -> void:
 		Tab.ENEMIES:
 			_jump_info.text = "On top of the strength of each spell (tab Combat)"
 			_jump_info.modulate = Color.WHITE
+		Tab.UPGRADES:
+			_jump_info.text = "On here = on in every level and sandbox, until you turn it off"
+			if Run.active and Run.state.upgrades:
+				_jump_info.text = "This run already has: " + Upgrades.names(Run.state.upgrades)
+			_jump_info.modulate = Color.WHITE
 
 
 func _show_jump_info(player: Player) -> void:
@@ -291,16 +318,21 @@ func _show_combat_info() -> void:
 ## The number of a row in use now or, with `default`, the one it has without
 ## changes. Of a Vector2 (a push), the sideways part.
 func _value(property: String, default: bool) -> float:
+	# Not from the spell in use: the upgrades are on top of it.
+	if not default and Settings.tuning.has(property):
+		return Settings.tuning[property]
 	if property in _enemy_defaults:
-		return _enemy_defaults[property] if default else Settings.tuning.get(property, _enemy_defaults[property])
+		return _enemy_defaults[property]
+	if property.begins_with(Run.TEST_KEY):
+		return 0.0
 	var source: Object
 	var parts := property.split("/")
 	if parts.size() == 1:
-		source = _player().base_stats if default else _player().stats
+		source = _player().base_stats
 	else:
 		for caster in get_tree().get_nodes_in_group("spell_caster"):
 			if caster.base_spell.tuning_name == parts[0]:
-				source = caster.base_spell if default else caster.current_spell()
+				source = caster.base_spell
 	var value = source.get(parts[-1])
 	return value.x if value is Vector2 else float(value)
 

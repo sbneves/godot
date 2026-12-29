@@ -140,7 +140,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 - O osso (`enemies/bones/bone_shot.gd`) está no grupo `enemy_projectiles` e tem `deflect(way)`: rebatido, voa reto, não fere mais o cavaleiro e tira 2 do primeiro inimigo que tocar. Todo projétil inimigo novo deve ter os dois, porque é o que o vento procura.
 - **Desenhos**: corpos em `tools/spell_fx/foe_bodies.mjs` (uma linha por animação: andando, avisando, atacando, ferido), osso, mordida e fumaça em `foe_fx.mjs`; `render.mjs` gera os `.png`. A morte em gosma é a do slime (`GooEnemy`), com as cores e o rosto de cada um (`GOOS` em `slime_death.mjs`, `Goo.SHEETS` no jogo). As cores dos olhos, que brilham no escuro, existem também em `components/flash.gdshader` (`SHINING`; há um teste).
 - Sons: `tools/make_enemy_sounds.py`.
-- **Sandbox de combate**: o botão "Enemies: Mix" na pausa troca o tipo que aparece (Mix, Slime, Maw, Bones, Tar, Wraith) e some nas fases. Aparecem no máximo 5 dos que atacam ao mesmo tempo (`max_hunters`).
+- **Sandbox de combate**: o botão "Enemies: Mix" na pausa troca o tipo que aparece (Mix, Slime, Maw, Bones, Tar, Wraith) e some nas fases. Aparecem no máximo 5 dos que atacam ao mesmo tempo (`max_hunters`). Ao lado, "Infinite Health: Off/On" (pedido do dono): os golpes jogam o cavaleiro como sempre, mas não tiram vida. Desligado por padrão, vale até fechar o jogo e só nessa sandbox (`EnemySpawner.infinite_health`).
 
 ## Fase 1 e chegada
 
@@ -215,6 +215,18 @@ Medidas: escalada entre paredes a 3 tiles uma da outra (com 4, um toque lento qu
     À esquerda do início fica a **coluna do vento** (pedido do dono): duas paredes a 3 tiles uma da outra, de 2 a 14 tiles de altura, para subir de uma à outra com o vento rápido. Medido: dá com um tiro a cada 0,3 a 0,4 s, uns 60 graus para baixo, trocando de parede; mais devagar que isso, ou com 5 tiles entre elas, ele cai (o teste "quick wind climbs between the two walls" a sobe). O dono achou isso difícil demais no toque; com a mira automática nas paredes basta tocar no botão até uns 0,25 s depois de chegar a cada parede.
 - Na sandbox de combate, os tiles de ponte com alternativa 1 (camada `Bridges`, invisível) são plataformas de mão única. As prateleiras que se veem são pintadas a partir de `SHELVES` em `training.py`: mude os dois (há um teste).
 - Os lampiões da sandbox de movimento estão em `LAMPS` (`training.py`) e nos nós `Lamp` da cena, como na fase 3.
+
+## Protótipo roguelite
+
+- Escolha do dono: testar um **roguelite de salas feitas à mão** antes de decidir a estrutura do jogo. É um teste: se não convencer, as salas voltam a ser fases. Avança se, depois de 5 partidas, ele quiser jogar a sexta. A estrutura é escolha dele; **upgrades, preços, cargas e o resto são propostas do Claude**, fáceis de mudar.
+- Menu inicial > "Roguelite (prototype)": "New Run" e, com uma partida pela metade, "Continue: room N". As fases não mudam: tudo está em `run/` e no autoload `Run` (`autoload/run.gd`), e `Run.has()` é falso fora de uma partida (menos para os ligados no menu Developer).
+- **Partida**: 9 salas; a última é sempre o Trono. As outras são sorteadas de 16, sem repetir, mais fáceis no começo (`STAGES`). A morte termina a partida. Sair pelo menu guarda a sala, com a vida e as moedas da entrada dela (`user://run.cfg`).
+- **Salas** (`run/rooms.gd`): cada uma é um trecho de uma fase, recortado na hora por `Room.cut()`, sem cena nova. **Se o mapa de uma fase mudar, as salas dela mudam junto**: rode os testes "roguelite: ...". Nas de combate, o prêmio só abre sem inimigos; nas outras, basta chegar. Uma onda nova espera até 2 s se ele estiver em cima do lugar dela.
+- **Portas** (`run/room_door.gd`): a cor e o texto dizem o tipo da próxima sala e o prêmio. Entra-se **parando em frente a ela por 0,7 s**, porque não há botão para isso no toque.
+- **Moedas**: 1 por inimigo, 12 como prêmio, mais as da sala. Servem para a loja (salas 4 e 7: upgrade 15, vida 8) e para trocar as opções (4). Os preços estão no alto de `run.gd`.
+- **Upgrades** (`run/upgrades.gd`): 12, só da partida, todos com os números no mesmo arquivo. **Aba Upgrades do menu Developer** (pedido do dono): uma caixa para ligar cada um em qualquer fase ou sandbox, menos os de vida (`Upgrades.LIFE`). Ficam em `Settings.tuning` (`upgrade/<id>`), salvos no aparelho, e a pausa lembra os que estão ligados. Um upgrade novo aparece lá sozinho.
+- **Cargas do ataque carregado**: teste **desligado por padrão**, em Developer > Combat ("Charges", "How many charges", "Hits per charge"). Ligado, o fogo carregado gasta uma carga, e acertos rápidos ou batidas do vento as devolvem. O vento nunca gasta.
+- Nesta etapa não há arte, som nem inimigo novo: portas, prêmios e ícones são provisórios, desenhados por código.
 
 ## Observações
 

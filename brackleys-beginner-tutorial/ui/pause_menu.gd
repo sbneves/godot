@@ -11,9 +11,12 @@ const DIM_DEVELOPER := 0.88
 
 @onready var dim: ColorRect = $Dim
 @onready var resume_button: Button = %ResumeButton
-## Only in the combat sandbox: which enemies come.
+## Only in the combat sandbox: which enemies come, and whether they take health from him.
+@onready var sandbox_row: Control = %SandboxRow
+@onready var infinite_health_button: Button = %InfiniteHealthButton
 @onready var enemies_button: Button = %EnemiesButton
 @onready var quit_button: Button = %QuitButton
+@onready var upgrades_label: Label = %UpgradesLabel
 @onready var main_box: Control = $CenterContainer/VBoxContainer
 @onready var options_box: Control = %OptionsBox
 @onready var developer_menu: Control = %DeveloperMenu
@@ -29,16 +32,34 @@ const DIM_DEVELOPER := 0.88
 
 func _ready() -> void:
 	hide()
+	infinite_health_button.toggled.connect(_on_infinite_health_toggled)
 	auto_aim_button.toggled.connect(Settings.set_fire_auto_aim)
 	Settings.fire_auto_aim_changed.connect(_show_auto_aim_state)
 	_show_auto_aim_state()
 	quit_button.visible = GameState.can_quit()
+	if Run.active:
+		# A run has no way back to try a room again.
+		%RestartButton.hide()
+	Run.upgrades_changed.connect(_show_upgrades)
+	Settings.tuning_changed.connect(_show_upgrades)
+	_show_upgrades()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
 	floating_stick_button.visible = adjust_button.visible
 	floating_stick_button.toggled.connect(Settings.set_floating_stick)
 	Settings.floating_stick_changed.connect(_show_floating_stick_state)
 	_show_floating_stick_state()
+
+
+## The upgrades of the run, and the ones left on in the Developer menu.
+func _show_upgrades() -> void:
+	var lines: Array[String] = []
+	if Run.active and Run.state.upgrades:
+		lines.append(Upgrades.names(Run.state.upgrades))
+	if Run.tested():
+		lines.append("Developer: " + Upgrades.names(Run.tested()))
+	upgrades_label.visible = not lines.is_empty()
+	upgrades_label.text = "\n".join(lines)
 
 
 func _show_floating_stick_state() -> void:
@@ -90,13 +111,20 @@ func _enemy_spawner() -> EnemySpawner:
 
 func _show_enemies_choice() -> void:
 	var spawner := _enemy_spawner()
-	enemies_button.visible = spawner != null
+	sandbox_row.visible = spawner != null
 	if spawner:
+		infinite_health_button.set_pressed_no_signal(EnemySpawner.infinite_health)
+		infinite_health_button.text = "Infinite Health: %s" % ("On" if EnemySpawner.infinite_health else "Off")
 		enemies_button.text = "Enemies: %s" % spawner.choice_name()
 
 
 func _on_enemies_button_pressed() -> void:
 	_enemy_spawner().next_choice()
+	_show_enemies_choice()
+
+
+func _on_infinite_health_toggled(on: bool) -> void:
+	_enemy_spawner().set_infinite_health(on)
 	_show_enemies_choice()
 
 

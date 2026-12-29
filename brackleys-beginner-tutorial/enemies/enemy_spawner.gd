@@ -27,6 +27,10 @@ const MIX := -1
 ## stays the same after a death.
 static var choice := MIX
 
+## The blows throw the knight as always, but take no health (Player.take_damage()). Chosen in the pause
+## menu too; it only counts where there is a spawner.
+static var infinite_health := false
+
 var _alive := 0
 var _hunters := 0
 ## Every kind once in random order, then again.
@@ -58,6 +62,15 @@ func next_choice() -> void:
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		enemy.queue_free()
 	spawn.call_deferred()
+
+
+## Turned on, he also gets back what he had lost.
+func set_infinite_health(on: bool) -> void:
+	infinite_health = on
+	Debug.event("spawner", "infinite health %s" % ("on" if on else "off"))
+	if on:
+		var player := get_tree().get_first_node_in_group("player") as Player
+		player.heal(player.stats.max_health)
 
 
 func _title(scene: PackedScene) -> String:

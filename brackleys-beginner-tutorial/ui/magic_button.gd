@@ -30,6 +30,7 @@ const CROSSHAIR_RADIUS := 17.0
 ## The arc that fills up with the charge, just inside the button's border.
 const CHARGE_RADIUS := 64.0
 const CHARGE_WIDTH := 8.0
+const CHARGES_RADIUS := 92.0
 ## The button fades a little while aiming, so the disc stands out.
 const AIMING_ALPHA := 0.6
 
@@ -37,6 +38,8 @@ const AIMING_ALPHA := 0.6
 @onready var crosshair: Node2D = $Crosshair
 
 var _finger := -1
+## Charges left and the part of the next one, as last drawn (-1 = not used).
+var _charges_drawn := -1.0
 var _aiming := false
 var _direction := Vector2.ZERO
 ## Distance from the center at which the finger counts as out of the button.
@@ -57,17 +60,35 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _finger != -1:
-		queue_redraw()  # the charge
+	var caster := _caster()
+	var charges: float = caster.charges + caster.charge_progress() if caster and caster.uses_charges() else -1.0
+	if _finger != -1 or charges != _charges_drawn:
+		_charges_drawn = charges
+		queue_redraw()
 
 
 func _draw() -> void:
+	if _charges_drawn >= 0.0:
+		_draw_charges(_caster())
 	var caster := _caster() if _finger != -1 else null
 	if caster == null or caster.charge() == 0.0:
 		return
 	var amount: float = caster.charge()
 	draw_arc(texture_normal.get_size() / 2.0, CHARGE_RADIUS, -PI / 2.0, -PI / 2.0 + TAU * amount, 64,
 		Color.WHITE if amount == 1.0 else aim_color, CHARGE_WIDTH, true)
+
+
+## A dot for each charge, over the button; the next one to come back fills up.
+func _draw_charges(caster: Node) -> void:
+	var middle := texture_normal.get_size() / 2.0
+	for i: int in caster.max_charges():
+		var angle: float = -PI / 2.0 + (i - (caster.max_charges() - 1) / 2.0) * 0.36
+		var at := middle + Vector2.from_angle(angle) * CHARGES_RADIUS
+		draw_circle(at, 11.0, Color(0.0, 0.0, 0.0, 0.6), true, -1.0, true)
+		var full := clampf(_charges_drawn - i, 0.0, 1.0)
+		if full > 0.0:
+			draw_circle(at, 8.0 * sqrt(full), aim_color if full == 1.0 else Color(aim_color, 0.5), true, -1.0, true)
+		draw_arc(at, 10.0, 0.0, TAU, 24, Color(aim_color, 0.8), 2.0, true)
 
 
 func _input(event: InputEvent) -> void:

@@ -12,6 +12,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
   impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
   warmup.gd        Warmup: na Web, prepara shaders e sons atrás do menu, para o jogo não travar no primeiro uso
+  run.gd           Run: a partida do protótipo roguelite (sala, prêmios, upgrades, moedas, salvamento)
   settings.gd      Settings: volumes, layout dos controles de toque e ajustes do Developer (salvos)
 components/  peças reutilizáveis por qualquer cena
   hitbox.gd        HitBox: área que causa dano em quem encosta
@@ -64,6 +65,13 @@ player/      o cavaleiro (hoje desenhado como um personagem encapuzado)
   spell_blast.gd   a explosão do fogo (só o visual): toca os quadros de assets/sprites/fire_burst.png
   wind_cone.gd, wind_splash.gd   o cone do vento e o ar que se espalha no chão ou na parede (só o visual)
 ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
+run/         protótipo roguelite: salas recortadas das fases
+  rooms.gd         Rooms: a lista de salas (trecho da fase, inimigos, entrada e saída)
+  upgrades.gd      Upgrades: a lista de upgrades e todos os números deles
+  room.gd          Room: recorta a fase, fecha as pontas, cria inimigos, prêmio e portas
+  room_prize.gd, room_door.gd   o prêmio e a porta (desenhos provisórios)
+  run_hud.gd, run_panel.gd      moedas e número da sala; telas de upgrade, loja e fim
+  embers.gd        Embers: as chamas no chão do upgrade "Brasa viva"
 tests/       testes headless (fora da exportação)
 ```
 
@@ -108,7 +116,25 @@ tests/       testes headless (fora da exportação)
 - **Habilidades**: ficam em nós filhos do Player (como o `FireCaster`) e
   perguntam `player.can_act()` antes de agir.
 
+- **Partida (roguelite)**: `Run` escolhe a sala e chama `GameState.start_room()`,
+  que carrega a fase de onde ela vem. Antes de a fase entrar na árvore, o
+  `game.gd` chama `Room.cut()`, que tira o que está fora do trecho. Upgrades são
+  perguntas `Run.has(&"id")` no lugar onde agem. Fora de uma partida
+  `Run.has()` é falso, então as fases não mudam, a não ser que o upgrade esteja
+  ligado na aba Upgrades do menu Developer.
+
 ## Receitas
+
+### Nova sala do roguelite
+Uma linha em `Rooms.ALL` (`run/rooms.gd`): fase, colunas `from` e `to`, tipo,
+nome, entrada (`start`), saída (`exit`) e, se tiver luta, os grupos de inimigos
+em ondas. Precisa caber entre duas paredes e poder ser atravessada só com o
+vento. Os testes "roguelite: every room..." conferem.
+
+### Novo upgrade
+Uma linha em `Upgrades.ALL` e os números logo abaixo dela; o efeito fica onde a
+coisa acontece, com `if Run.has(&"id")`. Acrescente-o ao teste "every upgrade
+has its effect".
 
 ### Nova fase
 1. Duplique `levels/level_01.tscn` como `levels/level_06.tscn` e troque o nome
