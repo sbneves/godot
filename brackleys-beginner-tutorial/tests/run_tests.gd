@@ -152,6 +152,7 @@ func _run() -> void:
 	await _scenario("checkpoint: the tutorial's open gates stay open", _test_checkpoint_gate)
 	await _scenario("combat sandbox: closed box, a slime every 3 s", _test_sandbox_combat)
 	await _scenario("combat sandbox: the pause menu chooses the enemies", _test_enemy_choice)
+	await _scenario("combat sandbox: infinite health, only there", _test_infinite_health)
 	await _scenario("new enemies: the sheets have every drawing and shining eyes", _test_foe_sheets)
 	await _scenario("maw: warns, bites who stays, misses who leaves", _test_maw)
 	await _scenario("maw: doesn't leave its platform", _test_maw_ledge)
@@ -337,7 +338,7 @@ func _test_enemy_choice() -> void:
 	_check(spawner._hunters == 5, "5 attackers at most (%d)" % spawner._hunters)
 	await _back_to_test_level()
 	await _tap_action("pause")
-	_check(not current_scene.get_node("PauseMenu").enemies_button.visible, "no button in the levels")
+	_check(not current_scene.get_node("PauseMenu").sandbox_row.visible, "no button in the levels")
 	await _tap_action("pause")
 
 
@@ -591,6 +592,39 @@ func _test_foes_hit() -> void:
 		var id := foe.get_instance_id()
 		_check(await _wait_until(func(): return not is_instance_id_valid(id), 240), "%s: gone" % kind)
 		await _frames(20)
+
+
+func _test_infinite_health() -> void:
+	await _start(SANDBOX_COMBAT)
+	var player := _player()
+	player.take_damage(2)
+	_check(player.health == 3, "off by default")
+	var menu := current_scene.get_node("PauseMenu")
+	await _tap_action("pause")
+	var button: Button = menu.get_node("%InfiniteHealthButton")
+	_check(button.is_visible_in_tree() and button.text == "Infinite Health: Off", "in the pause menu")
+	button.button_pressed = true
+	_check(button.text == "Infinite Health: On" and player.health == 5, "on, and healed")
+	await _tap_action("pause")
+	await _wait_until(func(): return not player.is_invulnerable(), 300)
+	player.take_damage(99)
+	_check(player.health == 5 and player.player_state == player.PlayerState.DAMAGE, "hit, but no health lost")
+	# Elsewhere it does nothing.
+	await _back_to_test_level()
+	_player().take_damage(1)
+	_check(_player().health == 4, "not in a level")
+	await _tap_action("pause")
+	_check(not current_scene.get_node("PauseMenu").get_node("%InfiniteHealthButton").is_visible_in_tree(), "nor in its menu")
+	await _tap_action("pause")
+	await _start(SANDBOX_COMBAT)
+	await _tap_action("pause")
+	button = current_scene.get_node("PauseMenu").get_node("%InfiniteHealthButton")
+	_check(button.button_pressed, "still on when he comes back")
+	button.button_pressed = false
+	await _tap_action("pause")
+	_player().take_damage(1)
+	_check(_player().health == 4, "off again")
+	await _back_to_test_level()
 
 
 func _test_sandbox_movement() -> void:

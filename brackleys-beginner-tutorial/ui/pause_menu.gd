@@ -11,7 +11,9 @@ const DIM_DEVELOPER := 0.88
 
 @onready var dim: ColorRect = $Dim
 @onready var resume_button: Button = %ResumeButton
-## Only in the combat sandbox: which enemies come.
+## Only in the combat sandbox: which enemies come, and whether they take health from him.
+@onready var sandbox_row: Control = %SandboxRow
+@onready var infinite_health_button: Button = %InfiniteHealthButton
 @onready var enemies_button: Button = %EnemiesButton
 @onready var quit_button: Button = %QuitButton
 @onready var upgrades_label: Label = %UpgradesLabel
@@ -30,6 +32,7 @@ const DIM_DEVELOPER := 0.88
 
 func _ready() -> void:
 	hide()
+	infinite_health_button.toggled.connect(_on_infinite_health_toggled)
 	auto_aim_button.toggled.connect(Settings.set_fire_auto_aim)
 	Settings.fire_auto_aim_changed.connect(_show_auto_aim_state)
 	_show_auto_aim_state()
@@ -108,13 +111,20 @@ func _enemy_spawner() -> EnemySpawner:
 
 func _show_enemies_choice() -> void:
 	var spawner := _enemy_spawner()
-	enemies_button.visible = spawner != null
+	sandbox_row.visible = spawner != null
 	if spawner:
+		infinite_health_button.set_pressed_no_signal(EnemySpawner.infinite_health)
+		infinite_health_button.text = "Infinite Health: %s" % ("On" if EnemySpawner.infinite_health else "Off")
 		enemies_button.text = "Enemies: %s" % spawner.choice_name()
 
 
 func _on_enemies_button_pressed() -> void:
 	_enemy_spawner().next_choice()
+	_show_enemies_choice()
+
+
+func _on_infinite_health_toggled(on: bool) -> void:
+	_enemy_spawner().set_infinite_health(on)
 	_show_enemies_choice()
 
 

@@ -238,6 +238,8 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 		return
 	if is_invulnerable() and not is_fall:
 		return
+	if EnemySpawner.infinite_health and get_tree().has_group("enemy_spawner"):
+		dmg = 0
 	var new_health: int = max(health - dmg, 0)
 	Debug.event("player", "took %d damage from %s hp %d -> %d" % [
 		dmg, source.name if source else "?", health, new_health])

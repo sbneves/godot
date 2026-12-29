@@ -140,7 +140,7 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 - O osso (`enemies/bones/bone_shot.gd`) está no grupo `enemy_projectiles` e tem `deflect(way)`: rebatido, voa reto, não fere mais o cavaleiro e tira 2 do primeiro inimigo que tocar. Todo projétil inimigo novo deve ter os dois, porque é o que o vento procura.
 - **Desenhos**: corpos em `tools/spell_fx/foe_bodies.mjs` (uma linha por animação: andando, avisando, atacando, ferido), osso, mordida e fumaça em `foe_fx.mjs`; `render.mjs` gera os `.png`. A morte em gosma é a do slime (`GooEnemy`), com as cores e o rosto de cada um (`GOOS` em `slime_death.mjs`, `Goo.SHEETS` no jogo). As cores dos olhos, que brilham no escuro, existem também em `components/flash.gdshader` (`SHINING`; há um teste).
 - Sons: `tools/make_enemy_sounds.py`.
-- **Sandbox de combate**: o botão "Enemies: Mix" na pausa troca o tipo que aparece (Mix, Slime, Maw, Bones, Tar, Wraith) e some nas fases. Aparecem no máximo 5 dos que atacam ao mesmo tempo (`max_hunters`).
+- **Sandbox de combate**: o botão "Enemies: Mix" na pausa troca o tipo que aparece (Mix, Slime, Maw, Bones, Tar, Wraith) e some nas fases. Aparecem no máximo 5 dos que atacam ao mesmo tempo (`max_hunters`). Ao lado, "Infinite Health: Off/On" (pedido do dono): os golpes jogam o cavaleiro como sempre, mas não tiram vida. Desligado por padrão, vale até fechar o jogo e só nessa sandbox (`EnemySpawner.infinite_health`).
 
 ## Fase 1 e chegada
 
