@@ -216,6 +216,18 @@ Medidas: escalada entre paredes a 3 tiles uma da outra (com 4, um toque lento qu
 - Na sandbox de combate, os tiles de ponte com alternativa 1 (camada `Bridges`, invisível) são plataformas de mão única. As prateleiras que se veem são pintadas a partir de `SHELVES` em `training.py`: mude os dois (há um teste).
 - Os lampiões da sandbox de movimento estão em `LAMPS` (`training.py`) e nos nós `Lamp` da cena, como na fase 3.
 
+## Protótipo roguelite
+
+- Escolha do dono: testar um **roguelite de salas feitas à mão** antes de decidir a estrutura do jogo. É um teste: se não convencer, as salas voltam a ser fases. Avança se, depois de 5 partidas, ele quiser jogar a sexta. A estrutura é escolha dele; **upgrades, preços, cargas e o resto são propostas do Claude**, fáceis de mudar.
+- Menu inicial > "Roguelite (prototype)": "New Run" e, com uma partida pela metade, "Continue: room N". As fases não mudam: tudo está em `run/` e no autoload `Run` (`autoload/run.gd`), e `Run.has()` é falso fora de uma partida.
+- **Partida**: 9 salas; a última é sempre o Trono. As outras são sorteadas de 16, sem repetir, mais fáceis no começo (`STAGES`). A morte termina a partida. Sair pelo menu guarda a sala, com a vida e as moedas da entrada dela (`user://run.cfg`).
+- **Salas** (`run/rooms.gd`): cada uma é um trecho de uma fase, recortado na hora por `Room.cut()`, sem cena nova. **Se o mapa de uma fase mudar, as salas dela mudam junto**: rode os testes "roguelite: ...". Nas de combate, o prêmio só abre sem inimigos; nas outras, basta chegar. Uma onda nova espera até 2 s se ele estiver em cima do lugar dela.
+- **Portas** (`run/room_door.gd`): a cor e o texto dizem o tipo da próxima sala e o prêmio. Entra-se **parando em frente a ela por 0,7 s**, porque não há botão para isso no toque.
+- **Moedas**: 1 por inimigo, 12 como prêmio, mais as da sala. Servem para a loja (salas 4 e 7: upgrade 15, vida 8) e para trocar as opções (4). Os preços estão no alto de `run.gd`.
+- **Upgrades** (`run/upgrades.gd`): 12, só da partida, todos com os números no mesmo arquivo.
+- **Cargas do ataque carregado**: teste **desligado por padrão**, em Developer > Combat ("Charges", "How many charges", "Hits per charge"). Ligado, o fogo carregado gasta uma carga, e acertos rápidos ou batidas do vento as devolvem. O vento nunca gasta.
+- Nesta etapa não há arte, som nem inimigo novo: portas, prêmios e ícones são provisórios, desenhados por código.
+
 ## Observações
 
 - O dono escreve em português: responda em português.

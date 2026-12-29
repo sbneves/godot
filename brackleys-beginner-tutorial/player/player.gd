@@ -94,8 +94,10 @@ var _coyote_left := 0.0
 var _jump_buffer_left := 0.0
 ## Seconds since he walked off the floor (see off_floor_time()).
 var _off_floor_time := INF
-## The wind has thrown him in the air since he last stood on the floor.
-var _air_push_used := false
+## How many times the wind has thrown him in the air since he last stood on the floor.
+var _air_pushes := 0
+## The highest he has been (y) since he left the floor.
+var _fall_top := INF
 ## Rising or falling from a jump (not a ledge or a knockback).
 var _jumping := false
 ## The wall he is sliding down: -1 left, 1 right, 0 none.
@@ -121,6 +123,7 @@ func _ready() -> void:
 	add_to_group("player")
 	base_stats = stats
 	Settings.tuning_changed.connect(_apply_tuning)
+	Run.upgrades_changed.connect(_apply_tuning)
 	_apply_tuning()
 	_add_ghost()
 	if stats.sprite_frames:
@@ -172,6 +175,7 @@ func _physics_process(delta: float) -> void:
 		_correct_corner(delta)
 	var fall_speed := velocity.y
 	move_and_slide()
+	_check_fall()
 	if player_state == PlayerState.NORMAL and is_on_floor() != _was_on_floor:
 		_was_on_floor = is_on_floor()
 		Debug.event("player", "%s at %s" % ["landed" if _was_on_floor else "left floor", position.round()])
@@ -191,9 +195,9 @@ func off_floor_time() -> float:
 	return _off_floor_time
 
 
-## In the air, and not thrown there yet since he left the floor.
+## In the air, and not thrown there yet since he left the floor (or once more, with an upgrade).
 func can_air_push() -> bool:
-	return _off_floor_time > 0.0 and not _air_push_used
+	return _off_floor_time > 0.0 and _air_pushes < (Upgrades.AIR_PUSHES if Run.has(&"second_wind") else 1)
 
 
 ## The wall he is sliding down: -1 on his left, 1 on his right, 0 none.
@@ -263,12 +267,38 @@ func push(push_velocity: Vector2, in_air := false) -> void:
 		return
 	velocity = _pushed_velocity(push_velocity)
 	if in_air:
-		_air_push_used = true
+		_air_pushes += 1
 	if absf(push_velocity.x) > PUSH_MIN_SPEED:
 		_push_left = PUSH_TIME
 	# Not a jump: letting go of the button must not cut it.
 	_reset_jump()
 	Debug.event("player", "pushed %s" % velocity.round())
+
+
+## With the upgrade, landing from high up blows away the enemies around him.
+func _check_fall() -> void:
+	if not is_on_floor():
+		_fall_top = minf(_fall_top, position.y)
+		return
+	var fallen := position.y - _fall_top
+	_fall_top = position.y
+	if fallen < Upgrades.LANDING_HEIGHT or not can_act() or not Run.has(&"landing"):
+		return
+	Debug.event("player", "lands hard, from %.0f px" % fallen)
+	var splash := WindSplash.new()
+	splash.sheet = $WindCaster.current_spell().splash_sheet
+	splash.reach = Upgrades.LANDING_REACH
+	splash.left = splash.reach
+	splash.right = splash.reach
+	splash.position = position
+	splash.z_index = z_index
+	get_parent().add_child(splash)
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		var offset := enemy.global_position - global_position
+		if not enemy.is_dead and absf(offset.x) <= splash.reach and absf(offset.y) <= 20.0:
+			var push := Upgrades.LANDING_PUSH
+			enemy.take_hit(0, self, enemy.pushed(Vector2(push.x * (-1.0 if offset.x < 0.0 else 1.0), push.y)))
+			enemy.arm_slam({gust = splash.get_instance_id(), charge = 0.0, min_speed = 110.0, transfer = 0.8})
 
 
 ## Where a push() now would take him, one point per physics frame from where he
@@ -348,6 +378,8 @@ func _apply_tuning() -> void:
 	for property: String in Settings.tuning:
 		if property in stats:
 			stats.set(property, Settings.tuning[property])
+	if Run.has(&"heart"):
+		stats.max_health += 1
 
 
 func _set_health(value: int) -> void:
@@ -403,7 +435,7 @@ func _handle_jump(delta: float) -> void:
 	if is_on_floor() and velocity.y >= 0.0:
 		_coyote_left = stats.coyote_time
 		_off_floor_time = 0.0
-		_air_push_used = false
+		_air_pushes = 0
 		_jumping = false
 	else:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)

@@ -14,6 +14,7 @@ const DIM_DEVELOPER := 0.88
 ## Only in the combat sandbox: which enemies come.
 @onready var enemies_button: Button = %EnemiesButton
 @onready var quit_button: Button = %QuitButton
+@onready var upgrades_label: Label = %UpgradesLabel
 @onready var main_box: Control = $CenterContainer/VBoxContainer
 @onready var options_box: Control = %OptionsBox
 @onready var developer_menu: Control = %DeveloperMenu
@@ -33,12 +34,26 @@ func _ready() -> void:
 	Settings.fire_auto_aim_changed.connect(_show_auto_aim_state)
 	_show_auto_aim_state()
 	quit_button.visible = GameState.can_quit()
+	if Run.active:
+		_adapt_to_run()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
 	floating_stick_button.visible = adjust_button.visible
 	floating_stick_button.toggled.connect(Settings.set_floating_stick)
 	Settings.floating_stick_changed.connect(_show_floating_stick_state)
 	_show_floating_stick_state()
+
+
+## A run has no way back to try a room again; and here he sees what he has.
+func _adapt_to_run() -> void:
+	%RestartButton.hide()
+	Run.upgrades_changed.connect(_show_upgrades)
+	_show_upgrades()
+
+
+func _show_upgrades() -> void:
+	upgrades_label.visible = not Run.state.upgrades.is_empty()
+	upgrades_label.text = ", ".join(Run.state.upgrades.map(func(id): return Upgrades.ALL[id].name))
 
 
 func _show_floating_stick_state() -> void:

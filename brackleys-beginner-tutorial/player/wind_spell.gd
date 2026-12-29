@@ -355,6 +355,7 @@ func _draw_splash(strip: Dictionary) -> void:
 
 
 func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
+	enemy.spread_fire()
 	var push := enemy_push.lerp(charged_enemy_push, charge)
 	push.x *= side * lerpf(1.0, edge_strength, distance)
 	enemy.take_hit(0, self, enemy.pushed(push))

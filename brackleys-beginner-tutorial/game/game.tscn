@@ -6,6 +6,8 @@
 [ext_resource type="PackedScene" path="res://ui/touch_controls.tscn" id="4_touch"]
 [ext_resource type="PackedScene" path="res://ui/level_complete.tscn" id="5_complete"]
 [ext_resource type="PackedScene" path="res://ui/hud.tscn" id="6_hud"]
+[ext_resource type="Script" path="res://run/run_panel.gd" id="7_run"]
+[ext_resource type="Script" path="res://run/run_hud.gd" id="8_run_hud"]
 
 [node name="Game" type="Node2D" unique_id=1985138608]
 script = ExtResource("1_game")
@@ -19,8 +21,16 @@ position_smoothing_enabled = true
 
 [node name="HUD" parent="." instance=ExtResource("6_hud")]
 
+[node name="RunHud" type="CanvasLayer" parent="."]
+script = ExtResource("8_run_hud")
+
 [node name="PauseMenu" parent="." instance=ExtResource("3_pause")]
 
 [node name="TouchControls" parent="." instance=ExtResource("4_touch")]
 
 [node name="LevelComplete" parent="." instance=ExtResource("5_complete")]
+
+[node name="RunPanel" type="CanvasLayer" parent="."]
+process_mode = 3
+layer = 11
+script = ExtResource("7_run")

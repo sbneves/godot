@@ -78,7 +78,7 @@ func _physics_process(delta: float) -> void:
 		global_position = path.position
 		if path.target:
 			var side := signf(direction.x) if absf(direction.x) > 0.1 else 0.0
-			path.target.take_hit(DEFLECT_DAMAGE, self, Vector2(DEFLECT_PUSH.x * side, DEFLECT_PUSH.y))
+			path.target.take_hit(DEFLECT_DAMAGE * (Upgrades.PAYBACK if Run.has(&"payback") else 1), self, Vector2(DEFLECT_PUSH.x * side, DEFLECT_PUSH.y))
 		if path.hit:
 			shatter()
 	else:

@@ -1,3 +1,4 @@
+class_name FireSpell
 extends Spell
 ## Fire: hurts every enemy in the burst. The knight isn't affected by his own fire,
 ## unless `self_damage` is set.
@@ -15,6 +16,13 @@ extends Spell
 ## own fire doesn't touch him.
 @export var self_damage := 0
 
+## Charges, a test (Pause > Developer > Combat): a charged cast uses one of `max_charges`, and every `hits_per_charge`
+## enemies hit by quick casts, or hurt by what the wind throws them at, give one back. Without charges it casts
+## quickly, however long it is held. Off, charging is free.
+@export var uses_charges := false
+@export var max_charges := 3
+@export var hits_per_charge := 4
+
 const OUTER := Color(1.0, 0.3, 0.08)
 const MIDDLE := Color(1.0, 0.66, 0.15)
 const CORE := Color(1.0, 0.96, 0.75)
@@ -23,6 +31,14 @@ const CORE := Color(1.0, 0.96, 0.75)
 func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
 	var dealt := damage + int((charged_damage - damage) * charge)
 	enemy.take_light_hit(dealt, self, side, lerpf(1.0, charged_knockback, charge), breaks_attacks)
+	if Run.has(&"wildfire"):
+		enemy.ignite()
+
+
+func _burst_at(center: Vector2, direct: Node) -> void:
+	super(center, direct)
+	if Run.has(&"embers"):
+		Embers.leave(get_parent(), center, blast_radius(charge))
 
 
 func _affect_player(player: Player, _away: Vector2) -> void:

@@ -57,11 +57,24 @@ func has_next_level() -> bool:
 ## New run from the level picked in the main menu.
 func start_level(path: String) -> void:
 	_level_path = path
+	Run.leave()
 	score = 0
 	_score_at_level_start = 0
 	forget_checkpoint()
 	Debug.event("scene", "start %s" % _level_name())
 	get_tree().change_scene_to_file(GAME)
+
+
+## A room of a run (autoload Run), which is a stretch of that level: he comes in with `coins`.
+func start_room(path: String, coins: int, fade: bool) -> void:
+	_level_path = path
+	score = coins
+	_score_at_level_start = coins
+	forget_checkpoint()
+	if fade:
+		Transition.change_scene(GAME)
+	else:
+		get_tree().change_scene_to_file(GAME)
 
 
 ## Called by game.gd when a level begins (also after a restart).

@@ -41,6 +41,7 @@ const NUDGE_SPEED := 40.0
 ## The numbers that the Developer menu can change, as "<debug_category>/<property>".
 const TUNABLE: Array[StringName] = [&"wind_push", &"slam_damage", &"charged_slam_damage", &"bump_damage",
 	&"fire_nudge", &"fire_stagger"]
+const FLAMES := preload("res://player/fire_spell.tscn")
 const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 
 @export var max_health := 3
@@ -94,6 +95,8 @@ var _bumped := false  # already hurt by bumping into others in this flight
 var _body: CharacterBody2D  # moves it through the level while thrown
 var _falling_out := false  # past the killzone
 var _fall_left := 0.0
+var _burn_left := 0.0  # on fire, see ignite()
+var _flames: CPUParticles2D
 var _ride: Node2D  # the moving platform it landed on
 var _ride_position := Vector2.ZERO
 var _ground_y := 0.0  # where the hop started
@@ -134,6 +137,7 @@ func _physics_process(delta: float) -> void:
 	if Level.current_light and _flash_material:
 		Lamp.light($AnimatedSprite2D, _flash_material)
 	_follow_ride()
+	_update_burn(delta)
 	# Also when dead: the killing blow throws it too.
 	_update_knockback(delta)
 	if is_dead:
@@ -368,6 +372,8 @@ func _check_slam(flying: Vector2) -> void:
 			return
 		var place := global_position + _body_middle() - normal * BODY_SIZE / 2.0
 		_show_slam(place, normal, dealt, "the level")
+		get_tree().call_group("spell_caster", "count_hits", 1)
+		_hurt_around(place, [self])
 		take_hit(dealt, null, flying.bounce(normal) * SLAM_BOUNCE)
 		_hit_left = maxf(_hit_left, SLAM_STUN)
 		return
@@ -387,6 +393,8 @@ func _check_bumps(flying: Vector2) -> void:
 		if speed.length() < _slam.min_speed or speed.dot(offset) < 0.0 or gust and gust.will_catch(other):
 			continue
 		_show_slam((global_position + other.global_position) / 2.0 + _body_middle(), Vector2.ZERO, 1, other.name)
+		get_tree().call_group("spell_caster", "count_hits", 1)
+		_hurt_around(global_position + _body_middle(), [self, other])
 		other.take_hit(other.bump_damage, self,
 			other.pushed(Vector2(flying.x * _slam.transfer, minf(flying.y, BUMP_LIFT))))
 		other.arm_slam(_slam)
@@ -410,6 +418,64 @@ func _show_slam(at: Vector2, normal: Vector2, damage: int, what: String) -> void
 	drawing.strong = damage > 1
 	drawing.z_index = z_index + 1
 	get_parent().add_child(drawing)
+
+
+## The upgrade "impact": what it hits shakes the enemies around.
+func _hurt_around(place: Vector2, but: Array) -> void:
+	if not Run.has(&"impact"):
+		return
+	var blast := SpellBlast.new()
+	blast.sheet = preload("res://assets/sprites/fire_burst.png")
+	blast.modulate = Color(0.75, 0.95, 1.0, 0.6)
+	blast.radius = Upgrades.IMPACT_RADIUS
+	blast.position = place
+	get_parent().add_child(blast)
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		var offset := enemy.global_position + _body_middle() - place
+		if not enemy.is_dead and not enemy in but and offset.length() <= Upgrades.IMPACT_RADIUS:
+			enemy.take_hit(1, null, enemy.pushed(Vector2(Upgrades.IMPACT_PUSH.x * signf(offset.x), Upgrades.IMPACT_PUSH.y)))
+
+
+## The upgrade "wildfire": hit by the fire, it burns for a while. It doesn't hurt, but the wind takes the
+## flames to the others.
+func ignite() -> void:
+	if is_dead:
+		return
+	_burn_left = Upgrades.BURN_TIME
+	if _flames == null:
+		var spell := FLAMES.instantiate()
+		_flames = spell.get_node("Trail").duplicate()
+		spell.free()
+		_flames.emission_sphere_radius = 6.0
+		_flames.amount = 14
+		_flames.position = _body_middle()
+		_flames.show_behind_parent = false
+		add_child(_flames)
+	_flames.emitting = true
+
+
+func spread_fire() -> void:
+	if _burn_left <= 0.0:
+		return
+	_burn_left = 0.0
+	Debug.event(debug_category, "%s spreads its fire" % name)
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy == self or enemy.is_dead \
+				or enemy.global_position.distance_to(global_position) > Upgrades.BURN_RADIUS:
+			continue
+		var blast := SpellBlast.new()
+		blast.sheet = preload("res://assets/sprites/fire_burst.png")
+		blast.radius = 18.0
+		blast.position = enemy.global_position + _body_middle()
+		enemy.get_parent().add_child(blast)
+		enemy.take_light_hit(1, self, 0.0)
+		enemy.ignite()
+
+
+func _update_burn(delta: float) -> void:
+	if _flames and _flames.emitting:
+		_burn_left -= delta
+		_flames.emitting = _burn_left > 0.0 and not is_dead
 
 
 func _body_middle() -> Vector2:

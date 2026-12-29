@@ -70,6 +70,8 @@ const AUTO_AIM_HEAD := Vector2(0.0, -5.0)
 ## Held for less than this is a quick cast; the charge is full after the spell's
 ## `charge_time` more.
 const CHARGE_DELAY := 0.25
+## Less than this doesn't use a charge, and counts as a quick cast.
+const MIN_CHARGE := 0.2
 
 ## Pitch and volume of the charge sound when it starts and when it is full.
 const CHARGE_PITCH := Vector2(0.7, 1.5)
@@ -100,6 +102,12 @@ var _mouse_origin := Vector2.ZERO
 var _mouse_pos := Vector2.ZERO
 var _mouse_aim := Vector2.ZERO
 var _charge_player: AudioStreamPlayer
+## With FireSpell.uses_charges: the ones left, and the hits towards the next one.
+var charges := 0
+var _hits := 0
+## The second shot of the upgrade "twin_fire": when and where to.
+var _twin_left := 0.0
+var _twin_dir := Vector2.ZERO
 var _charge_fade: Tween
 ## Never cast, only to read the values: the spell as it is now (range, burst
 ## radius...) and as it is in its scene, without the Developer menu's changes.
@@ -115,6 +123,8 @@ func _ready() -> void:
 	add_to_group("spell_caster")
 	z_index = 10
 	Settings.tuning_changed.connect(_on_tuning_changed)
+	Run.upgrades_changed.connect(_on_tuning_changed)
+	charges = max_charges()
 	if charge_sound:
 		_charge_player = AudioStreamPlayer.new()
 		_charge_player.name = "ChargeSound"
@@ -186,7 +196,12 @@ func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if not player.can_act():
 		cancel()
+		_twin_left = 0.0
 		return
+	if _twin_left > 0.0:
+		_twin_left -= delta
+		if _twin_left <= 0.0:
+			_throw(_twin_dir, 0.0)
 
 	if _mouse_held and not Input.is_mouse_button_pressed(mouse_button):
 		_release_mouse()  # let go where no event reached the game
@@ -250,7 +265,36 @@ func cancel() -> void:
 
 ## 0 = quick cast, 1 = full.
 func charge() -> float:
-	return clampf((_hold_time - CHARGE_DELAY) / _probe.charge_time, 0.0, 1.0) if _holding else 0.0
+	if not _holding or uses_charges() and charges == 0:
+		return 0.0
+	return clampf((_hold_time - CHARGE_DELAY) / _probe.charge_time, 0.0, 1.0)
+
+
+## Whether charged casts are paid with charges (the test in the Developer menu; only the fire).
+func uses_charges() -> bool:
+	return _probe is FireSpell and _probe.uses_charges
+
+
+func max_charges() -> int:
+	return _probe.max_charges if _probe is FireSpell else 0
+
+
+## Of the next charge, 0 to 1.
+func charge_progress() -> float:
+	return float(_hits) / _probe.hits_per_charge if uses_charges() and charges < max_charges() else 0.0
+
+
+## Enemies hit by a quick cast, or hurt by what the wind threw them at.
+func count_hits(hits: int) -> void:
+	if not uses_charges() or charges >= max_charges():
+		return
+	_hits += hits
+	while _hits >= _probe.hits_per_charge and charges < max_charges():
+		_hits -= int(_probe.hits_per_charge)
+		charges += 1
+		Debug.event("spell", "charge back, %d" % charges)
+	if charges == max_charges():
+		_hits = 0
 
 
 ## Seconds since it was pressed.
@@ -262,8 +306,22 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	if _cooldown > 0.0 or direction == Vector2.ZERO:
 		return false
 	_cooldown = cooldown
+	if uses_charges() and with_charge > 0.0:
+		if with_charge < MIN_CHARGE:
+			with_charge = 0.0
+		else:
+			charges -= 1
+			Debug.event("spell", "charge used, %d left" % charges)
 	_face(direction)
 	casted.emit(direction, with_charge)
+	_throw(direction, with_charge)
+	if with_charge == 0.0 and _probe is FireSpell and Run.has(&"twin_fire"):
+		_twin_left = Upgrades.TWIN_DELAY
+		_twin_dir = direction
+	return true
+
+
+func _throw(direction: Vector2, with_charge: float) -> void:
 	var spell := _new_spell()
 	spell.direction = direction
 	spell.charge = with_charge
@@ -277,7 +335,6 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	player.get_parent().add_child(spell, true)
 	Debug.event("spell", "cast dir (%.2f, %.2f) %s charge %.2f from %s" % [
 		direction.x, direction.y, spell.name, with_charge, spell.global_position.round()])
-	return true
 
 
 ## The spell with the values in use now.
@@ -292,8 +349,10 @@ func _new_spell() -> Spell:
 
 
 func _on_tuning_changed() -> void:
+	var had := uses_charges()
 	_probe.free()
 	_probe = _new_spell()
+	charges = mini(charges, max_charges()) if had and uses_charges() else max_charges()
 
 
 func is_aiming() -> bool:

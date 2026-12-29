@@ -6,6 +6,8 @@ extends Node2D
 ## when his death animation is over the level restarts, from the last
 ## checkpoint he touched. When he reaches the
 ## goal he celebrates and the "Level complete" screen opens.
+## In a run (autoload Run) the level is cut down to one of its rooms (run/room.gd), and both ends
+## lead to run/run_panel.gd.
 
 ## Time to enjoy the confetti before the "Level complete" screen.
 const WIN_DELAY := 1.4
@@ -19,15 +21,20 @@ var _coins_total := 0
 @onready var camera: Camera2D = $Player/Camera2D
 @onready var hud: CanvasLayer = $HUD
 @onready var level_complete: CanvasLayer = $LevelComplete
+@onready var run_panel: RunPanel = $RunPanel
 
 
 func _ready() -> void:
 	level = load(GameState.current_level_path()).instantiate()
 	level.name = "Level"
+	if Run.active:
+		Room.cut(level, Run.state.id)
 	add_child(level)
 	# Draw the level behind the knight and the overlays.
 	move_child(level, 0)
 	player.global_position = _start_position()
+	if Run.active and Run.room().get("mirrored", false):
+		player.animated_sprite.flip_h = true
 	level.apply_camera_limits(camera)
 	player.set_light(level.light)
 	camera.reset_smoothing()
@@ -35,10 +42,14 @@ func _ready() -> void:
 		if level.is_ancestor_of(coin):
 			_coins_total += coin.value
 
+	if Run.active:
+		if Run.health > 0:
+			player.health = Run.health
+		Run.healed.connect(player.heal)
 	hud.set_health(player.health, player.stats.max_health, false)
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
-	player.death_finished.connect(GameState.restart_level)
+	player.death_finished.connect(_on_death_finished)
 	GameState.level_completed.connect(_on_level_completed)
 	GameState.begin_level()
 	# After a death the music stopped: start it again with the level.
@@ -58,10 +69,20 @@ func _on_player_died() -> void:
 	Music.play_death()
 
 
+func _on_death_finished() -> void:
+	if Run.active:
+		run_panel.open_end(false)
+	else:
+		GameState.restart_level()
+
+
 func _on_level_completed() -> void:
 	player.win()
 	get_tree().create_timer(WIN_DELAY, false).timeout.connect(_open_level_complete)
 
 
 func _open_level_complete() -> void:
+	if Run.active:
+		run_panel.open_end(true)
+		return
 	level_complete.open(GameState.level_score(), _coins_total)
