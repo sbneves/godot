@@ -70,6 +70,10 @@ func _run() -> void:
 	await _scenario("jump pressed just before landing jumps on landing", _test_jump_buffer)
 	await _scenario("running speeds up, stops and turns smoothly", _test_run)
 	await _scenario("the touch stick has a single running speed", _test_stick_speed)
+	await _scenario("camera: shows more of what is ahead of him, standing or running", _test_camera_ahead)
+	await _scenario("camera: quick turns and climbing between walls don't swing it", _test_camera_steady)
+	await _scenario("camera: looks up and down with the stick, only standing on the floor", _test_camera_look)
+	await _scenario("camera: the developer menu changes it and can turn it off", _test_camera_tuning)
 	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
 	await _scenario("slime hit costs 1 hp and wears off", _test_slime)
@@ -1331,6 +1335,135 @@ func _test_stick_speed() -> void:
 		_check(player.velocity.x == 0.0, "stops when released")
 
 
+## A long floor far from the level, with no limits for the camera, and him in the middle.
+func _camera_floor() -> Camera2D:
+	await _load(GAME)
+	var player := _player()
+	var camera: Camera2D = player.get_node("Camera2D")
+	camera.limit_top = -10000000
+	camera.limit_left = -10000000
+	camera.limit_right = 10000000
+	player.global_position = _add_block(Vector2(0, -2000), Vector2(3000, 16))
+	player.velocity = Vector2.ZERO
+	await _frames(3)
+	camera.snap()
+	await _frames(2)
+	return camera
+
+
+## The middle of the screen, seen from him.
+func _camera_from_him(camera: Camera2D) -> Vector2:
+	return camera.get_screen_center_position() - _player().global_position - Vector2(0, -5)
+
+
+func _test_camera_ahead() -> void:
+	var camera := await _camera_floor()
+	var player := _player()
+	_check(absf(_camera_from_him(camera).x - camera.look_ahead) < 1.0, "ahead from the start (%s)" % _camera_from_him(camera))
+	Input.action_press("move_left")
+	var last := INF
+	var back := 0.0
+	for i in 120:
+		await process_frame
+		var at := _camera_from_him(camera).x
+		back = maxf(back, at - last)
+		last = at
+	_check(absf(last + camera.look_ahead) < 4.0, "as far ahead when he runs (%.1f)" % last)
+	Input.action_release("move_left")
+	var widest := 0.0
+	for i in 60:
+		await process_frame
+		widest = maxf(widest, absf(_camera_from_him(camera).x + camera.look_ahead))
+	_check(widest < 6.0, "stopping doesn't swing it (%.1f)" % widest)
+	# Thrown back, he still looks the same way.
+	player.push(Vector2(300, -200))
+	await _frames(20)
+	_check(camera.side == -1.0, "a throw doesn't turn it")
+
+
+func _test_camera_steady() -> void:
+	var camera := await _camera_floor()
+	var player := _player()
+	for i in 6:
+		var action := "move_left" if i % 2 == 0 else "move_right"
+		Input.action_press(action)
+		await _frames(6)
+		Input.action_release(action)
+		_check(camera.side == 1.0, "a quick turn doesn't move it")
+	# A turn in the air counts once he has flown that way for a while.
+	player.global_position.y -= 400.0
+	Input.action_press("move_left")
+	await _frames(15)
+	_check(camera.side == 1.0, "not at once in the air")
+	await _frames(30)
+	Input.action_release("move_left")
+	_check(camera.side == -1.0, "but after a while")
+	# From wall to wall, three tiles apart, in the column of the sandbox.
+	game_state.start_level(SANDBOX_MOVEMENT)
+	await _wait_event("scene", "game.tscn")
+	player = _player()
+	var caster: Node2D = player.get_node("WindCaster")
+	player.global_position = Vector2(-8.5 * 16, -2)
+	await _wait_until(func(): return player.is_on_floor())
+	await _frames(30)
+	var seen := events.size()
+	var way := 1.0
+	caster.cast(Vector2.DOWN)
+	for i in 8:
+		_bot_move(way)
+		await _frames(20)
+		caster.cast(Vector2(way, 0.0).rotated(deg_to_rad(60.0) * way))
+		way = -way
+	_bot_move(0.0)
+	_check(player.global_position.y < -80.0, "climbs (%s)" % player.global_position.round())
+	_check(not events.slice(seen).any(func(e): return e[0] == "camera"), "still while he climbs")
+	await _back_to_test_level()
+
+
+func _test_camera_look() -> void:
+	var camera := await _camera_floor()
+	var player := _player()
+	for way: Array in [["move_down", 1.0], ["move_up", -1.0]]:
+		Input.action_press(way[0])
+		await _frames(10)
+		_check(camera.look == 0.0, "%s: a touch does nothing" % way[0])
+		await _frames(110)
+		var at := _camera_from_him(camera)
+		_check(absf(at.y - way[1] * camera.look_up_down) < 2.0, "%s: looks that way (%s)" % [way[0], at])
+		_check(absf(at.x - camera.look_ahead) < 1.0, "%s: and still ahead" % way[0])
+		_check(player.velocity == Vector2.ZERO, "%s: he stands still" % way[0])
+		# He himself never leaves the screen: 81 px to each edge, on the least tall one.
+		_check(at.y - 5.0 < 81.0 - 5.0 and -at.y + 5.0 + 24.0 < 81.0 + 5.0, "%s: he stays in view" % way[0])
+		# Running or leaving the floor ends it.
+		Input.action_press("move_right")
+		await _frames(2)
+		_check(camera.look == 0.0, "%s: running ends it" % way[0])
+		Input.action_release("move_right")
+		await _frames(60)
+		_check(camera.look == way[1], "%s: standing again, it is back" % way[0])
+		Input.action_press("jump")
+		await _frames(4)
+		_check(not player.is_on_floor() and camera.look == 0.0, "%s: not in the air" % way[0])
+		Input.action_release("jump")
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_release(way[0])
+		await _frames(90)
+		_check(absf(_camera_from_him(camera).y) < 1.0, "%s: let go, back to him" % way[0])
+
+
+func _test_camera_tuning() -> void:
+	var camera := await _camera_floor()
+	var settings := root.get_node("Settings")
+	settings.set_tuning("camera/look_ahead", 0.0)
+	settings.set_tuning("camera/look_up_down", 0.0)
+	Input.action_press("move_down")
+	await _frames(120)
+	Input.action_release("move_down")
+	_check(_camera_from_him(camera).length() < 1.0, "off: the knight in the middle (%s)" % _camera_from_him(camera))
+	settings.reset_tuning(["camera/look_ahead", "camera/look_up_down"] as Array[String])
+	_check(camera.look_ahead == camera.default_value("look_ahead") and camera.look_ahead > 0.0, "reset brings it back")
+
+
 func _test_corner() -> void:
 	await _load(GAME)
 	var player := _player()
@@ -1564,7 +1697,8 @@ func _test_developer() -> void:
 	# Every row must match a real value, inside its slider's range.
 	for row in dev.ROWS:
 		if row is Array:
-			var value: float = absf(player.base_stats.get(row[0]))
+			var value: float = absf(player.get_node("Camera2D").default_value(row[0].get_slice("/", 1)) \
+					if "/" in row[0] else player.base_stats.get(row[0]))
 			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
 	_check(settings.tuning.is_empty(), "opening the menu changes nothing")
 	var jump: Dictionary = player.stats.full_jump()
@@ -4296,7 +4430,7 @@ func _test_tutorial_fire() -> void:
 
 
 ## From the edge of each ledge (or the middle of the third stretch) even a 16:9 screen shows it all, and a phone
-## already from two tiles behind it (the camera is centered on the knight).
+## already from two tiles behind it (the camera looks ahead of the knight, to the right).
 func _test_tutorial_view() -> void:
 	await _start_tutorial()
 	var level := _level()
@@ -4305,7 +4439,7 @@ func _test_tutorial_view() -> void:
 			[61.0, "ChargeGate", "ChargedFireHint", ["Group1", "Group2", "Group3", "Group4"]],
 			[78.3, "AimGate", "AimHint", ["LeftSlime", "RightSlime"]]]:
 		for view: Array in [[0.3, 648.0 * 16 / 9 / 8], [2.0, 648.0 * 19.5 / 9 / 8]]:
-			var x: float = (part[0] - view[0]) * 16.0
+			var x: float = (part[0] - view[0]) * 16.0 + _player().get_node("Camera2D").look_ahead
 			var half: float = view[1]
 			var hint: Label = level.get_node("Labels/" + part[2])
 			_check(absf(_tutorial_gate(part[1]).global_position.x - x) < half, "%s in view" % part[1])
