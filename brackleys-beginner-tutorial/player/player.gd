@@ -74,9 +74,11 @@ const SLIDE_GRIP := 5.0
 ## With the ground nearer than this under his feet he doesn't start to slide.
 const SLIDE_MIN_HEIGHT := 16.0
 ## Dropping through a thin platform (see _handle_drop()): how far down the stick has to be
-## held, and how deep into the platform he is put, px, so that it no longer holds him.
+## held, how far he falls before thin platforms hold him again, px, and how far around his
+## feet the pieces of the platform are let go of.
 const DROP_STICK := 0.5
-const DROP_DEPTH := 2.0
+const DROP_DEPTH := 10.0
+const DROP_REACH := 32.0
 const WALL_DUST := preload("res://player/wall_dust.gd")
 ## Between puffs of dust: the seconds, less the faster he slides, and the px that sets.
 const DUST_PERIOD := Vector2(0.05, 0.16)
@@ -113,6 +115,9 @@ var _slide_limit := 0.0
 var _dust_left := 0.0
 ## How long he has been standing with the stick held down.
 var _drop_time := 0.0
+## The bodies he is falling through now, and where he let go.
+var _dropping: Array[RID] = []
+var _drop_from := 0.0
 var _jump_time := 0.0
 var _jump_released := false
 ## Makes the flights of predict_flight().
@@ -184,6 +189,8 @@ func _physics_process(delta: float) -> void:
 		_correct_corner(delta)
 	var fall_speed := velocity.y
 	move_and_slide()
+	if _dropping and (is_on_floor() or absf(global_position.y - _drop_from) > DROP_DEPTH):
+		_end_drop()
 	_check_fall()
 	if player_state == PlayerState.NORMAL and is_on_floor() != _was_on_floor:
 		_was_on_floor = is_on_floor()
@@ -555,18 +562,65 @@ func _handle_drop(delta: float) -> void:
 		_drop_time = 0.0
 		return
 	_drop_time += delta
-	if _drop_time < stats.drop_delay or not _is_floor_thin():
+	if _drop_time < stats.drop_delay or not _let_go():
 		return
 	_drop_time = 0.0
 	_reset_jump()
-	position.y += DROP_DEPTH
 	Debug.event("player", "drops through the platform at %s" % position.round())
 
 
-## Whether nothing but thin platforms holds him: from a little inside them they no longer
-## stop him, and solid ground does, even if only part of him stands on it.
-func _is_floor_thin() -> bool:
-	return not test_move(global_transform.translated(Vector2(0.0, DROP_DEPTH)), Vector2.DOWN)
+## Makes everything thin around his feet stop holding him, until _end_drop(). False, and
+## nothing changes, if solid ground holds him. With the middle of his body over the platform and
+## only a side of it over solid ground, or the top of a wall, he is moved clear of that.
+## All the pieces around at once: a one-way shape lets go only of who is deep enough inside it,
+## and his body is round, so where two pieces meet the corner of the other one would catch him.
+func _let_go() -> bool:
+	var area := RectangleShape2D.new()
+	area.size = Vector2(DROP_REACH * 2.0, DROP_DEPTH)
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = area
+	query.transform = Transform2D(0.0, global_position + Vector2(0.0, DROP_DEPTH / 2.0))
+	query.collision_mask = collision_mask
+	query.exclude = [get_rid()]
+	for hit in get_world_2d().direct_space_state.intersect_shape(query):
+		if hit.rid not in _dropping and _is_thin(hit):
+			_dropping.append(hit.rid)
+			PhysicsServer2D.body_add_collision_exception(get_rid(), hit.rid)
+	_drop_from = global_position.y
+	if not _dropping.is_empty():
+		for distance in int(BODY_RADIUS) + 1:
+			for side: float in [1.0, -1.0]:
+				var shift := Vector2(distance * side, 0.0)
+				if not test_move(global_transform.translated(shift), Vector2(0.0, DROP_DEPTH)) \
+						and not (distance and test_move(global_transform, shift)):
+					global_position += shift
+					return true
+	_end_drop()
+	return false
+
+
+func _end_drop() -> void:
+	for body in _dropping:
+		PhysicsServer2D.body_remove_collision_exception(get_rid(), body)
+	_dropping.clear()
+
+
+## Several tiles share a body, so a tile layer is thin only if every tile under his feet is:
+## keep solid tiles and one-way ones in separate layers.
+func _is_thin(hit: Dictionary) -> bool:
+	if hit.collider is TileMapLayer:
+		var tiles: TileMapLayer = hit.collider
+		var found := false
+		for x: float in [-BODY_RADIUS, 0.0, BODY_RADIUS]:
+			var tile := tiles.get_cell_tile_data(tiles.local_to_map(tiles.to_local(global_position + Vector2(x, 2.0))))
+			if tile == null or tile.get_collision_polygons_count(0) == 0:
+				continue
+			if not tile.is_collision_polygon_one_way(0, 0):
+				return false
+			found = true
+		return found
+	var body: CollisionObject2D = hit.collider
+	return body.is_shape_owner_one_way_collision_enabled(body.shape_find_owner(hit.shape))
 
 
 ## The wall that someone at `from` with that `speed`, steering to `direction`, slides
