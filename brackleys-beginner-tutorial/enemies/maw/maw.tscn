@@ -24,6 +24,7 @@ windup_time = 0.5
 attack_time = 0.5
 recover_time = 0.9
 max_health = 130
+attack_damage = 30
 health_bar_height = 21.0
 wind_push = 0.8
 fire_nudge = 1.0
