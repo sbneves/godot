@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slam of thrown enemies, the enemies and their deaths into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slam of thrown enemies, the enemies, their deaths and the touch buttons into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
 import { FOES } from "./foe_bodies.mjs";
 import * as foeFx from "./foe_fx.mjs";
+import * as buttons from "./magic_buttons.mjs";
 import * as parryFx from "./parry_fx.mjs";
 import { body, POSES } from "./slime_body.mjs";
 import * as death from "./slime_death.mjs";
@@ -149,6 +150,7 @@ for (const [name, colors] of Object.entries(death.GOOS)) {
   for (const [key, cell] of Object.entries(DEATH)) sheets.push([`${name}_${key}`, part(parts[key], cell)]);
 }
 for (const [name, [effect, cell]] of Object.entries({ ...FOE_FX, ...PARRY_FX })) sheets.push([name, part(effect, cell)]);
+sheets.push(...buttons.sheets(fx, await load("src/fx/fire/_lib.js"), encodePNG));
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);
   writeFileSync(file, png);

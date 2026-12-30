@@ -4,7 +4,7 @@ extends TouchScreenButton
 ## - Quick tap: casts a small spell when the finger lifts: fire straight ahead (or
 ##   to the nearest enemy, with auto-aim on),
 ##   wind down at the ground.
-## - Hold: charges it; an arc around the button fills up meanwhile.
+## - Hold: charges it; the spell in the button grows and its rim lights up meanwhile.
 ## - Drag out of the button, quickly or while charging: aims from the button's
 ##   center to the finger (actions <aim_prefix>_*); lifting the finger casts
 ##   there. Dragging back onto the button goes back to casting without aim.
@@ -12,27 +12,39 @@ extends TouchScreenButton
 ##   crosshair where the finger points (kept inside the disc).
 ## - After a cast, a shade over the button drains away until it can cast again (fire).
 ## The charge, the line and the cast are in spell_caster.gd.
+## The images are pixel art in the size of the game's pixels, drawn by
+## tools/spell_fx/magic_buttons.mjs; texture_normal is the disc, and its size is the button's.
 ## The touch is tracked here because TouchScreenButton doesn't report drags.
 
 ## Which SpellCaster this button aims (the one with the same prefix).
 @export var aim_prefix := "aim"
-## Aim disc; matches the spell's trajectory line.
-@export var aim_color := Color(1.0, 0.7, 0.35)
+## The spell and its lit rim: rows of button_<element>.png.
+@export var sheet: Texture2D
+## Its row in the images that both buttons share: 0 = fire, 1 = wind.
+@export var element := 0
+
+const WAIT := preload("res://assets/sprites/button_wait.png")
+const AIM := preload("res://assets/sprites/button_aim.png")
+const CROSSHAIR := preload("res://assets/sprites/button_crosshair.png")
+const CHARGE := preload("res://assets/sprites/button_charge.png")
+## As in magic_buttons.mjs. A pixel of the images is PIXEL units, as in the game (its camera zooms 4x).
+const PIXEL := 4.0
+const CELL := 48
+const WAIT_CELL := 36
+const AIM_CELL := 80
+const CHARGE_CELL := 8
+const COLUMNS := 12
+const FPS := 15.0
+const LEVELS := 5
+const STEPS := 24
 
 ## While aiming, the finger must come this far back in (share of the radius) to
 ## drop the aim, so a finger resting on the edge doesn't flicker.
 const RETURN_RATIO := 0.7
 ## Slack for a press that starts on a corner, outside the drawn circle.
 const CORNER_SLACK := 12.0
-## Aim disc and crosshair, in unscaled pixels (the button's radius is 72).
+## How far the crosshair goes, in unscaled pixels (the button's radius is 72).
 const RING_RADIUS := 156.0
-const RING_WIDTH := 4.0
-const CROSSHAIR_RADIUS := 17.0
-## The arc that fills up with the charge, just inside the button's border.
-const CHARGE_RADIUS := 64.0
-const CHARGE_WIDTH := 8.0
-## The shade of the cooldown.
-const COOLDOWN_COLOR := Color(0.0, 0.0, 0.0, 0.55)
 const CHARGES_RADIUS := 92.0
 ## The button fades a little while aiming, so the disc stands out.
 const AIMING_ALPHA := 0.6
@@ -41,7 +53,10 @@ const AIMING_ALPHA := 0.6
 @onready var crosshair: Node2D = $Crosshair
 
 var _finger := -1
-## Charges left and the part of the next one, as last drawn (-1 = not used).
+var _time := 0.0
+## What is drawn now: frame, level of the charge, steps of the lit rim and of the cooldown, charges.
+var _drawn: Array = []
+## Charges left and the part of the next one (-1 = not used).
 var _charges_drawn := -1.0
 var _cooldown_drawn := 0.0
 var _aiming := false
@@ -53,7 +68,7 @@ var _exit_radius := 0.0
 func _ready() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	for part in [ring, crosshair]:
-		part.position = texture_normal.get_size() / 2.0
+		part.position = _middle()
 		part.hide()
 	ring.draw.connect(_draw_ring)
 	crosshair.draw.connect(_draw_crosshair)
@@ -63,48 +78,51 @@ func _exit_tree() -> void:
 	_reset()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_time = fmod(_time + delta, COLUMNS / FPS)
 	var caster := _caster()
-	var charges: float = caster.charges + caster.charge_progress() if caster and caster.uses_charges() else -1.0
-	var cooldown: float = caster.cooldown_left() if caster else 0.0
-	if _finger != -1 or charges != _charges_drawn or cooldown != _cooldown_drawn:
-		_cooldown_drawn = cooldown
-		_charges_drawn = charges
+	_charges_drawn = caster.charges + caster.charge_progress() if caster and caster.uses_charges() else -1.0
+	_cooldown_drawn = caster.cooldown_left() if caster else 0.0
+	var charge: float = caster.charge() if caster and _finger != -1 else 0.0
+	var now := [int(_time * FPS) % COLUMNS, floori(charge * (LEVELS - 1)), ceili(charge * STEPS),
+		ceili(_cooldown_drawn * STEPS), snappedf(_charges_drawn, 0.25)]
+	if now != _drawn:
+		_drawn = now
 		queue_redraw()
 
 
 func _draw() -> void:
-	if _cooldown_drawn > 0.0:
-		_draw_cooldown()
+	if _drawn.is_empty():
+		return
+	var lit: int = _drawn[2]
+	if lit > 0:
+		@warning_ignore("integer_division")
+		_draw_cell(self, sheet, CELL, Vector2i((lit - 1) % COLUMNS, LEVELS + (lit - 1) / COLUMNS), _middle())
+	_draw_cell(self, sheet, CELL, Vector2i(_drawn[0], _drawn[1]), _middle())
+	# The part still to wait, like the hand of a clock.
+	if _drawn[3] > 0:
+		_draw_cell(self, WAIT, WAIT_CELL, Vector2i(_drawn[3] - 1, 0), _middle())
 	if _charges_drawn >= 0.0:
 		_draw_charges(_caster())
-	var caster := _caster() if _finger != -1 else null
-	if caster == null or caster.charge() == 0.0:
-		return
-	var amount: float = caster.charge()
-	draw_arc(texture_normal.get_size() / 2.0, CHARGE_RADIUS, -PI / 2.0, -PI / 2.0 + TAU * amount, 64,
-		Color.WHITE if amount == 1.0 else aim_color, CHARGE_WIDTH, true)
-
-
-## The part still to wait, like the hand of a clock.
-func _draw_cooldown() -> void:
-	var radius := texture_normal.get_width() / 2.0
-	# An arc as thick as the radius: a slice of the disc.
-	draw_arc(texture_normal.get_size() / 2.0, radius / 2.0, -PI / 2.0 - TAU * _cooldown_drawn, -PI / 2.0, 48,
-		COOLDOWN_COLOR, radius)
 
 
 ## A dot for each charge, over the button; the next one to come back fills up.
 func _draw_charges(caster: Node) -> void:
-	var middle := texture_normal.get_size() / 2.0
 	for i: int in caster.max_charges():
-		var angle: float = -PI / 2.0 + (i - (caster.max_charges() - 1) / 2.0) * 0.36
-		var at := middle + Vector2.from_angle(angle) * CHARGES_RADIUS
-		draw_circle(at, 11.0, Color(0.0, 0.0, 0.0, 0.6), true, -1.0, true)
-		var full := clampf(_charges_drawn - i, 0.0, 1.0)
-		if full > 0.0:
-			draw_circle(at, 8.0 * sqrt(full), aim_color if full == 1.0 else Color(aim_color, 0.5), true, -1.0, true)
-		draw_arc(at, 10.0, 0.0, TAU, 24, Color(aim_color, 0.8), 2.0, true)
+		var angle: float = -PI / 2.0 + (i - (caster.max_charges() - 1) / 2.0) * 0.42
+		var full := clampf(_drawn[4] - i, 0.0, 1.0)
+		_draw_cell(self, CHARGE, CHARGE_CELL, Vector2i(int(full * 4.0), element),
+			_middle() + (Vector2.from_angle(angle) * CHARGES_RADIUS).snapped(Vector2.ONE * PIXEL))
+
+
+## Draws a square cell of an image with its middle at `at`, in the size of the game's pixels.
+func _draw_cell(on: CanvasItem, image: Texture2D, cell: int, which: Vector2i, at: Vector2) -> void:
+	var size := Vector2.ONE * cell
+	on.draw_texture_rect_region(image, Rect2(at - size * PIXEL / 2.0, size * PIXEL), Rect2(Vector2(which) * cell, size))
+
+
+func _middle() -> Vector2:
+	return texture_normal.get_size() / 2.0
 
 
 func _input(event: InputEvent) -> void:
@@ -184,16 +202,11 @@ func _show_aim(on: bool) -> void:
 
 
 func _draw_ring() -> void:
-	ring.draw_circle(Vector2.ZERO, RING_RADIUS, Color(aim_color, 0.22), true, -1.0, true)
-	ring.draw_arc(Vector2.ZERO, RING_RADIUS, 0.0, TAU, 96, Color(aim_color, 0.9), RING_WIDTH, true)
+	_draw_cell(ring, AIM, AIM_CELL, Vector2i(0, element), Vector2.ZERO)
 
 
 func _draw_crosshair() -> void:
-	crosshair.draw_circle(Vector2.ZERO, CROSSHAIR_RADIUS, Color(0, 0, 0, 0.35), true, -1.0, true)
-	crosshair.draw_arc(Vector2.ZERO, CROSSHAIR_RADIUS, 0.0, TAU, 32, Color.WHITE, 3.0, true)
-	crosshair.draw_circle(Vector2.ZERO, 3.5, Color.WHITE, true, -1.0, true)
-	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		crosshair.draw_line(d * (CROSSHAIR_RADIUS - 6.0), d * (CROSSHAIR_RADIUS + 8.0), Color.WHITE, 3.0, true)
+	_draw_cell(crosshair, CROSSHAIR, CROSSHAIR.get_width(), Vector2i.ZERO, Vector2.ZERO)
 
 
 func _on_visibility_changed() -> void:
