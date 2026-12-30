@@ -231,6 +231,7 @@ func _run() -> void:
 	await _scenario("roguelite: no room starts under attack", _test_room_starts)
 	await _scenario("roguelite: no enemy gets to the doors", _test_doors_safe)
 	await _scenario("roguelite: no step to shoot maws and slimes from", _test_no_perches)
+	await _scenario("roguelite: he drops through the thin platforms of every block", _test_block_drops)
 	await _scenario("roguelite: the deals of blocks and the doors", _test_deals)
 	await _scenario("roguelite: as many coins as the shop costs", _test_economy)
 	await _scenario("roguelite: the last block locks him in", _test_ambush)
@@ -5991,6 +5992,24 @@ func _test_block_ways() -> void:
 		_check(game_state.score - coins >= _block(id).get("coins", []).size(), "%s: its coins are on the way (%d of %d)" % [id, game_state.score - coins, _block(id).get("coins", []).size()])
 		_check(_player().global_position.distance_to(_room().spots("doors")[2]) < 16.0, "%s: gets to the last door (%s)" % [id, _tile()])
 		_check(_player().health == 100, "%s: unhurt" % id)
+	await _back_to_test_level()
+
+
+## Every thin platform of the blocks is also a way back down.
+func _test_block_drops() -> void:
+	var some := 0
+	for id: String in biomes.deck(0):
+		await _go_to_room([id])
+		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+		var spots: Array[Vector2] = []
+		for ledge in current_scene.find_children("*", "StaticBody2D", true, false):
+			if ledge.scene_file_path.ends_with("one_way_platform.tscn"):
+				for x in range(-14, 15, 2):
+					spots.append(ledge.global_position + Vector2(x, -4))
+		some += spots.size()
+		var held := await _held_at(spots)
+		_check(held.is_empty(), "%s: held at %s" % [id, held])
+	_check(some > 100, "some thin platforms (%d places)" % some)
 	await _back_to_test_level()
 
 
