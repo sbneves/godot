@@ -5,14 +5,15 @@
 // For each element (fire, wind):
 // - button_<element>_base.png: the dark disc and its rim, already enlarged, because the size of
 //   this image is the size of the button.
-// - button_<element>.png: 48x48 cells, button in the middle, 12 columns. LEVELS rows (15 fps, a loop):
-//   the spell, from not charged to fully charged. Then the rim that lights up with the charge, STEPS cells.
+// - button_<element>.png: 48x48 cells, button in the middle, 12 columns. First row: the spell, which never moves
+//   (it would distract), at rest and pressed. Second: the ring that beats around it when fully charged (15 fps,
+//   a loop). Then the rim that lights up with the charge, STEPS cells.
 // For both: button_wait.png (36x36 cells, STEPS columns: the shade of the cooldown),
 // button_aim.png (80x80 cells: the disc shown while aiming, one row per element),
 // button_crosshair.png and button_charge.png (8x8 cells, 5 columns: a charge that comes back, one row per element).
-// The cells, LEVELS and STEPS are also in ui/magic_button.gd.
+// The cells, rows and STEPS are also in ui/magic_button.gd.
 
-const SCALE = 4, SIZE = 36, CELL = 48, COLUMNS = 12, FPS = 15, LEVELS = 5, STEPS = 24;
+const SCALE = 4, SIZE = 36, CELL = 48, COLUMNS = 12, FPS = 15, BEAT_ROW = 1, LIT_ROW = 2, STEPS = 24;
 const D = COLUMNS / FPS, R = SIZE / 2, TOP = -Math.PI / 2;
 
 export function sheets(fx, fire, encodePNG) {
@@ -55,6 +56,8 @@ export function sheets(fx, fire, encodePNG) {
       ground: hex("#1c0805"),
       // Embers: some parts hotter than others.
       rim: (turn) => FIRE[[6, 5, 4, 5, 6, 5][Math.floor(rand(Math.floor(turn * 40), 3) * 6)]],
+      pressed: (turn) => FIRE[[5, 4, 3, 4, 5, 4][Math.floor(rand(Math.floor(turn * 40), 3) * 6)]],
+      still: 0.2, // the moment of the flame that is drawn
       lit: (p, turn, x, y, d) => p.px(x, y, FIRE[d > R - 2 ? 3 : 1]),
       // Small flames that rise from the rim, where it is already lit.
       over: (p, upTo) => {
@@ -91,6 +94,8 @@ export function sheets(fx, fire, encodePNG) {
       ground: hex("#06121c"),
       // Three gusts that run around it, thin at the tail.
       rim: (turn) => { const u = (turn * 3) % 1; return WIND[u < 0.2 ? 0 : u < 0.5 ? 1 : u < 0.85 ? 2 : 3]; },
+      pressed: (turn) => { const u = (turn * 3) % 1; return WIND[u < 0.2 ? 1 : u < 0.5 ? 2 : u < 0.85 ? 3 : 4]; },
+      still: 0,
       lit: (p, turn, x, y, d) => p.px(x, y, WIND[d > R - 2 ? 4 : 5]),
       // Loose ends of air that leave the rim, where it is already lit.
       over: (p, upTo) => {
@@ -126,15 +131,26 @@ export function sheets(fx, fire, encodePNG) {
       else if (d > R - 3) p.px(x, y, e.rim(turn));
       else p.blend(x, y, d > R - 4 ? INK : e.ground, d > R - 4 ? 0.8 : 0.62);
     })), SCALE));
-    add(`button_${name}`, grid(CELL, COLUMNS, LEVELS + STEPS / COLUMNS, (p, c, r) => {
-      if (r < LEVELS) {
-        e.icon(p, c / FPS, r / (LEVELS - 1));
-        // Fully charged, a ring beats around it.
-        const u = (c / COLUMNS * 2) % 1;
-        if (r === LEVELS - 1) p.ring(0, 0, R + 1 + 4 * u, 1, name === "fire" ? FIRE[u < 0.4 ? 1 : 4] : WIND[u < 0.4 ? 5 : 2], 1 - 0.8 * u);
+    add(`button_${name}`, grid(CELL, COLUMNS, LIT_ROW + STEPS / COLUMNS, (p, c, r) => {
+      if (r === 0) {
+        if (c > 1) return;
+        if (c === 1) { // sunk: a shade from the edge above, a lighter rim, and the drawing a pixel lower
+          disc(p, R, (x, y, d, turn) => {
+            if (d > R - 1) return;
+            if (d > R - 3) p.px(x, y, e.pressed(turn));
+            else if (Math.hypot(x, y - 3) > R - 3) p.blend(x, y, INK, 0.75);
+          });
+          p.place(CELL / 2, CELL / 2 + 1);
+        }
+        e.icon(p, e.still, 0);
         return;
       }
-      const upTo = ((r - LEVELS) * COLUMNS + c + 1) / STEPS;
+      if (r === BEAT_ROW) {
+        const u = (c / COLUMNS * 2) % 1;
+        p.ring(0, 0, R + 1 + 4 * u, 1, name === "fire" ? FIRE[u < 0.4 ? 1 : 4] : WIND[u < 0.4 ? 5 : 2], 1 - 0.8 * u);
+        return;
+      }
+      const upTo = ((r - LIT_ROW) * COLUMNS + c + 1) / STEPS;
       e.over(p, upTo);
       disc(p, R, (x, y, d, turn) => { if (d > R - 3 && d <= R - 1 && turn <= upTo) e.lit(p, turn, x, y, d); });
     }));

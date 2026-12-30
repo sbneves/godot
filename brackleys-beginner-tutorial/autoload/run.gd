@@ -1,7 +1,7 @@
 extends Node
 ## The roguelite run (autoload `Run`): the biomes (run/biomes.gd) in order, each with three rooms made of blocks dealt
 ## at random and a final challenge. Between rooms he chooses one of three doors, and one of them may lead to a risky room.
-## Upgrades last for the run, and there are coins to spend.
+## Upgrades last for the run, and there is aether to spend: here and in GameState it is called coins.
 ## - start() or resume() → game.gd loads the scene of the biome and run/room.gd builds the room in it.
 ## - The room gives its prize and opens its doors; enter() goes through one of them.
 ## - He dies, or gets to the flag of the last challenge: finish(), and run_panel.gd shows how it went.
@@ -20,12 +20,12 @@ const GAME := "res://game/game.tscn"
 ## All the coins that a run can give before the shop of a biome (those of its 15 blocks, this prize and RISKY_COINS)
 ## are just enough for everything in it: see _test_economy(). Enemies give none.
 const COINS_PRIZE := 8
-const HEART_PRIZE := 40
+const HEART_PRIZE := SoulEmber.BIG_HEALTH
 const CHOICES := 3
 const PRICE_HEAL := 8
 const PRICE_UPGRADE := 15
 const PRICE_REROLL := 4
-const PRIZES := {upgrade = "Upgrade", coins = "Moedas", heart = "Vida", shop = "Loja"}
+const PRIZES := {upgrade = "Runa", coins = "Éter", heart = "Brasa", shop = "Loja"}
 ## How often one of the three doors has health. It is rare, so that every blow counts until the end.
 const HEART_DOOR := 0.12
 ## On the way to this room of each biome (from 0), one of the doors has a shop.
@@ -223,6 +223,23 @@ func pick_upgrades(count: int) -> Array[String]:
 			left.append(id)
 	left.shuffle()
 	return left.slice(0, count)
+
+
+## What the chest of a prize (PRIZES, but for the shop) hides. `extra`: aether besides it.
+static func chest_of(prize: String, extra := 0) -> Array[String]:
+	if prize == "coins":
+		return Chest.aether_pieces(COINS_PRIZE + extra)
+	var contents: Array[String] = ["rune" if prize == "upgrade" else "big_ember"]
+	contents.append_array(Chest.aether_pieces(extra))
+	return contents
+
+
+## The chest of a hard optional way. The aether is the one that is loose there when there is no chest.
+static func treasure_of(prize: String) -> Array[String]:
+	var contents: Array[String] = ["rune", "aether"]
+	if prize == "heart":
+		contents = ["ember", "ember", "aether"]
+	return contents
 
 
 func earn(coins: int) -> void:

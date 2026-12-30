@@ -27,7 +27,8 @@ const SPAWN_PATIENCE := 2.0
 const VIEW_BELOW := 112.0  # what is seen under the lowest place where a block begins...
 const VIEW_UNDER_PIT := 64.0  # ...and under the deepest hole
 const VIEW_ABOVE := 330.0
-const COIN := preload("res://objects/coin.tscn")
+const COIN := preload("res://objects/aether.tscn")
+const CHEST := preload("res://objects/chest.tscn")
 const LEDGE_SCENE := preload("res://objects/one_way_platform.tscn")
 const THORNS := preload("res://objects/thorns.tscn")
 const GOAL := preload("res://objects/goal.tscn")
@@ -48,7 +49,8 @@ var _plan: Dictionary
 var _waves: Array = []
 var _alive := 0
 var _gates: Array[RoomGate] = []
-var _prize: RoomPrize
+## The chest before the doors, or the shop: both have unlock(), is_open and `opened`.
+var _prize: Node2D
 var _doors: Array[RoomDoor] = []
 
 
@@ -140,11 +142,15 @@ func _ready() -> void:
 		is_locked = true
 		_next_wave(false)
 		return
-	_prize = RoomPrize.new()
-	_prize.kind = Run.state.prize
-	_prize.is_risky = _plan.risky
+	if Run.state.prize == "shop":
+		_prize = RoomShop.new()
+	else:
+		_prize = CHEST.instantiate()
+		_prize.contents = Run.chest_of(Run.state.prize, Run.RISKY_COINS if _plan.risky else 0)
+		_prize.is_locked = true
+	_prize.name = "Prize"
 	_prize.position = spots("prize")[0]
-	_prize.taken.connect(_open_doors)
+	_prize.opened.connect(_open_doors)
 	add_child(_prize)
 	var places := spots("doors")
 	for i in Run.state.doors.size():
@@ -176,12 +182,11 @@ func _furnish(piece: Dictionary) -> void:
 	if data.has("treasure"):
 		var at := place(piece, data.treasure[0], data.treasure[1])
 		if _plan.treasure.get("block") == piece.id:
-			var treasure := RoomPrize.new()
+			var treasure: Chest = CHEST.instantiate()
 			treasure.name = "Treasure"
-			treasure.kind = _plan.treasure.prize
+			treasure.contents = Run.treasure_of(_plan.treasure.prize)
 			treasure.position = at
 			add_child(treasure)
-			treasure.unlock()
 		else:
 			_put_coin(at)
 	if _plan.locked and piece == trap():

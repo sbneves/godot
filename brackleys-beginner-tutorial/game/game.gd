@@ -14,7 +14,7 @@ const WIN_DELAY := 1.4
 
 ## Loaded level (a Level). Named "Level" in the tree.
 var level: Level
-## Value of all the coins in the level.
+## Value of all the aether in the level.
 var _coins_total := 0
 
 @onready var player: Player = $Player
@@ -39,6 +39,9 @@ func _ready() -> void:
 	for coin in get_tree().get_nodes_in_group("coins"):
 		if level.is_ancestor_of(coin):
 			_coins_total += coin.value
+	for chest: Chest in get_tree().get_nodes_in_group("chests"):
+		if not chest.is_open:
+			_coins_total += chest.aether_value()
 
 	if Run.active:
 		if Run.health > 0:

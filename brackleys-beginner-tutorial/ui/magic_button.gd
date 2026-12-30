@@ -4,7 +4,8 @@ extends TouchScreenButton
 ## - Quick tap: casts a small spell when the finger lifts: fire straight ahead (or
 ##   to the nearest enemy, with auto-aim on),
 ##   wind down at the ground.
-## - Hold: charges it; the spell in the button grows and its rim lights up meanwhile.
+## - Hold: charges it; the rim of the button lights up meanwhile, and a ring beats around it at the end.
+##   The spell drawn in the middle never moves; under the finger the button is a little sunk.
 ## - Drag out of the button, quickly or while charging: aims from the button's
 ##   center to the finger (actions <aim_prefix>_*); lifting the finger casts
 ##   there. Dragging back onto the button goes back to casting without aim.
@@ -35,7 +36,8 @@ const AIM_CELL := 80
 const CHARGE_CELL := 8
 const COLUMNS := 12
 const FPS := 15.0
-const LEVELS := 5
+const BEAT_ROW := 1
+const LIT_ROW := 2
 const STEPS := 24
 
 ## While aiming, the finger must come this far back in (share of the radius) to
@@ -54,7 +56,7 @@ const AIMING_ALPHA := 0.6
 
 var _finger := -1
 var _time := 0.0
-## What is drawn now: frame, level of the charge, steps of the lit rim and of the cooldown, charges.
+## What is drawn now: pressed (0 or 1), frame of the ring of a full charge (-1 = none), steps of the lit rim and of the cooldown, charges.
 var _drawn: Array = []
 ## Charges left and the part of the next one (-1 = not used).
 var _charges_drawn := -1.0
@@ -84,7 +86,7 @@ func _process(delta: float) -> void:
 	_charges_drawn = caster.charges + caster.charge_progress() if caster and caster.uses_charges() else -1.0
 	_cooldown_drawn = caster.cooldown_left() if caster else 0.0
 	var charge: float = caster.charge() if caster and _finger != -1 else 0.0
-	var now := [int(_time * FPS) % COLUMNS, floori(charge * (LEVELS - 1)), ceili(charge * STEPS),
+	var now := [int(_finger != -1), int(_time * FPS) % COLUMNS if charge >= 1.0 else -1, ceili(charge * STEPS),
 		ceili(_cooldown_drawn * STEPS), snappedf(_charges_drawn, 0.25)]
 	if now != _drawn:
 		_drawn = now
@@ -95,11 +97,13 @@ func _draw() -> void:
 	# With no touchscreen the button itself hides texture_normal (visibility_mode), but not this.
 	if _drawn.is_empty() or not DisplayServer.is_touchscreen_available():
 		return
+	_draw_cell(self, sheet, CELL, Vector2i(_drawn[0], 0), _middle())
 	var lit: int = _drawn[2]
 	if lit > 0:
 		@warning_ignore("integer_division")
-		_draw_cell(self, sheet, CELL, Vector2i((lit - 1) % COLUMNS, LEVELS + (lit - 1) / COLUMNS), _middle())
-	_draw_cell(self, sheet, CELL, Vector2i(_drawn[0], _drawn[1]), _middle())
+		_draw_cell(self, sheet, CELL, Vector2i((lit - 1) % COLUMNS, LIT_ROW + (lit - 1) / COLUMNS), _middle())
+	if _drawn[1] >= 0:
+		_draw_cell(self, sheet, CELL, Vector2i(_drawn[1], BEAT_ROW), _middle())
 	# The part still to wait, like the hand of a clock.
 	if _drawn[3] > 0:
 		_draw_cell(self, WAIT, WAIT_CELL, Vector2i(_drawn[3] - 1, 0), _middle())

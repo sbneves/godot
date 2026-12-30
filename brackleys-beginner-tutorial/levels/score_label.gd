@@ -1,7 +1,7 @@
 extends Label
 ## Shows the coins collected so far. `template` has one %d for the number.
 
-@export var template := "You collected %d coins."
+@export var template := "You collected %d aether."
 
 
 func _ready() -> void:

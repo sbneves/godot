@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dv3k8m2ui6xao"
-path="res://.godot/imported/heart.png-3f1f80c56a1ca447e0349f7dd68592e0.ctex"
+uid="uid://dw6tkthisopkv"
+path="res://.godot/imported/collect_hold.png-35ac022201f46ff7f9db4f6cab263143.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/heart.png"
-dest_files=["res://.godot/imported/heart.png-3f1f80c56a1ca447e0349f7dd68592e0.ctex"]
+source_file="res://assets/sprites/collect_hold.png"
+dest_files=["res://.godot/imported/collect_hold.png-35ac022201f46ff7f9db4f6cab263143.ctex"]
 
 [params]
 

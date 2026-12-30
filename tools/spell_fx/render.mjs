@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slam of thrown enemies, the enemies, their deaths and the touch buttons into sprite sheets, with pixelfx
+// Draws the burst of the fire, the cone of the wind, the dust of a wall, the slam of thrown enemies, the enemies, their deaths, what he collects and the touch buttons into sprite sheets, with pixelfx
 // (https://github.com/patch-gg/pixelfx, MIT). The game only uses the images.
 //
 //   git clone https://github.com/patch-gg/pixelfx /some/where/pixelfx
@@ -18,6 +18,7 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as collectibles from "./collectibles.mjs";
 import * as fire from "./fire_burst.mjs";
 import { FOES } from "./foe_bodies.mjs";
 import * as foeFx from "./foe_fx.mjs";
@@ -65,6 +66,21 @@ const DUST = { width: 16, height: 26, x: 14, y: 20, rows: [1, 2, 3] }; // seeds
 // Enemies thrown by the wind against a wall (a quick wind, a charged one) and against each other.
 // The wall is under y. In player/wind_slam.gd too.
 const SLAM = { width: 64, height: 64, x: 32, y: 32, rows: windSlam.KINDS };
+// What he collects, and the chests. In objects/collectible.gd and objects/chest.gd too.
+const SMALL_BIG = [0, 1];
+const COLLECTIBLES = {
+  aether: [collectibles.aether, { width: 36, height: 40, x: 18, y: 22, rows: SMALL_BIG }],
+  aether_mote: [collectibles.aetherMote, { width: 8, height: 8, x: 4, y: 4, rows: [0] }],
+  aether_take: [collectibles.aetherTake, { width: 40, height: 40, x: 20, y: 20, rows: SMALL_BIG }],
+  soul_ember: [collectibles.ember, { width: 36, height: 44, x: 18, y: 36, rows: SMALL_BIG }],
+  soul_ember_take: [collectibles.emberTake, { width: 36, height: 48, x: 18, y: 46, rows: SMALL_BIG }],
+  rune: [collectibles.rune, { width: 32, height: 36, x: 16, y: 20, rows: [0, 1, 2] }], // the writing
+  rune_take: [collectibles.runeTake, { width: 40, height: 48, x: 20, y: 28, rows: [0] }],
+  collect_hold: [collectibles.hold, { width: 32, height: 32, x: 16, y: 16, rows: [0, 1] }], // ember, rune
+  collect_light: [collectibles.light, { width: 80, height: 80, x: 40, y: 40, rows: [0] }],
+  collect_icons: [collectibles.icon, { width: 16, height: 16, x: 8, y: 8, rows: [0, 1, 2] }], // aether, ember, rune
+  chest: [collectibles.chest, { width: 40, height: 36, x: 20, y: 35, rows: [0] }],
+};
 const MARGIN = 1;
 const FPS = 30;
 
@@ -76,6 +92,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(join(resolve(process.argv[2]), file)).href);
 const out = process.argv[3] ?? join(here, "../../brackleys-beginner-tutorial/assets/sprites");
 const fx = { ...(await load("src/core/index.js")), ...(await load("src/fx/explosions/_lib.js")) };
+fx.fire = await load("src/fx/fire/_lib.js");
 const { encodePNG } = await load("tools/lib/png.mjs");
 
 // One row per size, one column per frame. A size has its cell (width, height),
@@ -149,8 +166,8 @@ for (const [name, colors] of Object.entries(death.GOOS)) {
   const parts = death.partsOf(colors);
   for (const [key, cell] of Object.entries(DEATH)) sheets.push([`${name}_${key}`, part(parts[key], cell)]);
 }
-for (const [name, [effect, cell]] of Object.entries({ ...FOE_FX, ...PARRY_FX })) sheets.push([name, part(effect, cell)]);
-sheets.push(...buttons.sheets(fx, await load("src/fx/fire/_lib.js"), encodePNG));
+for (const [name, [effect, cell]] of Object.entries({ ...FOE_FX, ...PARRY_FX, ...COLLECTIBLES })) sheets.push([name, part(effect, cell)]);
+sheets.push(...buttons.sheets(fx, fx.fire, encodePNG));
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);
   writeFileSync(file, png);

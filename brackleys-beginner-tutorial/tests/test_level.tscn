@@ -14,7 +14,7 @@
 
 [ext_resource type="PackedScene" uid="uid://b43xguqyxroig" path="res://objects/platform.tscn" id="3_lnu2h"]
 
-[ext_resource type="PackedScene" uid="uid://he1dph7ujtfk" path="res://objects/coin.tscn" id="4_lbhrr"]
+[ext_resource type="PackedScene" uid="uid://he1dph7ujtfk" path="res://objects/aether.tscn" id="4_lbhrr"]
 
 [ext_resource type="PackedScene" uid="uid://bolug1e45sefb" path="res://objects/killzone.tscn" id="5_iywne"]
 
