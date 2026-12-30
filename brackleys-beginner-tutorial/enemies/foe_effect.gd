@@ -3,6 +3,7 @@ extends Node2D
 ## Plays one of the small effects of the enemies once and frees itself. Only a visual.
 ## The sheets are made by tools/spell_fx/render.mjs (FOE_FX), which has the same cells, origins
 ## and FPS, and one row per variation.
+## With `real_time` in its kind, it plays at the same speed in slow motion (player/parry.gd).
 
 const FPS := 30.0
 const BONE_SHATTER := {sheet = preload("res://assets/sprites/bone_shatter.png"), cell = Vector2(32, 32), origin = Vector2(16, 16)}
@@ -27,7 +28,7 @@ static func play(kind: Dictionary, parent: Node, at: Vector2, mirrored := false)
 
 
 func _process(delta: float) -> void:
-	_age += delta
+	_age += delta / Engine.time_scale if _kind.get("real_time") else delta
 	if int(_age * FPS) >= _kind.sheet.get_width() / _kind.cell.x:
 		queue_free()
 	queue_redraw()

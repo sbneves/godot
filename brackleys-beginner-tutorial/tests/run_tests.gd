@@ -619,9 +619,12 @@ func _test_parry() -> void:
 		# The one that keeps its distance is out of reach of quick wind.
 		_check(await _parry(foe, 0.1, 1.0 if kind == "bones" else 0.0), "%s: parried" % kind)
 		_check(_is_slow(), "%s: slow motion (%.2f)" % [kind, Engine.time_scale])
+		_check(_effects("parry_burst") == 1, "%s: the burst of the parry" % kind)
+		_check(_plays("parry"), "%s: and its sound" % kind)
 		var at := foe.global_position
 		await _seconds(1.2)
 		_check(_is_slow() and foe.is_helpless(), "%s: for a while" % kind)
+		_check(_effects("parry_burst") == 0, "%s: which plays in real time" % kind)
 		_check(absf(foe.global_position.x - at.x) < 1.0 and foe.health == hp, "%s: not thrown or hurt" % kind)
 		await _seconds(0.5)
 		_check(Engine.time_scale == 1.0 and not foe.is_helpless(), "%s: over" % kind)
@@ -637,6 +640,18 @@ func _test_parry() -> void:
 	await _parry(maw)
 	await _load(GAME)
 	_check(Engine.time_scale == 1.0, "so does leaving")
+
+
+## How many effects with this sheet are playing (enemies/foe_effect.gd).
+func _effects(sheet: String) -> int:
+	return root.find_children("*", "Node2D", true, false).filter(func(node):
+		var kind = node.get("_kind")
+		return kind is Dictionary and kind.has("sheet") and kind.sheet.resource_path.get_file() == sheet + ".png").size()
+
+
+func _plays(sound: String) -> bool:
+	return root.find_children("*", "AudioStreamPlayer2D", true, false).any(func(node):
+		return node.stream and node.stream.resource_path.get_file() == sound + ".wav")
 
 
 ## Real seconds, whatever the speed of the game.
@@ -663,6 +678,8 @@ func _test_parry_attack() -> void:
 		await process_frame
 		_check(Engine.time_scale == 1.0, "%s: normal speed again" % kind)
 		_check(await _wait_event(kind, "critical hit", 90), "%s: hit without aiming" % kind)
+		_check(_effects("parry_critical") == 1, "%s: with its own burst" % kind)
+		_check(_plays("parry_critical"), "%s: and sound" % kind)
 		_check(not is_instance_valid(foe) or foe.is_dead, "%s: at once" % kind)
 		await _wait_until(func(): return Engine.time_scale == 1.0)
 	# Without the instant death.
@@ -1597,6 +1614,8 @@ func _test_developer_combat() -> void:
 ## What it leaves out would freeze the Web version on first use.
 func _test_warmup() -> void:
 	var warmup := root.get_node("Warmup")
+	for kind: Dictionary in [load("res://player/parry.gd").BURST, load("res://player/parry.gd").CRITICAL]:
+		_check(kind.sound in warmup.SOUNDS, kind.sound.resource_path)
 	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
 			"enemies/maw/maw", "enemies/bones/bones", "enemies/tar/tar", "enemies/wraith/wraith",
 			"objects/checkpoint", "objects/coin", "objects/gate", "objects/goal"]:
@@ -1608,7 +1627,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 46, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 49, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 

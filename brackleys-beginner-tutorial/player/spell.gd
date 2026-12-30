@@ -233,6 +233,8 @@ func _burst_at(center: Vector2, direct: Node) -> void:
 	blast.radius = size
 	blast.position = center
 	blast.z_index = z_index
+	if direct and direct == homes_on:
+		blast.wait = Parry.BLAST_WAIT
 	get_parent().add_child(blast)
 	_play_sound(burst_sound)
 	if burst_light_reach > 0.0:
