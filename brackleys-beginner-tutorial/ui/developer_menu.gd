@@ -63,6 +63,7 @@ const COMBAT_ROWS := [
 	"Fire",
 	["fire/radius", "Min blast radius", "Quick tap", 4.0, 120.0, 1.0, "px"],
 	["fire/charged_radius", "Max blast radius", "Full charge", 4.0, 120.0, 1.0, "px"],
+	["fire/max_distance", "Max distance", "How far the shot goes", 60.0, 500.0, 5.0, "px"],
 	["fire/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
 	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
 	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],

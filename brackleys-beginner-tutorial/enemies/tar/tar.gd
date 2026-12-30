@@ -2,8 +2,8 @@ extends Hunter
 ## Leaps at the knight: flattens on the ground and jumps in an arc to where he is, also up
 ## and down to other platforms, if they are not too high.
 
-## How far it leaps: as far as the camera shows; and how much higher than its target the arc goes, at least.
-@export var leap_range := 260.0
+## How far it leaps, and how much higher than its target the arc goes, at least.
+@export var leap_range := ATTACK_RANGE
 @export var leap_clearance := 26.0
 ## A long leap goes higher instead of faster than this, if there is room above.
 @export var leap_speed := 250.0
@@ -23,7 +23,7 @@ func _roam(delta: float) -> void:
 		_patrol(delta)
 		return
 	_face(_to(player).x)
-	if phase_time > 0.25 and _is_on_camera() and _reaches(player) and _leap_to(player) != Vector2.ZERO:
+	if phase_time > 0.25 and _can_attack(player) and _reaches(player) and _leap_to(player) != Vector2.ZERO:
 		set_phase(Phase.WINDUP)
 	elif absf(_to(player).x) > 12.0:
 		_walk(direction, chase_speed, delta)

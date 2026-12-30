@@ -164,7 +164,7 @@ func _run() -> void:
 	await _scenario("bones: a bone sent back by the wind hurts enemies, not him", _test_bone_deflected)
 	await _scenario("tar: leaps up to him and lands", _test_tar)
 	await _scenario("wraith: hovers, dives and rises again", _test_wraith)
-	await _scenario("new enemies: reach him from anywhere on the screen, only from there", _test_foes_range)
+	await _scenario("new enemies: reach him from 206 px, only on the screen", _test_foes_range)
 	await _scenario("new enemies: a hit breaks the attack, and they die for good", _test_foes_hit)
 	await _scenario("parry: wind just before the blow leaves the enemy helpless, in slow motion", _test_parry)
 	await _scenario("parry: the attack that follows needs no aim and kills, or is critical", _test_parry_attack)
@@ -596,14 +596,22 @@ func _test_wraith() -> void:
 	_check(absf(wraith.global_position.y - height) < 4.0, "at the same height (%.1f)" % (wraith.global_position.y - height))
 
 
-## As far as the camera shows, each one goes for him and gets him; off the screen it doesn't attack.
+## From as far as 206 px each one goes for him and gets him; not from farther, or from off the screen.
 func _test_foes_range() -> void:
 	_wide_screen()
 	for kind: String in FOES:
-		var made: Array = await _foe(kind, 210, 0)
+		var made: Array = await _foe(kind, 195, 0)
 		await _frames(2)
-		_check(made[0]._is_on_camera(), "%s: at the edge of the screen" % kind)
+		_check(made[0]._is_on_camera(), "%s: on the screen" % kind)
 		_check(await _wait_event("player", "took 1 damage from", 700), "%s: gets him from there" % kind)
+		made = await _foe(kind, 240 if kind == "wraith" else 218, 0)
+		made[0].direction = -1
+		for i in 600:
+			if made[0].phase != 0:
+				break
+			await physics_frame
+		var from: float = made[0]._to(_player()).length()
+		_check(made[0].phase == 1 and from <= 206.0, "%s: comes nearer first (%.0f)" % [kind, from])
 		# To his left, with him looking right: nearer, but out of the picture.
 		made = await _foe(kind, -150, 0)
 		var player := _player()
@@ -3605,6 +3613,9 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 	await _tap_action(aim + "_right")
 	_check(not charging.playing, "a quick cast has no charging sound")
 	_check(await _wait_event("spell", "in the air" if element == "wind" else "fizzled (out of range)"), "hits nothing")
+	if element == "fire":
+		var end := float(events.filter(func(e): return "out of range" in e[1])[-1][1].get_slice("(", 2)) - player.global_position.x
+		_check(absf(end - 260.0) < 6.0, "the shot goes 260 px, farther than the enemies (%.0f)" % end)
 	_check(heard == [element + "_cast.wav"], "only the cast sounds: %s" % [heard])
 	# Charged, at the ground.
 	heard.clear()
