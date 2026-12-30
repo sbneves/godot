@@ -73,6 +73,9 @@ func _run() -> void:
 	await _scenario("camera: shows more of what is ahead of him, standing or running", _test_camera_ahead)
 	await _scenario("camera: quick turns and climbing between walls don't swing it", _test_camera_steady)
 	await _scenario("camera: looks up and down with the stick, only standing on the floor", _test_camera_look)
+	await _scenario("holding down drops him through thin platforms, one at a time", _test_drop)
+	await _scenario("holding down does nothing on solid ground", _test_drop_solid)
+	await _scenario("he drops through the thin platforms of the levels", _test_drop_levels)
 	await _scenario("camera: the developer menu changes it and can turn it off", _test_camera_tuning)
 	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
@@ -1501,6 +1504,125 @@ func _test_camera_look() -> void:
 		Input.action_release(way[0])
 		await _frames(90)
 		_check(absf(_camera_from_him(camera).y) < 1.0, "%s: let go, back to him" % way[0])
+
+
+func _add_thin(center: Vector2, path := "res://objects/one_way_platform.tscn") -> Node2D:
+	var platform: Node2D = load(path).instantiate()
+	platform.position = center
+	current_scene.add_child(platform)
+	return platform
+
+
+func _test_drop() -> void:
+	await _load(GAME)
+	var player := _player()
+	var ground := _add_block(Vector2(0, -2000), Vector2(600, 16))
+	for i in 3:
+		_add_thin(ground + Vector2(0, -28 - 32 * i))  # their tops 32, 64 and 96 px up
+	player.global_position = ground + Vector2(0, -97)
+	player.velocity = Vector2.ZERO
+	await _wait_until(func(): return player.is_on_floor())
+	var delay := roundi(player.stats.drop_delay * 60.0)
+	# A short pull, or down and sideways, isn't enough.
+	Input.action_press("move_down")
+	await _frames(delay - 4)
+	Input.action_release("move_down")
+	await _frames(30)
+	_check(absf(player.global_position.y - ground.y + 96.0) < 1.0, "a touch does nothing")
+	Input.action_press("move_down", 0.7)
+	Input.action_press("move_right", 0.7)
+	await _frames(4)
+	Input.action_release("move_right")
+	_check(player.is_on_floor(), "nor does running")
+	Input.action_release("move_down")
+	await _frames(20)
+	# Held, he goes down one by one and stays on the ground.
+	Input.action_press("move_down")
+	for i in 3:
+		_check(await _wait_event("player", "drops through", delay + 5), "drops through number %d" % (i + 1))
+		await _frames(2)
+		_check(not player.is_on_floor(), "falls")
+		await _wait_until(func(): return player.is_on_floor())
+		_check(absf(player.global_position.y - ground.y + 64.0 - 32.0 * i) < 1.0, "lands on the next one (%.1f)" % (ground.y - player.global_position.y))
+	await _frames(delay * 2)
+	Input.action_release("move_down")
+	_check(absf(player.global_position.y - ground.y) < 1.0 and player.is_on_floor(), "the ground holds him")
+	# It still holds him when he jumps up through it.
+	Input.action_press("jump")
+	await _frames(30)
+	Input.action_release("jump")
+	await _wait_until(func(): return player.is_on_floor())
+	_check(absf(player.global_position.y - ground.y + 32.0) < 1.0, "back up on it")
+	# One that moves.
+	var moving := _add_thin(ground + Vector2(200, -60), "res://objects/platform.tscn")
+	player.global_position = moving.global_position + Vector2(0, -5)
+	await _wait_until(func(): return player.is_on_floor())
+	Input.action_press("move_down")
+	_check(await _wait_event("player", "drops through", delay + 10), "through a moving one")
+	Input.action_release("move_down")
+	await _wait_until(func(): return player.is_on_floor())
+	_check(absf(player.global_position.y - ground.y) < 1.0, "down to the ground")
+
+
+func _test_drop_solid() -> void:
+	await _load(GAME)
+	var player := _player()
+	var ground := _add_block(Vector2(0, -2000), Vector2(200, 8))  # as thin as a platform, but solid
+	_add_thin(ground + Vector2(115, 4))  # side by side with it, from x = 100
+	_add_block(ground + Vector2(0, 60), Vector2(600, 16))
+	for x: float in [0.0, 97.0, 100.0, 103.0]:
+		player.global_position = ground + Vector2(x, -1)
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_press("move_down")
+		await _frames(60)
+		Input.action_release("move_down")
+		_check(player.is_on_floor() and absf(player.global_position.y - ground.y) < 1.0, "stays at x = %d" % x)
+	player.global_position = ground + Vector2(112, -1)
+	await _wait_until(func(): return player.is_on_floor())
+	Input.action_press("move_down")
+	await _frames(60)
+	Input.action_release("move_down")
+	_check(player.global_position.y > ground.y + 40.0, "past the edge of the solid one, he drops")
+
+
+func _test_drop_levels() -> void:
+	# The shelves of the combat sandbox are tiles, two of them above others.
+	await _start(SANDBOX_COMBAT)
+	for spawner in get_nodes_in_group("enemy_spawner"):
+		spawner.process_mode = Node.PROCESS_MODE_DISABLED
+	var player := _player()
+	var bridges: TileMapLayer = _level().get_node("Tiles/Bridges")
+	for cell in bridges.get_used_cells():
+		if bridges.get_cell_source_id(cell + Vector2i.LEFT) < 0 or bridges.get_cell_source_id(cell + Vector2i.RIGHT) < 0:
+			continue
+		var top := bridges.to_global(bridges.map_to_local(cell)) - Vector2(0, 9)
+		player.global_position = top
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.is_on_floor())
+		var from := player.global_position.y
+		Input.action_press("move_down")
+		await _wait_until(func(): return player.global_position.y > from + 14.0, 60)
+		Input.action_release("move_down")
+		_check(player.global_position.y > from + 14.0, "through the shelf at %s" % cell)
+	# The blocks of the levels, on the way back down.
+	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, TUTORIAL]:
+		await _start(path)
+		player = _player()
+		var blocks := _level().find_children("*", "StaticBody2D", true, false).filter(
+				func(body): return body.scene_file_path.ends_with("one_way_platform.tscn"))
+		_check(not blocks.is_empty(), "%s has some" % path)
+		for block: Node2D in blocks:
+			player.global_position = block.global_position + Vector2(0, -5)
+			player.velocity = Vector2.ZERO
+			player.set("_invulnerable_left", 10.0)
+			await _wait_until(func(): return player.is_on_floor())
+			var from := player.global_position.y
+			Input.action_press("move_down")
+			await _wait_until(func(): return player.global_position.y > from + 10.0, 60)
+			Input.action_release("move_down")
+			_check(player.global_position.y > from + 10.0, "%s: through the block at %s" % [path, block.global_position])
+	await _back_to_test_level()
 
 
 func _test_camera_tuning() -> void:

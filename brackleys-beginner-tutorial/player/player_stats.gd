@@ -40,6 +40,9 @@ extends Resource
 ## Hitting a ceiling corner by this many px or less slides him around it.
 @export var corner_correction := 4
 
+## Standing on a thin platform with the stick held down this long, he drops through it.
+@export var drop_delay := 0.3
+
 @export_group("Wall slide")
 ## Falling with a wall this near his body (px), he slides down it instead:
 ## at `wall_slide_speed` (px/s), gaining `wall_slide_acceleration` (px/s², 0 = none) up to

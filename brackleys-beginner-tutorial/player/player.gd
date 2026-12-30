@@ -4,7 +4,7 @@ extends CharacterBody2D
 ## - Numbers that define the character (speed, jump, health, knockback, look)
 ##   live in `stats` (a PlayerStats resource, player/knight.tres), so a new
 ##   character or upgrade is a new .tres, not a code change.
-## - Input comes from the actions move_left/move_right/jump, so keyboard and
+## - Input comes from the actions move_left/move_right/move_down/jump, so keyboard and
 ##   touch controls work the same.
 ## - The player doesn't know about levels or menus: on death it emits `died`
 ##   and, when the death animation is over, `death_finished`; game.gd decides
@@ -73,6 +73,10 @@ const BODY_RADIUS := 6.0
 const SLIDE_GRIP := 5.0
 ## With the ground nearer than this under his feet he doesn't start to slide.
 const SLIDE_MIN_HEIGHT := 16.0
+## Dropping through a thin platform (see _handle_drop()): how far down the stick has to be
+## held, and how deep into the platform he is put, px, so that it no longer holds him.
+const DROP_STICK := 0.5
+const DROP_DEPTH := 2.0
 const WALL_DUST := preload("res://player/wall_dust.gd")
 ## Between puffs of dust: the seconds, less the faster he slides, and the px that sets.
 const DUST_PERIOD := Vector2(0.05, 0.16)
@@ -107,6 +111,8 @@ var _slide := 0.0
 var _slide_speed := 0.0
 var _slide_limit := 0.0
 var _dust_left := 0.0
+## How long he has been standing with the stick held down.
+var _drop_time := 0.0
 var _jump_time := 0.0
 var _jump_released := false
 ## Makes the flights of predict_flight().
@@ -164,9 +170,11 @@ func _physics_process(delta: float) -> void:
 		_handle_jump(delta)
 		_handle_run(delta)
 		_handle_slide(delta)
+		_handle_drop(delta)
 		_play_movement_animation()
 	else:
 		_slide = 0.0
+		_drop_time = 0.0
 		# No control while hurt, dead or celebrating. Gravity still pulls and the knockback
 		# (or the death hop) slows down sideways until he stops.
 		velocity.x = move_toward(velocity.x, 0, stats.knockback_drag * delta)
@@ -536,6 +544,29 @@ func _handle_slide(delta: float) -> void:
 		dust.position = position + Vector2(side * BODY_RADIUS, 0.0)
 		get_parent().add_child(dust)
 		get_parent().move_child(dust, get_index())  # behind him
+
+
+## Standing on a thin platform (one that he can jump through from below) with the stick held
+## down for `drop_delay`, he falls through it. The same hold makes the camera look down on
+## any floor (game_camera.gd). Each platform on the way down takes its own hold.
+func _handle_drop(delta: float) -> void:
+	if not is_on_floor() or velocity.y < 0.0 or _run_direction() != 0.0 \
+			or Input.get_axis("move_up", "move_down") < DROP_STICK:
+		_drop_time = 0.0
+		return
+	_drop_time += delta
+	if _drop_time < stats.drop_delay or not _is_floor_thin():
+		return
+	_drop_time = 0.0
+	_reset_jump()
+	position.y += DROP_DEPTH
+	Debug.event("player", "drops through the platform at %s" % position.round())
+
+
+## Whether nothing but thin platforms holds him: from a little inside them they no longer
+## stop him, and solid ground does, even if only part of him stands on it.
+func _is_floor_thin() -> bool:
+	return not test_move(global_transform.translated(Vector2(0.0, DROP_DEPTH)), Vector2.DOWN)
 
 
 ## The wall that someone at `from` with that `speed`, steering to `direction`, slides

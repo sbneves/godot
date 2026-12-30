@@ -29,6 +29,7 @@ const ROWS := [
 	["coyote_time", "Coyote time", "Can still jump after a ledge", 0.0, 0.4, 0.01, "s"],
 	["jump_buffer_time", "Jump buffer", "Jump pressed before landing", 0.0, 0.4, 0.01, "s"],
 	["corner_correction", "Corner slide", "Slips around ceiling corners", 0.0, 8.0, 1.0, "px"],
+	["drop_delay", "Drop delay", "Holding down on a thin platform", 0.0, 1.0, 0.05, "s"],
 	"Air",
 	["apex_gravity", "Apex gravity", "Lower = floats more at the top", 0.05, 1.0, 0.05, "x"],
 	["apex_speed", "Apex range", "Higher = the float lasts longer", 0.0, 150.0, 5.0, "px/s"],
