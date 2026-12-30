@@ -93,9 +93,21 @@ func draw_effects() -> CanvasLayer:
 	layer.add_child(splash)
 	wind.free()
 	layer.add_child(WIND_GUST.instantiate())
+	for collectible: Collectible in [Aether.new(), SoulEmber.new(), Rune.new()]:
+		var glow := Sprite2D.new()
+		glow.texture = Collectible.LIGHT
+		glow.material = CanvasItemMaterial.new()
+		glow.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		layer.add_child(glow)
+		for texture: Texture2D in [collectible.look.sheet, collectible.TAKE.sheet]:
+			var part := Sprite2D.new()
+			part.texture = texture
+			layer.add_child(part)
+		collectible.free()
 	# The images of the hero and of the enemies, so that the first use doesn't have to send them to the GPU.
 	for texture: Texture2D in Hero.TEXTURES + Goo.textures() + FOES + [WallDust.SHEET, WindSlam.SHEET,
-			Parry.BURST.sheet, Parry.BOLT.sheet, Parry.CRITICAL.sheet]:
+			Parry.BURST.sheet, Parry.BOLT.sheet, Parry.CRITICAL.sheet,
+			Aether.MOTE.sheet, StillCollectible.HOLD, Chest.SHEET, Collectible.ICONS]:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)

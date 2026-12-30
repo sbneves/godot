@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ce4diwd4mwtlg"
-path="res://.godot/imported/coin.png-c8309bf0f8fb5f3a7d1e96a4eb3f02ce.ctex"
+uid="uid://dw6tkthisopkv"
+path="res://.godot/imported/collect_hold.png-35ac022201f46ff7f9db4f6cab263143.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/coin.png"
-dest_files=["res://.godot/imported/coin.png-c8309bf0f8fb5f3a7d1e96a4eb3f02ce.ctex"]
+source_file="res://assets/sprites/collect_hold.png"
+dest_files=["res://.godot/imported/collect_hold.png-35ac022201f46ff7f9db4f6cab263143.ctex"]
 
 [params]
 

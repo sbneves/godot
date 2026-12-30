@@ -66,7 +66,7 @@ func open_shop() -> void:
 func _show_offers() -> void:
 	_clear()
 	_add_label("Loja" if _is_shop else "Escolha um upgrade", BOLD, 40, GOLD)
-	_add_label("Você tem %d moedas" % GameState.score, FONT, 24, SOFT)
+	_add_label("Você tem %d de éter" % GameState.score, FONT, 24, SOFT)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 16)
@@ -84,7 +84,7 @@ func _show_offers() -> void:
 	bottom.add_theme_constant_override("separation", 16)
 	_box.add_child(bottom)
 	if _offers:
-		var reroll := _add_button(bottom, "Trocar: %d moedas" % Run.PRICE_REROLL, _reroll)
+		var reroll := _add_button(bottom, "Trocar: %d de éter" % Run.PRICE_REROLL, _reroll)
 		reroll.disabled = GameState.score < Run.PRICE_REROLL
 	if _is_shop:
 		_add_button(bottom, "Sair", _close)
@@ -131,7 +131,7 @@ func open_end(won: bool) -> void:
 	_add_label("Você venceu o Luar!" if won else "Fim da partida", BOLD, 48, GOLD)
 	var cleared: int = run.number if won else run.number - 1
 	_add_label("Salas vencidas: %d de %d%s" % [cleared, Biomes.total_rooms(), "  (recorde!)" if is_best else ""], FONT, 24, Color.WHITE)
-	_add_label("Inimigos: %d     Moedas: %d     Tempo: %d:%02d" % [run.kills, run.coins, int(run.time) / 60, int(run.time) % 60], FONT, 24, Color.WHITE)
+	_add_label("Inimigos: %d     Éter: %d     Tempo: %d:%02d" % [run.kills, run.coins, int(run.time) / 60, int(run.time) % 60], FONT, 24, Color.WHITE)
 	if run.upgrades:
 		var label := _add_label(", ".join(run.upgrades.map(func(id): return Upgrades.ALL[id].name)), FONT, 24, SOFT)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -220,7 +220,7 @@ func _add_card(parent: Node, id: String, title: String, text: String, price: int
 	card.add_child(column)
 	var lines := [[title, BOLD, 24, GOLD], [text, FONT, 16, Color.WHITE]]
 	if price:
-		lines.append(["%d moedas" % price, FONT, 24, GOLD])
+		lines.append(["%d de éter" % price, FONT, 24, GOLD])
 	for line: Array in lines:
 		var label := _add_label(line[0], line[1], line[2], line[3])
 		label.reparent(column, false)

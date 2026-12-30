@@ -17,7 +17,7 @@ func _ready() -> void:
 
 
 func open(coins: int, coins_total: int) -> void:
-	coins_label.text = "Coins: %d / %d" % [coins, coins_total]
+	coins_label.text = "Aether: %d / %d" % [coins, coins_total]
 	next_button.visible = GameState.has_next_level()
 	_set_buttons_enabled(false)
 	get_tree().paused = true

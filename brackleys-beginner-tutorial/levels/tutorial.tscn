@@ -5,7 +5,7 @@
 [ext_resource type="TileSet" path="res://levels/world_tiles.tres" id="2_tiles"]
 [ext_resource type="Script" path="res://levels/tutorial_label.gd" id="3_hint"]
 [ext_resource type="FontFile" uid="uid://cj65lx7ybvxm3" path="res://assets/fonts/PixelOperator8.ttf" id="4_font"]
-[ext_resource type="PackedScene" uid="uid://he1dph7ujtfk" path="res://objects/coin.tscn" id="5_coin"]
+[ext_resource type="PackedScene" uid="uid://he1dph7ujtfk" path="res://objects/aether.tscn" id="5_coin"]
 [ext_resource type="PackedScene" uid="uid://br2hmnue5oqby" path="res://enemies/slime/slime.tscn" id="6_slime"]
 [ext_resource type="PackedScene" path="res://objects/gate.tscn" id="7_gate"]
 [ext_resource type="PackedScene" path="res://objects/goal.tscn" id="8_goal"]

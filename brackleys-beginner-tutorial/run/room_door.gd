@@ -46,7 +46,7 @@ func _describe() -> String:
 	if leads_to.prize == "":
 		return "Desafio\nfinal"
 	var prize: String = Run.PRIZES[leads_to.prize]
-	return "%s\n+%d moedas\nArriscada" % [prize, Run.RISKY_COINS] if leads_to.risky else "%s\nNormal" % prize
+	return "%s\n+%d de éter\nArriscada" % [prize, Run.RISKY_COINS] if leads_to.risky else "%s\nNormal" % prize
 
 
 func unlock() -> void:
@@ -85,4 +85,4 @@ func _draw() -> void:
 	draw_rect(frame.grow_individual(-3.0, -3.0, -3.0, 0.0), Color(0.03, 0.03, 0.05))
 	var filled := HEIGHT * minf(_held / HOLD_TIME, 1.0)
 	draw_rect(Rect2(-HALF_WIDTH + 3.0, -filled, 2.0 * HALF_WIDTH - 6.0, filled), Color(_color, 0.55))
-	RoomPrize.draw_icon(self, leads_to.prize, Vector2(0.0, -HEIGHT / 2.0 - 1.0))
+	RoomShop.draw_icon(self, leads_to.prize, Vector2(0.0, -HEIGHT / 2.0 - 1.0))

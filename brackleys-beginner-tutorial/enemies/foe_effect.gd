@@ -2,7 +2,7 @@ class_name FoeEffect
 extends Node2D
 ## Plays one of the small effects of the enemies once and frees itself. Only a visual.
 ## The sheets are made by tools/spell_fx/render.mjs (FOE_FX), which has the same cells, origins
-## and FPS, and one row per variation.
+## and FPS, and one row per variation: one at random, or the `row` of its kind.
 ## With `real_time` in its kind, it plays at the same speed in slow motion (player/parry.gd).
 
 const FPS := 30.0
@@ -20,7 +20,7 @@ var _variation := 0
 static func play(kind: Dictionary, parent: Node, at: Vector2, mirrored := false) -> FoeEffect:
 	var effect := FoeEffect.new()
 	effect._kind = kind
-	effect._variation = randi() % int(kind.sheet.get_height() / kind.cell.y)
+	effect._variation = kind.get("row", randi() % int(kind.sheet.get_height() / kind.cell.y))
 	effect.position = at
 	effect.scale.x = -1.0 if mirrored else 1.0
 	effect.z_index = 1

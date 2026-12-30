@@ -1,12 +1,12 @@
 extends CanvasLayer
-## Under the health bar: in a run, the coins and the number of the room; without a touch screen, the charges of the
+## Under the health bar: in a run, the aether and the number of the room; without a touch screen, the charges of the
 ## fire when they are used (on touch they are on its button). In a run it also announces things, big, for a moment.
 
 const FONT := preload("res://assets/fonts/PixelOperator8.ttf")
 const BOLD := preload("res://assets/fonts/PixelOperator8-Bold.ttf")
 const TouchControls := preload("res://ui/touch_controls.gd")
 const BELOW_HEALTH := 44.0
-const COIN := 48.0
+const AETHER := 48.0
 const FIRE := Color(1.0, 0.7, 0.35)
 const ANNOUNCE_TIME := 1.6
 
@@ -75,11 +75,11 @@ func _caster() -> Node:
 func _draw_bar() -> void:
 	var y := 0.0
 	if Run.active:
-		_bar.draw_texture_rect_region(preload("res://assets/sprites/coin.png"), Rect2(0, 0, COIN, COIN), Rect2(0, 0, 16, 16))
+		Collectible.draw_icon(_bar, 0, Vector2.ONE * AETHER / 2.0, AETHER)
 		var text := "%d     %s" % [GameState.score, Run.room_name()]
-		_bar.draw_string_outline(FONT, Vector2(COIN + 8.0, 33.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 8, Color.BLACK)
-		_bar.draw_string(FONT, Vector2(COIN + 8.0, 33.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-		y = COIN + 16.0
+		_bar.draw_string_outline(FONT, Vector2(AETHER + 8.0, 33.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 8, Color.BLACK)
+		_bar.draw_string(FONT, Vector2(AETHER + 8.0, 33.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
+		y = AETHER + 16.0
 	var caster := _caster()
 	if caster:
 		for i: int in caster.max_charges():

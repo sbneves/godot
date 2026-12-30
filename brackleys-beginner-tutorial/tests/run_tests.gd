@@ -85,6 +85,10 @@ func _run() -> void:
 	await _scenario("staying in the slime hurts again after invulnerability", _test_rehit_inside)
 	await _scenario("hit mid-jump falls instead of floating", _test_hit_mid_jump)
 	await _scenario("killzone kills and reloads the level", _test_killzone)
+	await _scenario("aether flies to him when he passes near, but not through stone", _test_aether)
+	await _scenario("soul embers are taken at a touch, and only if he is hurt", _test_soul_ember)
+	await _scenario("runes wait for him to stand on them, and open the choice of an upgrade", _test_rune)
+	await _scenario("chests open when he gets to them and let out any mix of things", _test_chest)
 	await _scenario("coins from a failed try don't count after the restart", _test_score_reset)
 	await _scenario("killzone kills even while invulnerable", _test_killzone_invulnerable)
 	await _scenario("there is no music", _test_no_music)
@@ -1677,11 +1681,152 @@ func _test_corner() -> void:
 func _test_coin() -> void:
 	await _load(GAME)
 	var coin: Node2D = _level().get_node("Coins/Coin")
-	_player().global_position = coin.global_position
+	_player().global_position = coin.global_position + Vector2(0, 11)
 	_check(await _wait_event("coin", "Coin picked up by Player"), "coin event")
 	_check(await _wait_event("score", "0 -> 1"), "score event")
 	_check(game_state.score == 1, "game_state.score == 1")
-	_check(_level().get_node("Labels/ScoreLabel").text == "You collected 1 coins.", "score label updated")
+	_check(_level().get_node("Labels/ScoreLabel").text == "You collected 1 aether.", "score label updated")
+
+
+## On the empty floor of the combat sandbox. `contents` of the chest that is put there.
+func _put_chest(contents: Array, locked := false) -> Node2D:
+	await _start("res://levels/sandbox_combat.tscn")
+	_level().get_node("Enemies/EnemySpawner").free()
+	_level().get_node("Chest").free()
+	_player().global_position = Vector2(60, -1)
+	var chest: Node2D = load("res://objects/chest.tscn").instantiate()
+	chest.contents.assign(contents)
+	chest.is_locked = locked
+	chest.position = Vector2(240, 0)
+	_level().add_child(chest)
+	await _frames(20)
+	return chest
+
+
+func _stand_on_floor(x: float) -> void:
+	_player().global_position = Vector2(x, -1)
+	_player().velocity = Vector2.ZERO
+
+
+func _test_aether() -> void:
+	await _put_chest([])
+	for big in [false, true]:
+		var aether: Node2D = load("res://objects/aether.tscn").instantiate()
+		aether.is_big = big
+		aether.position = Vector2(200, -10)
+		_level().add_child(aether)
+		var score: int = game_state.score
+		_stand_on_floor(200 - 60)
+		await _frames(30)
+		_check(aether.position == Vector2(200, -10), "too far, it stays")
+		_stand_on_floor(200 - 38)
+		await _frames(50)
+		_check(game_state.score == score + (5 if big else 1) and _player().global_position.x < 170.0, "it comes to him (%d)" % (game_state.score - score))
+	var under: Node2D = load("res://objects/aether.tscn").instantiate()
+	under.position = Vector2(200, 10)  # in the stone under his feet
+	_level().add_child(under)
+	_stand_on_floor(200)
+	await _frames(40)
+	_check(under.position == Vector2(200, 10), "not through the floor")
+	await _back_to_test_level()
+
+
+func _test_soul_ember() -> void:
+	var chest: Node2D = await _put_chest(["ember", "big_ember"])
+	_stand_on_floor(240)
+	await _frames(70)
+	var small: Node2D = chest.get_node("Thing0")
+	var big: Node2D = chest.get_node("Thing1")
+	_check(small.position == Vector2(20, 0) and big.position == Vector2(-20, 0), "one falls at each side")
+	_check(small.offset.y == -5.0 and big.offset.y == -5.0, "near the floor")
+	_stand_on_floor(small.global_position.x)
+	await _frames(70)
+	_check(is_instance_valid(small) and small.modulate.a < 1.0, "with full health it stays, pale")
+	_player().health = 30
+	_stand_on_floor(small.global_position.x + 30)
+	await _frames(60)
+	_check(_player().health == 30 and small.modulate.a == 1.0 and small.global_position.x == 260.0, "it doesn't come to him")
+	# Running past it, without stopping.
+	Input.action_press("move_left")
+	await _wait_until(func(): return _player().health == 50, 40)
+	_check(_player().health == 50 and _player().velocity.x < -20.0, "20 from the small one, running (%d)" % _player().health)
+	Input.action_release("move_left")
+	_check(is_instance_valid(big) and not big._is_taken, "the other one stays")
+	# From above, before he lands.
+	_player().global_position = big.global_position - Vector2(0, 30)
+	_player().velocity = Vector2.ZERO
+	await _wait_until(func(): return _player().health == 90, 60)
+	_check(_player().health == 90 and not _player().is_on_floor(), "40 from the big one, in the air (%d at %s, ember %s)" % [_player().health, _player().global_position, big if is_instance_valid(big) else null])
+	await _back_to_test_level()
+
+
+func _test_rune() -> void:
+	var chest: Node2D = await _put_chest(["rune"])
+	_stand_on_floor(240)
+	await _frames(60)
+	_stand_on_floor(260)
+	await _frames(60)
+	_check(chest.get_node("Thing0").position == Vector2(20, 0), "it fell beside the chest")
+	_check(not paused and chest.has_node("Thing0"), "of no use out of a run")
+	await _go_to_room(["ponte"], {}, {prize = "upgrade"})
+	_stand_at("prize")
+	await _frames(50)
+	_player().global_position = _room()._prize.get_node("Thing0").global_position - Vector2(0, 1)
+	await _frames(20)
+	_check(not paused and _room()._prize.has_node("Thing0"), "it waits for him to stay")
+	_check(await _wait_until(func(): return paused, 90), "then the choice opens")
+	var id: String = _panel()._offers[0]
+	await _press_panel(id)
+	_check(run.has(id) and not paused, "and gives the upgrade")
+	await _back_to_test_level()
+
+
+func _test_chest() -> void:
+	var chest: Node2D = await _put_chest(["aether", "ember", "big_aether", "rune"], true)
+	_check(chest.aether_value() == 6, "worth 6 of aether")
+	_player().health = 50
+	_stand_on_floor(240)
+	await _frames(30)
+	_check(not chest.is_open and chest.get_child_count() == 0, "locked, it stays shut")
+	_stand_on_floor(100)
+	chest.unlock()
+	await _frames(30)
+	_check(not chest.is_open, "nobody near")
+	_stand_on_floor(228)
+	await _frames(5)
+	_check(chest.is_open and game_state.score == 0, "opens")
+	_stand_on_floor(150)
+	await _frames(120)
+	_check(game_state.score == 6, "the aether finds him (%d)" % game_state.score)
+	_check(chest.has_node("Thing1") and chest.has_node("Thing3") and _player().health == 50, "the ember and the rune stay")
+	# After a checkpoint: open, without what he took.
+	chest.name = "SavedChest"
+	game_state.mark_done(chest.get_path())
+	game_state.mark_done(NodePath(str(chest.get_path()) + "/Thing1"))
+	game_state._done_at_checkpoint = game_state._done.duplicate()
+	var again: Node2D = chest.duplicate()
+	chest.free()
+	for child in again.get_children():
+		child.free()
+	again.name = "SavedChest"
+	_level().add_child(again)
+	await _frames(3)
+	_check(again.is_open and not again.has_node("Thing1") and again.has_node("Thing3"), "after a death, what he left is still there")
+	_check(again.get_node("Thing3").position == Vector2(20, 0) and again.get_node("Thing3").offset.y == -11.0, "on the floor beside it")
+	# Where there is a wall or no floor.
+	chest = await _put_chest(["ember", "rune"])
+	_add_block(chest.position + Vector2(24, -20), Vector2(8, 40))
+	_stand_on_floor(232)
+	await _frames(70)
+	_check(chest.get_node("Thing0").position.x == -20.0 and chest.get_node("Thing1").position.x == -40.0, "never in a wall")
+	chest = await _put_chest(["ember"])
+	chest.position.y = -100
+	_add_block(chest.position + Vector2(0, 8), Vector2(24, 16))
+	chest._open()
+	await _frames(70)
+	_check(chest.get_node("Thing0").position == Vector2.ZERO, "nor off a ledge")
+	game_state._done_at_checkpoint.clear()
+	await _back_to_test_level()
 
 
 func _test_slime() -> void:
@@ -2034,7 +2179,7 @@ func _test_warmup() -> void:
 		_check(kind.sound in warmup.SOUNDS, kind.sound.resource_path)
 	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
 			"enemies/maw/maw", "enemies/bones/bones", "enemies/tar/tar", "enemies/wraith/wraith",
-			"objects/checkpoint", "objects/coin", "objects/gate", "objects/goal"]:
+			"objects/checkpoint", "objects/aether", "objects/chest", "objects/gate", "objects/goal"]:
 		var scene: Node = load("res://%s.tscn" % path).instantiate()
 		for node: Node in [scene] + scene.find_children("*", "", true, false):
 			for property in ["stream", "cast_sound", "burst_sound", "charge_sound"]:
@@ -2043,7 +2188,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 49, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 62, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 
@@ -2516,7 +2661,7 @@ func _test_fire_cooldown() -> void:
 	fire.press()
 	await _frames(30)
 	_check(fire.hold_time() == 0.0 and fire.cooldown_left() > 0.0, "not charging yet")
-	_check(button._cooldown_drawn > 0.0, "the button shows the wait")
+	_check(button._cooldown_drawn > 0.0 and button._drawn[3] > 0, "the button shows the wait")
 	await _frames(40)
 	_check(fire.charge() > 0.0 and fire.charge() < 0.6, "then it does (%.2f)" % fire.charge())
 	_check(fire.cooldown_left() == 0.0 and button._cooldown_drawn == 0.0, "the button is clear again")
@@ -3382,10 +3527,19 @@ func _test_charge() -> void:
 	_check(caster.shows_line() and not caster.is_aiming(), "line shown while charging ahead")
 	_check(not button.get_node("Ring").visible, "but no aim disc")
 	_check(caster.charge() > 0.3 and caster.charge() < 0.8, "charging (%.2f)" % caster.charge())
+	_check(button._drawn[0] >= 0 and button._drawn[0] < button.LEVELS - 1, "it moves under the finger, no ring yet")
+	_check(button._drawn[2] > 0 and button._drawn[2] < button.STEPS, "part of the button's rim is lit")
 	_check(await _wait_event("spell", "FireCaster fully charged"), "full charge")
+	await _frames(2)
+	_check(button._drawn[0] == button.LEVELS - 1, "the ring beats around it")
 	_screen_touch(center, false)
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00) FireSpell charge 1.00"), "charged cast ahead")
 	_check(caster.charge() == 0.0, "charge spent")
+	await _frames(2)
+	_check(button._drawn[0] == -1, "the button is at rest again")
+	var still: Array = button._drawn
+	await _frames(12)
+	_check(button._drawn[1] == still[1], "and doesn't move")
 	_check(not caster.shows_line(), "line gone after the cast")
 	await _frames(25)
 	# Aiming keeps the charge, and so does going back onto the button.
@@ -5825,7 +5979,7 @@ func _test_economy() -> void:
 	for id: String in biomes.deck(0):
 		var data := _block(id)
 		floor_coins += data.get("coins", []).size() + data.get("extra", []).size() + int(data.has("treasure"))
-	var most: int = floor_coins + run.COINS_PRIZE + run.RISKY_COINS
+	var most: int = floor_coins + run.BONUS_COINS + run.COINS_PRIZE + run.RISKY_COINS
 	var shop: int = 2 * run.PRICE_UPGRADE + run.PRICE_HEAL
 	print("  coins: %d in the blocks, %d at most, the shop costs %d" % [floor_coins, most, shop])
 	_check(most >= shop * 0.9 and most <= shop * 1.15, "%d coins for a shop of %d" % [most, shop])
@@ -5854,7 +6008,7 @@ func _test_blocks() -> void:
 		var kinds := [0, 1, 2, 3].map(func(level): return data.foes.filter(func(foe): return foe[3] <= level).size())
 		_check(kinds[0] >= 3 and kinds[1] > kinds[0] and kinds[2] > kinds[1] and kinds[3] > kinds[2], "%s: more and more enemies %s" % [id, kinds])
 		_check(get_nodes_in_group("enemies").size() == data.get("foes", []).size(), "%s: its enemies" % id)
-		_check(_level().get_node("Room").get_children().filter(func(node): return node.scene_file_path.ends_with("coin.tscn")).size() == things.coin.size(), "%s: its coins" % id)
+		_check(_level().get_node("Room").get_children().filter(func(node): return node.scene_file_path.ends_with("aether.tscn")).size() == things.coin.size(), "%s: its coins" % id)
 		# The doors are the last thing: past them, only the wall.
 		var doors: Array = _room().spots("doors")
 		for thing: Node2D in get_nodes_in_group("enemies") + get_nodes_in_group("coins"):
@@ -5958,13 +6112,22 @@ const OPTIONAL_WAYS := {
 }
 
 
-func _follow(way: Array, block := 0, to_doors := true) -> void:
+## `take`: stops at the chest, when it opens, for the two embers in it.
+func _follow(way: Array, block := 0, to_doors := true, take := false) -> void:
 	var from: float = _room().pieces[1 + block].x
 	for step: Array in way:
 		match step[0]:
 			"walk": await _bot_walk(from + step[1])
 			"hop": await _bot_hop(true, (from + step[1]) * 16.0)
 			"leap": await _bot_leap_to((from + step[1]) * 16.0)
+		if take and _room().get_node("Treasure").is_open:
+			take = false
+			await _frames(60)
+			for i in 2:
+				if not _room().has_node("Treasure/Thing%d" % i):
+					continue  # touched on the way
+				await _bot_walk(_room().get_node("Treasure/Thing%d" % i).global_position.x / 16.0)
+				await _wait_until(func(): return not _room().has_node("Treasure/Thing%d" % i), 90)
 	if to_doors:
 		await _bot_walk(_room().spots("doors")[2].x / 16.0)
 
@@ -6025,7 +6188,7 @@ func _test_block_extras() -> void:
 		await _frames(140)
 		_player().health = 60
 		var coins: int = game_state.score
-		await _follow(OPTIONAL_WAYS[id])
+		await _follow(OPTIONAL_WAYS[id], 0, true, data.has("treasure"))
 		_check(game_state.score - coins >= data.extra.size(), "%s: %d of the %d coins" % [id, game_state.score - coins, data.extra.size()])
 		_check(_player().health == (100 if data.has("treasure") else 60), "%s: its treasure, and no harm (health %d)" % [id, _player().health])
 		_check(_player().global_position.distance_to(_room().spots("doors")[2]) < 16.0, "%s: and to the last door (%s)" % [id, _tile()])
@@ -6121,9 +6284,12 @@ func _test_run_flow() -> void:
 		if state.plan.locked:
 			_stand_at("prize")
 			await _frames(10)
-			_check(not _room()._prize._taken, "the prize is locked until the ambush is over")
-			_player().global_position = _room().place(_room().trap(), 4.0, 0) - Vector2(0, 1)
-			await _frames(4)
+			_check(not _room()._prize.is_open, "the prize is locked until the ambush is over")
+			var trap: Dictionary = _room().trap()
+			_player().global_position = _room().place(trap, 4.0 if trap.id != "tres" else 3.8, 0) - Vector2(0, 1)
+			if trap.data.has("gates"):
+				_player().global_position = _room().place(trap, trap.data.gates[0] + 2.4, trap.data.ambush[0][0][2]) - Vector2(0, 1)
+			await _frames(5)
 			await _kill_waves()
 		else:
 			_check(_room().is_clear, "an open room can be run through")
@@ -6133,10 +6299,17 @@ func _test_run_flow() -> void:
 		_check(run.state.number == number, "the doors open after the prize")
 		var coins: int = game_state.score
 		_stand_at("prize")
-		await _frames(10)
+		if state.prize == "shop":
+			await _frames(10)
+		else:
+			await _frames(60)
+			if state.prize == "upgrade":
+				_player().global_position = _room()._prize.get_node("Thing0").global_position - Vector2(0, 1)
+			await _wait_until(func(): return paused, 100)
 		match state.prize:
 			"upgrade":
 				_check(paused, "the choice pauses the game")
+				_check(game_state.score >= coins + run.BONUS_COINS, "some aether with the rune")
 				await _press_panel(_panel()._offers[0])
 			"shop":
 				await _press_panel("Sair")

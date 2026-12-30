@@ -15,6 +15,7 @@
 [ext_resource type="Texture2D" path="res://assets/scenery/cathedral/pillars.png" id="pillars"]
 [ext_resource type="Texture2D" path="res://assets/scenery/cathedral/platform.png" id="platform"]
 [ext_resource type="Texture2D" path="res://assets/scenery/training/combat.png" id="ground"]
+[ext_resource type="PackedScene" path="res://objects/chest.tscn" id="chest"]
 
 [sub_resource type="Resource" id="Light"]
 script = ExtResource("light")
@@ -85,3 +86,8 @@ position = Vector2(16, 0)
 script = ExtResource("3_spawner")
 enemy_scenes = Array[PackedScene]([ExtResource("4_slime"), ExtResource("4_maw"), ExtResource("4_bones"), ExtResource("4_tar"), ExtResource("4_wraith")])
 width = 480.0
+
+[node name="Chest" parent="." instance=ExtResource("chest")]
+editor_description = "To try out what chests hide. A rune is of no use here, out of a run."
+position = Vector2(320, 0)
+contents = Array[String](["ember", "big_ember", "aether", "aether", "aether", "big_aether"])
