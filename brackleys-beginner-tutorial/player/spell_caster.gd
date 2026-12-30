@@ -1,7 +1,7 @@
 extends Node2D
 ## Lets the knight cast one kind of spell. Lives as a child of the Player; it
 ## only asks the player `can_act()`. The Player has one per element: FireCaster
-## and WindCaster, each with its own spell, actions and cooldown.
+## and WindCaster, each with its own spell and actions.
 ## Both work the same way:
 ## - A quick press and release casts a small spell to where it goes without
 ##   aiming: straight ahead (away from the wall he slides down), or `default_direction` (the wind goes down, or at a wall
@@ -22,14 +22,13 @@ extends Node2D
 ## where it was pressed aims (as dragging out of the button does), letting go
 ## casts. A click without dragging casts without aiming, or, with
 ## `quick_click_at_cursor`, a quick click casts toward the cursor.
-## No aiming or casting while hurt or dead.
+## No aiming or casting while hurt or dead, nor casting before the spell's `cooldown` is over.
 
 ## Cast, with that charge (hero.gd shows it).
 signal casted(direction: Vector2, charge: float)
 
 ## The spell to cast: a scene whose script extends Spell.
 @export var spell_scene: PackedScene
-@export var cooldown := 0.25
 @export var aim_prefix := "aim"
 @export var cast_action := "attack"
 ## Where it goes without aiming, quick or charged. Zero = the way he faces.
@@ -298,7 +297,12 @@ func count_hits(hits: int) -> void:
 		_hits = 0
 
 
-## Seconds since it was pressed.
+## What is left of the wait for the next cast, 1 to 0. Only of a spell whose charge waits for it.
+func cooldown_left() -> float:
+	return clampf(_cooldown / _probe.cooldown, 0.0, 1.0) if _probe.charge_waits and _probe.cooldown > 0.0 else 0.0
+
+
+## Seconds since it was pressed (or, if its charge waits, since the cooldown was over).
 func hold_time() -> float:
 	return _hold_time
 
@@ -306,7 +310,7 @@ func hold_time() -> float:
 func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	if _cooldown > 0.0 or direction == Vector2.ZERO:
 		return false
-	_cooldown = cooldown
+	_cooldown = _probe.cooldown
 	if uses_charges() and with_charge > 0.0:
 		if with_charge < MIN_CHARGE:
 			with_charge = 0.0
@@ -431,6 +435,8 @@ func _start_hold() -> void:
 
 
 func _charge(delta: float) -> void:
+	if _probe.charge_waits and _cooldown > 0.0:
+		return
 	var before := charge()
 	_hold_time += delta
 	if charge() == 1.0 and before < 1.0:

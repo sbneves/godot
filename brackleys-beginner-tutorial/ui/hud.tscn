@@ -1,19 +1,19 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/hud.gd" id="1_hud"]
-[ext_resource type="Script" path="res://ui/hearts.gd" id="2_hearts"]
+[ext_resource type="Script" path="res://ui/player_health_bar.gd" id="2_health"]
 [ext_resource type="Script" path="res://ui/fps_counter.gd" id="3_fps"]
 [ext_resource type="FontFile" path="res://assets/fonts/PixelOperator8.ttf" id="4_font"]
 
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
 
-[node name="Hearts" type="Control" parent="."]
+[node name="Health" type="Control" parent="."]
 texture_filter = 1
 layout_mode = 3
 anchors_preset = 0
 mouse_filter = 2
-script = ExtResource("2_hearts")
+script = ExtResource("2_health")
 
 [node name="Fps" type="Label" parent="."]
 visible = false
