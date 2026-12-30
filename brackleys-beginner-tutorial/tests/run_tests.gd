@@ -86,7 +86,7 @@ func _run() -> void:
 	await _scenario("hit mid-jump falls instead of floating", _test_hit_mid_jump)
 	await _scenario("killzone kills and reloads the level", _test_killzone)
 	await _scenario("aether flies to him when he passes near, but not through stone", _test_aether)
-	await _scenario("soul embers wait for him to stand on them, and only if he is hurt", _test_soul_ember)
+	await _scenario("soul embers are taken at a touch, and only if he is hurt", _test_soul_ember)
 	await _scenario("runes wait for him to stand on them, and open the choice of an upgrade", _test_rune)
 	await _scenario("chests open when he gets to them and let out any mix of things", _test_chest)
 	await _scenario("coins from a failed try don't count after the restart", _test_score_reset)
@@ -1743,21 +1743,20 @@ func _test_soul_ember() -> void:
 	await _frames(70)
 	_check(is_instance_valid(small) and small.modulate.a < 1.0, "with full health it stays, pale")
 	_player().health = 30
-	_stand_on_floor(small.global_position.x - 30)
+	_stand_on_floor(small.global_position.x + 30)
 	await _frames(60)
 	_check(_player().health == 30 and small.modulate.a == 1.0 and small.global_position.x == 260.0, "it doesn't come to him")
-	_stand_on_floor(small.global_position.x)
-	await _frames(20)
-	_check(_player().health == 30 and small._held > 0.0, "not at once")
-	_stand_on_floor(small.global_position.x - 30)
-	await _frames(30)
-	_check(small._held == 0.0, "leaving begins again")
-	_stand_on_floor(small.global_position.x)
-	await _frames(60)
-	_check(_player().health == 50 and is_instance_valid(big), "20 from the small one (%d)" % _player().health)
-	_stand_on_floor(big.global_position.x)
-	await _frames(60)
-	_check(_player().health == 90, "40 from the big one (%d)" % _player().health)
+	# Running past it, without stopping.
+	Input.action_press("move_left")
+	await _wait_until(func(): return _player().health == 50, 40)
+	_check(_player().health == 50 and _player().velocity.x < -20.0, "20 from the small one, running (%d)" % _player().health)
+	Input.action_release("move_left")
+	_check(is_instance_valid(big) and not big._is_taken, "the other one stays")
+	# From above, before he lands.
+	_player().global_position = big.global_position - Vector2(0, 30)
+	_player().velocity = Vector2.ZERO
+	await _wait_until(func(): return _player().health == 90, 60)
+	_check(_player().health == 90 and not _player().is_on_floor(), "40 from the big one, in the air (%d at %s, ember %s)" % [_player().health, _player().global_position, big if is_instance_valid(big) else null])
 	await _back_to_test_level()
 
 
@@ -6125,6 +6124,8 @@ func _follow(way: Array, block := 0, to_doors := true, take := false) -> void:
 			take = false
 			await _frames(60)
 			for i in 2:
+				if not _room().has_node("Treasure/Thing%d" % i):
+					continue  # touched on the way
 				await _bot_walk(_room().get_node("Treasure/Thing%d" % i).global_position.x / 16.0)
 				await _wait_until(func(): return not _room().has_node("Treasure/Thing%d" % i), 90)
 	if to_doors:

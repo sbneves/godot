@@ -1,6 +1,6 @@
 class_name SoulEmber
 extends StillCollectible
-## An ember of a soul: gives health back. With full health it can't be taken and stays there.
+## An ember of a soul: gives health back, at a touch. With full health it can't be taken and stays there.
 
 const SHEET := preload("res://assets/sprites/soul_ember.png")
 const TAKE := {sheet = preload("res://assets/sprites/soul_ember_take.png"), cell = Vector2(36, 48), origin = Vector2(18, 46)}
@@ -14,7 +14,7 @@ var health: int:
 
 func _init() -> void:
 	look = {sheet = SHEET, cell = Vector2(36, 44), origin = Vector2(18, 36), row = 0, light = Color(0.74, 0.95, 0.45, 0.3), reach = 34.0}
-	hold_at = Vector2(0.0, -6.0)
+	by_touch = true
 	rest.y = -5.0
 
 
@@ -22,7 +22,6 @@ func _ready() -> void:
 	look.row = int(is_big)
 	if is_big:
 		look.reach = 44.0
-		hold_at.y = -8.0
 	super()
 
 

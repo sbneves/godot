@@ -1,7 +1,7 @@
 class_name StillCollectible
 extends Collectible
-## What stays where it is until the hero stands still on it for a moment, as in front of the doors of a run
-## (run/room_door.gd): soul embers and runes, which only come out of chests (chest.gd). The node is on the floor,
+## What stays where it is until the hero comes for it: soul embers, taken at a touch, and runes, when he stands still
+## on them for a moment, as in front of the doors of a run (run/room_door.gd). They only come out of chests (chest.gd). The node is on the floor,
 ## and the drawing floats just over it, at the height of his body.
 
 const HOLD := preload("res://assets/sprites/collect_hold.png")
@@ -9,6 +9,8 @@ const HOLD_CELL := Vector2(32, 32)
 const HOLD_STEPS := 24
 const HOLD_TIME := 0.7
 const AREA := Vector2(9.0, 8.0)
+## How near is a touch, from his feet: a little more than the drawing.
+const TOUCH := Vector2(12.0, 20.0)
 const STILL := 12.0  # px/s
 const PALE := 0.45
 ## Out of a chest: up, and then it falls to its place.
@@ -19,6 +21,8 @@ const SOUND_DB := -6.0
 
 ## Where the drawing floats, from the floor.
 var rest := Vector2.ZERO
+## Taken at a touch, with no wait.
+var by_touch := false
 ## The row of the ring in HOLD, and where its middle is from the drawing's origin.
 var hold_row := 0
 var hold_at := Vector2.ZERO
@@ -54,7 +58,10 @@ func _physics_process(delta: float) -> void:
 	var can := hero != null and _can_take(hero)
 	modulate.a = 1.0 if can else PALE
 	var away := (hero.global_position - global_position).abs() if hero else Vector2.INF
-	if can and away.x <= AREA.x and away.y <= AREA.y and hero.can_act() and hero.is_on_floor() and absf(hero.velocity.x) < STILL:
+	if by_touch:
+		if can and away.x <= TOUCH.x and away.y <= TOUCH.y:
+			_held = HOLD_TIME
+	elif can and away.x <= AREA.x and away.y <= AREA.y and hero.can_act() and hero.is_on_floor() and absf(hero.velocity.x) < STILL:
 		_held += delta
 	else:
 		_held = maxf(_held - 3.0 * delta, 0.0)
