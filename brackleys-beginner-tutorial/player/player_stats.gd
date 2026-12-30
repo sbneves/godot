@@ -52,7 +52,12 @@ extends Resource
 @export var wall_slide_hold_speed := 20.0
 
 @export_group("Health")
-@export var max_health := 5
+@export var max_health := 100
+## A blow that would kill him leaves him with this much instead, if he had at least `last_stand_from`: the next
+## one is for real. The player isn't told. 0 = off. Falling out of the level, or a blow as big as
+## his whole health, kills anyway.
+@export var last_stand_health := 5
+@export var last_stand_from := 15
 ## Non-lethal hit: push away from the source (x) and up (y, negative).
 @export var knockback := Vector2(120.0, -160.0)
 ## How fast the push loses speed, px/s².

@@ -137,7 +137,7 @@ func _on_hit() -> void:
 	_break_attack()
 
 
-func take_light_hit(dmg: float, source: Node, side: float, strength := 1.0, breaks := false) -> void:
+func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks := false) -> void:
 	var was := phase
 	var time := phase_time
 	super(dmg, source, side, strength, breaks)

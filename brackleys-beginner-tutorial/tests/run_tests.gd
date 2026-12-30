@@ -140,7 +140,9 @@ func _run() -> void:
 	await _scenario("a slime killed by a spell can fall into a pit", _test_dead_fall)
 	await _scenario("a slime thrown onto a moving platform rides it", _test_slime_ride)
 	await _scenario("enemy health bar shows from the first damage", _test_enemy_health_bar)
-	await _scenario("hearts show the knight's health and drain", _test_hearts)
+	await _scenario("the bar shows the knight's health and drains", _test_health_bar)
+	await _scenario("a fatal blow leaves him with a little health, once", _test_last_stand)
+	await _scenario("health and damage can be tuned", _test_health_tuning)
 	await _scenario("no casting while hurt", _test_no_cast_when_hurt)
 	await _scenario("W jumps too", _test_w_jumps)
 	await _scenario("Space works like the left click: charges and casts wind", _test_space_is_wind)
@@ -399,11 +401,11 @@ func _test_maw() -> void:
 	var player := _player()
 	_check(await _wait_event("maw", "ROAM -> WINDUP"), "crouches when near")
 	var warned := Engine.get_physics_frames()
-	_check(player.health == 5, "not hurt yet")
+	_check(player.health == 100, "not hurt yet")
 	_check(await _wait_event("maw", "bites"), "bites")
 	_check(Engine.get_physics_frames() - warned >= 30, "with a warning of 0.5 s or more")
 	await _frames(10)
-	_check(player.health == 4, "it hurts, once (%d)" % player.health)
+	_check(player.health == 70, "it hurts, once (%d)" % player.health)
 	# Out of the way in time.
 	made = await _foe("maw", 100, 0)
 	player = _player()
@@ -412,7 +414,7 @@ func _test_maw() -> void:
 	_check(await _wait_event("maw", "bites"), "bites the air")
 	await _frames(15)
 	Input.action_release("move_left")
-	_check(player.health == 5, "running away works")
+	_check(player.health == 100, "running away works")
 
 
 func _test_maw_ledge() -> void:
@@ -434,24 +436,24 @@ func _test_bones() -> void:
 	var player := _player()
 	_check(await _wait_event("bones", "ROAM -> WINDUP"), "sees him from afar")
 	_check(await _wait_event("bones", "throws a bone"), "throws")
-	_check(await _wait_event("player", "took 1 damage from"), "it hits who stands still")
+	_check(await _wait_event("player", "took 15 damage from"), "it hits who stands still")
 	_check(await _wait_event("bone", "broke"), "and breaks")
 	# A higher platform is within reach too.
 	made = await _foe("bones", 100, 0)
 	player = _player()
 	player.global_position = _add_block(Vector2(0, -2040), Vector2(40, 8)) + Vector2(0, -1)
-	_check(await _wait_event("player", "took 1 damage from", 300), "hits him on a platform")
+	_check(await _wait_event("player", "took 15 damage from", 300), "hits him on a platform")
 	# Under a low shelf, a flatter throw.
 	made = await _foe("bones", 100, 0)
 	_add_block(made[1] + Vector2(50, -36), Vector2(100, 6))
-	_check(await _wait_event("player", "took 1 damage from", 300), "hits him under a shelf")
+	_check(await _wait_event("player", "took 15 damage from", 300), "hits him under a shelf")
 	# Behind a wall it doesn't even try.
 	made = await _foe("bones", 100, 0)
 	_add_block(made[1] + Vector2(50, -60), Vector2(16, 120))
 	var seen := events.size()
 	await _frames(200)
 	_check(not events.slice(seen).any(func(e): return e[0] == "bones" and "WINDUP" in e[1]), "a wall hides him")
-	_check(_player().health == 5, "and protects him")
+	_check(_player().health == 100, "and protects him")
 
 
 func _test_bone_deflected() -> void:
@@ -463,14 +465,14 @@ func _test_bone_deflected() -> void:
 	_check(shots.size() == 1, "one bone in the group")
 	var way: Vector2 = (bones.global_position + Vector2(0, -7) - shots[0].global_position).normalized()
 	shots[0].deflect(way)
-	_check(await _wait_event("bones", "hp 3 -> 1"), "sent back, it takes 2 from who threw it")
+	_check(await _wait_event("bones", "hp 100 -> 33"), "sent back, it takes 67 from who threw it")
 	# Through him, without hurting.
 	var shot: Node2D = load("res://enemies/bones/bone_shot.gd").new()
 	_level().add_child(shot)
 	shot.global_position = _player().global_position + Vector2(-30, -6)
 	shot.deflect(Vector2.RIGHT)
 	await _frames(12)
-	_check(_player().health == 5, "doesn't hurt him anymore")
+	_check(_player().health == 100, "doesn't hurt him anymore")
 
 
 func _test_tar() -> void:
@@ -484,7 +486,7 @@ func _test_tar() -> void:
 	_check(await _wait_event("tar", "leaps"), "leaps")
 	_check(await _wait_event("tar", "landed"), "lands")
 	_check(absf(tar.global_position.y - shelf.y) < 1.0 and absf(tar.global_position.x) < 24.0, "on his platform (%s)" % (tar.global_position - top))
-	_check(player.health == 4, "on him")
+	_check(player.health == 80, "on him")
 	# From right below a shelf of the sandbox, through it.
 	game_state.start_level(SANDBOX_COMBAT)
 	await _wait_event("scene", "game.tscn")
@@ -520,7 +522,7 @@ func _test_tar() -> void:
 		await physics_frame
 		highest = maxf(highest, top.y - tar.global_position.y)
 	_check(highest > 40.0 and highest <= 61.0, "never leaps higher than 60 px (%.1f)" % highest)
-	_check(player.health == 5, "and doesn't reach him")
+	_check(player.health == 100, "and doesn't reach him")
 	# Over a pit it stays where it is.
 	await _load(GAME)
 	var ledge := _add_block(Vector2(100, -2000), Vector2(100, 16))
@@ -542,9 +544,9 @@ func _test_wraith() -> void:
 	var player := _player()
 	_check(await _wait_event("wraith", "ROAM -> WINDUP", 400), "gets in place")
 	_check(wraith.global_position.y < top.y - 35.0, "above him (%.0f)" % (top.y - wraith.global_position.y))
-	_check(player.health == 5, "without touching him")
+	_check(player.health == 100, "without touching him")
 	_check(await _wait_event("wraith", "dives"), "dives")
-	_check(await _wait_event("player", "took 1 damage from Wraith", 60), "hits who stands still")
+	_check(await _wait_event("player", "took 20 damage from Wraith", 60), "hits who stands still")
 	_check(await _wait_event("wraith", "RECOVER -> ROAM", 200), "rests")
 	_check(wraith.global_position.y < top.y - 10.0, "and is up again (%.0f)" % (top.y - wraith.global_position.y))
 	# He runs away during the warning: the dive falls short.
@@ -594,12 +596,12 @@ func _test_foes_hit() -> void:
 		var foe: Node2D = made[0]
 		_check(await _wait_event(kind, "ROAM -> WINDUP", 400), "%s: about to attack" % kind)
 		await _frames(5)
-		foe.take_hit(1, _player())
+		foe.take_hit(34, _player())
 		var seen := events.size()
 		await _wait_event(kind, "RECOVER -> ROAM", 400)
 		_check(not events.slice(seen).any(func(e): return e[0] == kind and "-> ATTACK" in e[1]), "%s: the hit broke it" % kind)
 		_check(foe.is_dead == false and foe.health_bar.visible, "%s: hurt" % kind)
-		foe.take_hit(9, _player())
+		foe.take_hit(999, _player())
 		var id := foe.get_instance_id()
 		_check(await _wait_until(func(): return not is_instance_id_valid(id), 240), "%s: gone" % kind)
 		await _frames(20)
@@ -634,12 +636,12 @@ func _test_parry() -> void:
 		_check(absf(foe.global_position.x - at.x) < 1.0 and foe.health == hp, "%s: not thrown or hurt" % kind)
 		await _seconds(0.5)
 		_check(Engine.time_scale == 1.0 and not foe.is_helpless(), "%s: over" % kind)
-		_check(_player().health == 5, "%s: he isn't hurt" % kind)
+		_check(_player().health == 100, "%s: he isn't hurt" % kind)
 		_check(await _wait_event(kind, "RECOVER -> ROAM", 400), "%s: goes on" % kind)
 	# Hurt by something else, or out of the level: back to normal speed.
 	var maw: Node2D = (await _foe("maw", 60, 0))[0]
 	await _parry(maw)
-	_player().take_damage(1)
+	_player().take_damage(20)
 	await _wait_until(func(): return Engine.time_scale == 1.0, 60)
 	_check(not maw.is_helpless() and Engine.time_scale == 1.0, "a hit ends it")
 	maw = (await _foe("maw", 60, 0))[0]
@@ -697,14 +699,14 @@ func _test_parry_attack() -> void:
 	await _parry(maw)
 	_player().get_node("FireCaster").release(Vector2.ZERO)
 	await _tap_action("attack")
-	_check(await _wait_event("maw", "hp 4 -> 2.5", 90), "a critical hit of 3 x 0.5")
+	_check(await _wait_event("maw", "hp 130 -> 55", 90), "a critical hit of 3 x 25")
 	_check(not maw.is_dead and not maw.is_helpless(), "and it goes on")
 	# Aimed somewhere else, it goes there.
 	maw = (await _foe("maw", 60, 0))[0]
 	await _parry(maw)
 	_player().get_node("FireCaster").cast(Vector2.UP)
 	await _seconds(0.5)
-	_check(maw.health == 4, "aiming wins")
+	_check(maw.health == 130, "aiming wins")
 	settings.load_settings()
 
 
@@ -811,10 +813,10 @@ func _test_parry_bone() -> void:
 		if kills:
 			_check(not is_instance_valid(bones) or bones.is_dead, "it dies")
 		else:
-			_check(bones.health == 1, "or takes the damage of the bone (%d)" % bones.health)
+			_check(bones.health == 33, "or takes the damage of the bone (%d)" % bones.health)
 			_check(await _wait_event("bones", "RECOVER -> ROAM", 400), "and goes on")
 		_check(not slime.is_dead and slime.health == slime.max_health, "nobody else is hit")
-		_check(_player().health == 5, "nor him")
+		_check(_player().health == 100, "nor him")
 		await _wait_until(func(): return Engine.time_scale == 1.0)
 		_check(not events.slice(from).any(func(e): return "helpless" in e[1]), "never helpless")
 	settings.load_settings()
@@ -837,22 +839,22 @@ func _test_parry_bone() -> void:
 func _test_infinite_health() -> void:
 	await _start(SANDBOX_COMBAT)
 	var player := _player()
-	player.take_damage(2)
-	_check(player.health == 3, "off by default")
+	player.take_damage(40)
+	_check(player.health == 60, "off by default")
 	var menu := current_scene.get_node("PauseMenu")
 	await _tap_action("pause")
 	var button: Button = menu.get_node("%InfiniteHealthButton")
 	_check(button.is_visible_in_tree() and button.text == "Infinite Health: Off", "in the pause menu")
 	button.button_pressed = true
-	_check(button.text == "Infinite Health: On" and player.health == 5, "on, and healed")
+	_check(button.text == "Infinite Health: On" and player.health == 100, "on, and healed")
 	await _tap_action("pause")
 	await _wait_until(func(): return not player.is_invulnerable(), 300)
-	player.take_damage(99)
-	_check(player.health == 5 and player.player_state == player.PlayerState.DAMAGE, "hit, but no health lost")
+	player.take_damage(999)
+	_check(player.health == 100 and player.player_state == player.PlayerState.DAMAGE, "hit, but no health lost")
 	# Elsewhere it does nothing.
 	await _back_to_test_level()
-	_player().take_damage(1)
-	_check(_player().health == 4, "not in a level")
+	_player().take_damage(20)
+	_check(_player().health == 80, "not in a level")
 	await _tap_action("pause")
 	_check(not current_scene.get_node("PauseMenu").get_node("%InfiniteHealthButton").is_visible_in_tree(), "nor in its menu")
 	await _tap_action("pause")
@@ -862,8 +864,8 @@ func _test_infinite_health() -> void:
 	_check(button.button_pressed, "still on when he comes back")
 	button.button_pressed = false
 	await _tap_action("pause")
-	_player().take_damage(1)
-	_check(_player().health == 4, "off again")
+	_player().take_damage(20)
+	_check(_player().health == 80, "off again")
 	await _back_to_test_level()
 
 
@@ -1067,7 +1069,7 @@ func _test_wall_slide() -> void:
 	player.global_position = Vector2(94.0, floor_top.y - 200.0)
 	player.velocity = Vector2.ZERO
 	await _frames(10)
-	player.take_damage(1)
+	player.take_damage(20)
 	await _frames(2)
 	_check(player.slide_side() == 0.0, "a hit takes him off the wall")
 	await _wait_until(func(): return player.can_act() and player.is_on_floor())
@@ -1498,12 +1500,12 @@ func _test_coin() -> void:
 func _test_slime() -> void:
 	await _load(GAME)
 	_touch_slime()
-	_check(await _wait_event("player", "took 1 damage from Slime hp 5 -> 4"), "damage event")
+	_check(await _wait_event("player", "took 15 damage from Slime hp 100 -> 85"), "damage event")
 	_check(await _wait_event("player", "state NORMAL -> DAMAGE"), "enters DAMAGE")
 	_check(await _wait_event("player", "invulnerable for"), "invulnerable event")
 	_check(await _wait_event("player", "knocked back"), "knockback event")
 	_check(await _wait_event("player", "state DAMAGE -> NORMAL"), "back to NORMAL")
-	_check(_player().health == 4, "health == 4")
+	_check(_player().health == 85, "health == 85")
 
 
 func _test_knockback() -> void:
@@ -1525,7 +1527,7 @@ func _test_knockback() -> void:
 func _test_invulnerable() -> void:
 	await _load(GAME)
 	var player := _player()
-	player.health = 2
+	player.health = 25
 	_touch_slime()
 	_check(await _wait_event("player", "state DAMAGE -> NORMAL"), "first hit wears off")
 	_check(player.is_invulnerable(), "still invulnerable after the stun")
@@ -1538,7 +1540,7 @@ func _test_invulnerable() -> void:
 	# A second touch while invulnerable does nothing.
 	_touch_slime()
 	await _frames(10)
-	_check(player.health == 1, "no damage while invulnerable (hp %d)" % player.health)
+	_check(player.health == 10, "no damage while invulnerable (hp %d)" % player.health)
 	_check(player.player_state == player.PlayerState.NORMAL, "no new DAMAGE state")
 	_check(await _wait_event("player", "invulnerability over"), "invulnerability ends")
 	await process_frame
@@ -1546,16 +1548,16 @@ func _test_invulnerable() -> void:
 	player.global_position += Vector2(0, -60)
 	await _frames(10)
 	_touch_slime()
-	_check(await _wait_event("player", "hp 1 -> 0"), "second damage event")
+	_check(await _wait_event("player", "hp 10 -> 0"), "second damage event")
 	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
 
 
 func _test_rehit_inside() -> void:
 	await _load(GAME)
 	var player := _player()
-	player.health = 2
+	player.health = 25
 	_touch_slime()
-	_check(await _wait_event("player", "hp 2 -> 1"), "first hit")
+	_check(await _wait_event("player", "hp 25 -> 10"), "first hit")
 	# Keep him inside the slime: once invulnerability ends, he is hit again
 	# without having to leave and come back.
 	_check(await _wait_until(func():
@@ -1767,7 +1769,8 @@ func _test_developer_combat() -> void:
 	for row in dev.COMBAT_ROWS:
 		if row is Array:
 			var parts: PackedStringArray = row[0].split("/")
-			var value = (fire if parts[0] == "fire" else wind).base_spell.get(parts[1])
+			var source: Object = player.base_stats if parts.size() == 1 else (fire if parts[0] == "fire" else wind).base_spell
+			var value = source.get(parts[-1])
 			value = value.x if value is Vector2 else float(value)
 			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
 	_check(settings.tuning.is_empty(), "opening the tab changes nothing")
@@ -1791,9 +1794,9 @@ func _test_developer_combat() -> void:
 
 	dev._sliders["speed"].value = 150.0
 	for change: Array in [["fire/radius", 30.0], ["fire/charged_radius", 80.0], ["fire/charge_time", 0.3],
-			["fire/damage", 2.0], ["fire/charged_damage", 5.0], ["wind/enemy_push", 420.0]]:
+			["fire/damage", 60.0], ["fire/charged_damage", 160.0], ["wind/enemy_push", 420.0]]:
 		dev._sliders[change[0]].value = change[1]
-	_check(fire.current_spell().charged_damage == 5 and fire.base_spell.charged_damage == 1.5, "the scene is untouched")
+	_check(fire.current_spell().charged_damage == 160 and fire.base_spell.charged_damage == 75, "the scene is untouched")
 	_check(wind.current_spell().charge_time == wind.base_spell.charge_time, "wind keeps its own charge time")
 	_check(wind.current_spell().enemy_push.is_equal_approx(Vector2(420, -218.4)), "a push keeps its angle")
 	dev.play_button.pressed.emit()
@@ -1802,13 +1805,13 @@ func _test_developer_combat() -> void:
 	player.global_position = _add_block(Vector2(0, -2000), Vector2(800, 16))
 	var slime: Node2D = _level().get_node("Enemies/Slime")
 	slime.speed = 0.0
-	slime.max_health = 20
-	slime.health = 20
+	slime.max_health = 999
+	slime.health = 999
 	slime.global_position = player.global_position + Vector2(60, 0)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
 	await _cast_at(slime)
 	_check(await _wait_event("spell", "radius 30 charge 0.00"), "quick radius")
-	_check(slime.health == 18, "quick damage (hp %d)" % slime.health)
+	_check(slime.health == 939, "quick damage (hp %d)" % slime.health)
 	await _wait_until(func(): return not slime.is_stunned())
 	await _frames(30)
 	player.global_position.x = slime.global_position.x - 100.0
@@ -1818,7 +1821,7 @@ func _test_developer_combat() -> void:
 	_check(fire.charge() == 1.0, "charges faster (%.2f)" % fire.charge())
 	Input.action_release("attack")
 	_check(await _wait_event("spell", "radius 80 charge 1.00"), "charged radius")
-	_check(slime.health == 13, "charged damage (hp %d)" % slime.health)
+	_check(slime.health == 779, "charged damage (hp %d)" % slime.health)
 
 	# Kept after a reload, on the same tab; the reset only touches that tab.
 	await _load(GAME)
@@ -2319,7 +2322,7 @@ func _test_fire_cooldown() -> void:
 		fire.release(Vector2.RIGHT)
 		await _frames(2)
 	var casts := _cast_count() - before
-	_check(casts == 5, "one shot each 0.6 s (got %d in 3 s)" % casts)
+	_check(casts == 6, "one shot each 0.5 s (got %d in 3 s)" % casts)
 	# Held from right after a shot, it charges only from the end of the cooldown.
 	await _fire_ready()
 	fire.cast(Vector2.RIGHT)
@@ -2379,7 +2382,7 @@ func _test_auto_aim() -> void:
 	# Quick: a key and the touch button.
 	await _tap_action("attack")
 	_check(await _wait_event("spell", "burst at") and "hit 1" in events[cursor - 1][1], "quick fire hits")
-	_check(near.health == near.max_health - 0.5, "the near slime was hit")
+	_check(near.health == near.max_health - 25, "the near slime was hit")
 	await _wait_until(func(): return not near.is_stunned())
 	near.global_position = start + Vector2(70, 0)
 	fire.sprite.flip_h = true
@@ -2387,7 +2390,7 @@ func _test_auto_aim() -> void:
 	fire.press()
 	fire.release(Vector2.ZERO)
 	_check(await _wait_event("spell", "cast dir") and _cast_dir(events[cursor - 1][1]).x > 0.9, "touch tap: to the slime")
-	await _wait_until(func(): return near.health == near.max_health - 1.0)
+	await _wait_until(func(): return near.health == near.max_health - 50)
 	await _wait_until(func(): return not near.is_stunned())
 
 	# Aiming by hand wins.
@@ -2522,7 +2525,7 @@ func _test_wind_push() -> void:
 	_check(sprite.animation == &"default", "no hurt animation (%s)" % sprite.animation)
 	# ...and a hurt slime thrown by the wind gets over it once it lands.
 	slime.global_position = start
-	slime.take_hit(1)
+	slime.take_hit(34)
 	slime.take_hit(0, null, Vector2(200, -300))
 	_check(sprite.animation == &"hit", "hurt by the fire")
 	_check(await _wait_event("slime", "Slime landed"), "lands again")
@@ -2549,9 +2552,9 @@ func _test_burst_area() -> void:
 		for charged: bool in [false, true]:
 			for i in 4:
 				slimes[i].global_position = start + Vector2(spots[i], 0)
-				slimes[i].health = 3
+				slimes[i].health = 100
 			below.global_position = start + Vector2(60, 34)
-			below.health = 3
+			below.health = 100
 			player.global_position = start + Vector2(-60, 0)
 			player.animated_sprite.flip_h = false
 			await _wait_until(func(): return player.is_on_floor())
@@ -2568,8 +2571,8 @@ func _test_burst_area() -> void:
 			var moved: Array = []
 			for i in 4:
 				moved.append(slimes[i].global_position.x - start.x - spots[i])
-			_check(hurt == ([1.5, 1.5, 1.5, 0.0] if charged else [0.5, 0.0, 0.0, 0.0]), "%s damage %s" % [what, hurt])
-			_check(moved[3] == 0.0 and below.health == 3 and below.global_position.x == start.x + 60,
+			_check(hurt == ([75, 75, 75, 0] if charged else [25, 0, 0, 0]), "%s damage %s" % [what, hurt])
+			_check(moved[3] == 0.0 and below.health == 100 and below.global_position.x == start.x + 60,
 				what + ": not the far one, nor through the ground")
 			_check(player.can_act() and player.health == player.stats.max_health, what + ": the knight is out of reach")
 
@@ -2597,7 +2600,7 @@ func _test_wind_slam() -> void:
 	var start := _add_block(Vector2(0, -2000), Vector2(600, 16))
 	_add_block(start + Vector2(100, -40), Vector2(20, 80))  # its face at x = 90
 	# Charged or not, where the slime is, and the damage.
-	for case: Array in [[false, 65, 1], [true, 65, 2], [false, -20, 0]]:
+	for case: Array in [[false, 65, 34], [true, 65, 67], [false, -20, 0]]:
 		var what := "%s at %d" % ["charged" if case[0] else "quick", case[1]]
 		var slime := _add_slime(start + Vector2(case[1], 0))
 		player.global_position = start + Vector2(case[1] - 25, 0)
@@ -2616,9 +2619,9 @@ func _test_wind_slam() -> void:
 	# The fire's push does nothing of this.
 	var burnt := _add_slime(start + Vector2(75, 0))
 	await _frames(2)
-	burnt.take_hit(1, null, Vector2(300, -160))
+	burnt.take_hit(34, null, Vector2(300, -160))
 	_check(await _wait_event("slime", "landed"), "lands after the fire")
-	_check(burnt.health == 2, "only the fire's own damage (hp %d)" % burnt.health)
+	_check(burnt.health == 66, "only the fire's own damage (hp %d)" % burnt.health)
 	burnt.free()
 	# Thorns kill what the wind throws on them.
 	var thorns: Node2D = load("res://objects/thorns.tscn").instantiate()
@@ -2650,8 +2653,8 @@ func _test_wind_bump() -> void:
 	var hurt := slimes.map(func(s): return s.max_health - s.health)
 	print("  hurt: ", hurt)
 	# The third is hit once, and once more is hurt by hitting the last one.
-	_check(hurt[2] == 2 and hurt[3] == 1, "the ones beyond the cone fall like bowling pins: %s" % [hurt])
-	_check(hurt[0] + hurt[1] == 1, "and the one that hit them is hurt once: %s" % [hurt])
+	_check(hurt[2] == 68 and hurt[3] == 34, "the ones beyond the cone fall like bowling pins: %s" % [hurt])
+	_check(hurt[0] + hurt[1] == 34, "and the one that hit them is hurt once: %s" % [hurt])
 	_check(slimes[2].global_position.x > start.x + 175.0, "and thrown too (%.0f)" % (slimes[2].global_position.x - start.x))
 	for slime in slimes:
 		slime.free()
@@ -2951,7 +2954,7 @@ func _test_wind_no_contact() -> void:
 	slime.take_hit(0, null, Vector2(-50, -100))
 	player.global_position = slime.global_position
 	_check(await _wait_event("slime", "landed"), "lands")
-	_check(await _wait_event("player", "took 1 damage"), "a landed slime hurts")
+	_check(await _wait_event("player", "took 15 damage"), "a landed slime hurts")
 
 
 ## Flies for real and compares every frame with the preview: in the open, against
@@ -3218,7 +3221,7 @@ func _test_charge() -> void:
 	# Getting hurt loses the charge.
 	_screen_touch(center, true)
 	await _frames(80)
-	player.take_damage(1)
+	player.take_damage(20)
 	await _frames(3)
 	_check(caster.charge() == 0.0, "lost when hurt")
 	_check(not caster.shows_line(), "and so is the line")
@@ -3299,7 +3302,7 @@ func _test_hero_hands() -> void:
 	await _frames(30)
 	fire.press()
 	await _frames(30)
-	player.take_damage(1)
+	player.take_damage(20)
 	await _frames(3)
 	_check(hero.hands() == [-1, -1], "out while hurt")
 	await _wait_until(func(): return player.can_act())
@@ -3409,12 +3412,12 @@ func _test_hero_states() -> void:
 	for title in ["wind_down_push", "cast_rise", "cast_top", "air_fall"]:
 		_check(title in seen, "wind shows " + title)
 	seen.clear()
-	player.take_damage(1)
+	player.take_damage(20)
 	await _wait_until(func(): return player.can_act())
 	await _frames(20)
 	_check("hurt" in seen and "recover_stand" in seen, "hurt: %s" % [seen.keys()])
 	await _wait_until(func(): return not player.is_invulnerable())
-	player.take_damage(99)
+	player.take_damage(999)
 	await _wait_until(func(): return hero.pose() == "dying")
 	_check(hero.hands() == [1, 0], "on his knees, his hands still lit")
 	await _wait_until(func(): return hero.pose() == "dead")
@@ -3433,7 +3436,7 @@ func _test_aim_matches() -> void:
 	_add_block(start + Vector2(-60, -8), Vector2(16, 16))
 	var slime: Node2D = _level().get_node("Enemies/Slime")
 	slime.speed = 0.0
-	slime.max_health = 99  # the charged fire must not kill it
+	slime.max_health = 9999  # the charged fire must not kill it
 	var worst := 0.0
 	var kinds := {}
 	for degrees: float in [0, -8, -11, -14, -17, -20, -25, -40, 4, 10, 30, 90, 180, 184, 194, 200, 215]:
@@ -3632,7 +3635,7 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 	Input.action_press(cast)
 	await _frames(40)
 	_check(charging.playing, "charging again")
-	player.take_damage(1)
+	player.take_damage(20)
 	_check(await _wait_until(func(): return not charging.playing), "a hit stops it")
 	Input.action_release(cast)
 	await _frames(2)
@@ -3659,9 +3662,9 @@ func _test_spell_kills_slime() -> void:
 	slime.speed = 0.0
 	player.global_position = slime.global_position + Vector2(-50, -4)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
-	for hp in [["3", "2.5"], ["2.5", "2"], ["2", "1.5"], ["1.5", "1"], ["1", "0.5"], ["0.5", "0"]]:
+	for hp in [[100, 75], [75, 50], [50, 25], [25, 0]]:
 		await _cast_at(slime)
-		_check(await _wait_event("slime", "took 0.5 damage from FireSpell hp %s -> %s" % hp), "slime hp %s -> %s" % hp)
+		_check(await _wait_event("slime", "took 25 damage from FireSpell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
 	_check(await _wait_event("slime", "Slime died"), "slime died")
 	# Capture the id, not the node: a lambda holding a freed node logs an error.
 	var slime_id := slime.get_instance_id()
@@ -3682,7 +3685,7 @@ func _test_slime_knockback() -> void:
 	player.global_position = start + Vector2(36, -4)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
 	await _cast_at(slime)
-	_check(await _wait_event("slime", "Slime took 0.5 damage"), "hit")
+	_check(await _wait_event("slime", "Slime took 25 damage"), "hit")
 	var top := start.y
 	var reds := 0
 	var was_red := false
@@ -3706,8 +3709,8 @@ func _test_slime_knockback() -> void:
 	_check(await _wait_until(func(): return absf(slime.global_position.x - x) > 3.0, 30), "walks again")
 	# As much fire as he can cast doesn't keep it away.
 	var ground := _add_block(Vector2(0, -2000), Vector2(1000, 16))
-	slime.max_health = 99
-	slime.health = 99
+	slime.max_health = 9999
+	slime.health = 9999
 	slime.direction = -1
 	slime.global_position = ground + Vector2(120, 0)
 	player.global_position = ground
@@ -3740,20 +3743,20 @@ func _test_enemy_magic() -> void:
 		seen[kind] = values
 		# Coming closer, the fire doesn't make it stop to rest.
 		if "phase" in foe:
-			foe.health = 9
+			foe.health = 999
 			foe._on_hit_recovered()
 			foe._stunned = false
 			foe.set_phase(foe.Phase.ROAM)
-			foe.take_light_hit(1, _player(), 1.0)
+			foe.take_light_hit(34, _player(), 1.0)
 			await _wait_until(func(): return not foe.is_stunned())
 			_check(foe.phase == foe.Phase.ROAM, kind + " goes on after the fire")
 			foe.set_phase(foe.Phase.WINDUP)
 			var at := foe.global_position
 			var hp: int = foe.health
-			foe.take_light_hit(1, _player(), 1.0)
-			_check(foe.health == hp - 1 and foe.phase == foe.Phase.WINDUP and not foe.is_stunned()
+			foe.take_light_hit(34, _player(), 1.0)
+			_check(foe.health == hp - 34 and foe.phase == foe.Phase.WINDUP and not foe.is_stunned()
 				and foe.global_position == at, kind + "'s attack goes on under fire")
-			foe.take_light_hit(1, _player(), 1.0, 1.0, true)  # turned on in the Developer menu
+			foe.take_light_hit(34, _player(), 1.0, 1.0, true)  # turned on in the Developer menu
 			await _wait_until(func(): return not foe.is_stunned())
 			_check(foe.phase == foe.Phase.RECOVER, kind + "'s attack is broken if the fire can")
 			foe.set_phase(foe.Phase.WINDUP)
@@ -3772,13 +3775,13 @@ func _test_enemy_magic() -> void:
 	_check(dev.get_node("Scroll/Rows/tar_wind_push").is_visible_in_tree() and not dev.get_node("Scroll/Rows/fire_radius").visible,
 		"the tab shows only the enemies")
 	for kind: String in seen:
-		for i in 6:
-			var key := "%s/%s" % [kind, ["wind_push", "slam_damage", "charged_slam_damage", "bump_damage", "fire_nudge", "fire_stagger"][i]]
+		for i in 8:
+			var key := "%s/%s" % [kind, ["max_health", "attack_damage", "wind_push", "slam_damage", "charged_slam_damage", "bump_damage", "fire_nudge", "fire_stagger"][i]]
 			_check(is_equal_approx(dev._sliders[key].value, float(seen[kind][i])), "%s shows %s" % [key, dev._sliders[key].value])
 	var slime: Node2D = _level().get_node("Enemies/Slime")
 	dev._sliders["slime/wind_push"].value = 2.0
-	dev._sliders["slime/slam_damage"].value = 3.0
-	_check(slime.wind_push == 2.0 and slime.slam_damage == 3, "changes the ones that are there")
+	dev._sliders["slime/slam_damage"].value = 50.0
+	_check(slime.wind_push == 2.0 and slime.slam_damage == 50, "changes the ones that are there")
 	_check("Slime wind push 2" in dev.get_node("%ChangedInfo").text, "listed: " + dev.get_node("%ChangedInfo").text)
 	dev.get_node("%ResetButton").pressed.emit()
 	_check(slime.wind_push == 1.0 and settings.tuning.is_empty(), "and back")
@@ -3797,7 +3800,7 @@ func _test_slime_death() -> void:
 	var source := Node2D.new()
 	_level().add_child(source)
 	source.global_position = start - Vector2(10, 0)
-	slime.take_hit(1, source)
+	slime.take_hit(34, source)
 	_check(slime.is_dead and Engine.time_scale < 1.0, "dead, with a freeze")
 	await _frames(10)
 	_check(Engine.time_scale == 1.0, "the freeze is over")
@@ -3894,17 +3897,17 @@ func _test_slime_knockback_limits() -> void:
 	for side in [-1, 1]:
 		slime.global_position = origin + (Vector2(-44, 0) if side < 0 else Vector2(25, 0))
 		await _frames(2)
-		slime.health = 3
+		slime.health = 100
 		var source := Node2D.new()  # no `direction`: pushed away from its position
 		_level().add_child(source)
 		source.global_position = slime.global_position - Vector2(10 * side, 0)
-		slime.take_hit(1, source)
+		slime.take_hit(34, source)
 		_check(await _wait_event("slime", "landed"), "lands (side %d)" % side)
 		var x: float = slime.global_position.x * side
 		if side < 0:
 			_check(x > 50.0, "past the ledge (x=%.1f)" % x)
 			_check(absf(slime.global_position.y - origin.y - 60.0) < 1.0, "on the floor below")
-			_check(slime.health == 2, "only the hit hurts, not the fall")
+			_check(slime.health == 66, "only the hit hurts, not the fall")
 		else:
 			_check(x > 25.0 and x < 40.0, "stops before the wall (x=%.1f)" % x)
 		await _frames(20)
@@ -3957,15 +3960,15 @@ func _test_wind_ledge() -> void:
 	player = _player()
 	slime = _level().get_node("Enemies/Slime")
 	slime.speed = 0.0
-	slime.max_health = 20
-	slime.health = 20
+	slime.max_health = 999
+	slime.health = 999
 	_add_block(Vector2(-1000, -200), Vector2(100, 20))
 	slime.global_position = Vector2(-1040, -210)
 	player.global_position = Vector2(-990, -210)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the platform")
 	for i in 5:
 		await _cast_at(slime)
-		_check(await _wait_event("slime", "Slime took 0.5 damage"), "hit by the fire")
+		_check(await _wait_event("slime", "Slime took 25 damage"), "hit by the fire")
 	await _frames(20)
 	_check(slime.global_position.y == -210.0 and slime.global_position.x > -1050.0, "still on the platform %s" % slime.global_position)
 
@@ -4015,37 +4018,91 @@ func _test_enemy_health_bar() -> void:
 		_check(not enemy.health_bar.visible, "%s bar hidden before any damage" % enemy.name)
 	var slime: Node2D = _level().get_node("Enemies/Slime")
 	var bar: Node2D = slime.health_bar
-	slime.take_hit(1)
+	slime.take_hit(34)
 	_check(bar.visible, "bar shown after the first hit")
-	_check(is_equal_approx(bar.ratio, 2.0 / 3.0), "bar at 2/3 (%.2f)" % bar.ratio)
+	_check(is_equal_approx(bar.ratio, 0.66), "bar at 2/3 (%.2f)" % bar.ratio)
 	_check(not _level().get_node("Enemies/Slime2").health_bar.visible, "other enemies keep theirs hidden")
-	slime.take_hit(1)
-	slime.take_hit(1)
+	slime.take_hit(34)
+	slime.take_hit(34)
 	_check(bar.ratio == 0.0, "empty when it dies")
 	var bar_id := bar.get_instance_id()
 	_check(bar.get_parent() == slime.get_parent(), "its pieces stay behind")
 	_check(await _wait_until(func(): return not is_instance_id_valid(bar_id)), "and disappear")
 
 
-func _test_hearts() -> void:
+func _test_health_bar() -> void:
 	await _load(GAME)
 	var player := _player()
-	var hearts: Control = current_scene.get_node("HUD/Hearts")
+	var bar: Control = current_scene.get_node("HUD/Health")
 	# Wide ground, so the knockback doesn't throw him into a pit.
 	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
-	_check(hearts.fills.size() == player.stats.max_health, "one heart per hp")
-	_check(hearts.fills == [1.0, 1.0, 1.0, 1.0, 1.0], "starts full (%s)" % [hearts.fills])
-	player.take_damage(1)
+	_check(player.health == 100 and bar.fill == 1.0, "starts full, with 100")
+	player.take_damage(13)
 	await _frames(12)
-	_check(hearts.fills[4] > 0.0 and hearts.fills[4] < 1.0, "last heart draining (%s)" % [hearts.fills])
-	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0, 1.0, 1.0, 0.0]), "one heart empty")
-	player.heal(1)
-	_check(await _wait_until(func(): return hearts.fills == [1.0, 1.0, 1.0, 1.0, 1.0]), "healing fills it back")
-	player.take_damage(99, null, true)
-	_check(await _wait_until(func(): return hearts.fills == [0.0, 0.0, 0.0, 0.0, 0.0]), "all empty when dead")
+	_check(is_equal_approx(bar.fill, 0.87) and bar.lost > 0.95, "any amount; what was lost stays a moment (%.2f %.2f)" % [bar.fill, bar.lost])
+	_check(await _wait_until(func(): return bar.lost == bar.fill), "and drains away")
+	player.heal(7)
+	_check(await _wait_until(func(): return is_equal_approx(bar.fill, 0.94) and bar.lost == bar.fill), "healing fills it")
+	# A longer bar for more health, and a tiny rest can still be seen.
+	bar.set_health(1, 150, false)
+	_check(bar.custom_minimum_size.x == 440.0 and bar._pixels(bar.fill) == 1.0, "as long as his health (%.0f)" % bar.custom_minimum_size.x)
+	player.take_damage(999, null, true)
+	_check(await _wait_until(func(): return bar.fill == 0.0 and bar.lost == 0.0), "empty when dead")
 	_check(await _wait_event("player", "reloading level", 240), "level restarts")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
-	_check(current_scene.get_node("HUD/Hearts").fills == [1.0, 1.0, 1.0, 1.0, 1.0], "full again after the restart")
+	_check(current_scene.get_node("HUD/Health").fill == 1.0, "full again after the restart")
+
+
+## A blow that would kill him leaves him with a little, once.
+func _test_last_stand() -> void:
+	var settings := root.get_node("Settings")
+	await _load(GAME)
+	var player := _player()
+	player.global_position = _add_block(Vector2(0, -400), Vector2(600, 16))
+	for hp: int in [80, 60, 40, 20, 5]:
+		player.take_damage(20)
+		player._invulnerable_left = 0.0
+		_check(player.health == hp, "%d left (%d)" % [hp, player.health])
+	player.take_damage(20)
+	_check(player.health == 0 and player.player_state == player.PlayerState.DEATH, "the next one kills")
+	# Not from almost nothing, not a fall, and not switched off.
+	for case: Array in [[14, false, 5.0], [80, true, 5.0], [20, false, 0.0]]:
+		settings.set_tuning("last_stand_health", case[2])
+		await _load(GAME)
+		_player().health = case[0]
+		_player().take_damage(99 if case[1] else 20, null, case[1])
+		_check(_player().health == 0, "kills: %s" % [case])
+	settings.load_settings()
+	# Back above the limit, it works again.
+	await _load(GAME)
+	_player().health = 5
+	_player().heal(40)
+	_player().take_damage(60)
+	_check(_player().health == 5, "again after healing")
+
+
+## The numbers of the Developer menu while he plays, and what was saved with the old ones.
+func _test_health_tuning() -> void:
+	var settings := root.get_node("Settings")
+	await _load(GAME)
+	var player := _player()
+	var slime: Node2D = _level().get_node("Enemies/Slime")
+	slime.speed = 0.0
+	slime.take_hit(50)
+	settings.set_tuning("slime/max_health", 200.0)
+	_check(slime.max_health == 200 and slime.health == 100, "as hurt as it was (%d)" % slime.health)
+	settings.set_tuning("max_health", 150.0)
+	_check(player.stats.max_health == 150 and player.health == 150, "his: what is added comes full")
+	settings.set_tuning("slime/attack_damage", 37.0)
+	_touch_slime()
+	_check(await _wait_event("player", "took 37 damage from Slime hp 150 -> 113"), "the damage of each enemy")
+	settings.load_settings()
+	_check(slime.max_health == 100 and player.health == 100, "and back")
+	# A bone hurts as much as who threw it.
+	settings.set_tuning("bones/attack_damage", 11.0)
+	await _foe("bones", 110, 0)
+	_check(await _wait_event("player", "took 11 damage from Bone"), "also from afar")
+	settings.load_settings()
 
 
 func _test_no_cast_when_hurt() -> void:
@@ -4213,7 +4270,7 @@ func _test_goal() -> void:
 	_reach_goal()
 	_check(await _wait_event("goal", "Goal reached by Player"), "goal event")
 	_check(await _wait_event("player", "state NORMAL -> WIN"), "enters WIN")
-	player.take_damage(1)
+	player.take_damage(20)
 	_check(player.health == player.stats.max_health, "can't be hurt after winning")
 	var total := get_nodes_in_group("coins").size()
 	_check(await _wait_event("menu", "level complete 2/%d" % total), "screen opened with the coins")
@@ -4241,7 +4298,7 @@ func _test_play_again() -> void:
 
 func _test_goal_dead() -> void:
 	await _load(GAME)
-	_player().take_damage(99)
+	_player().take_damage(999)
 	_check(await _wait_event("player", "state NORMAL -> DEATH"), "enters DEATH")
 	_reach_goal()
 	await _frames(20)
@@ -4260,7 +4317,7 @@ func _reach_checkpoint(checkpoint: Node2D) -> void:
 
 
 func _die_and_wait() -> void:
-	_player().take_damage(99)
+	_player().take_damage(999)
 	_check(await _wait_event("player", "reloading level", 240), "death timer")
 	_check(await _wait_event("scene", "game.tscn"), "level reloaded")
 	await _frames(2)
@@ -4270,14 +4327,14 @@ func _test_checkpoint() -> void:
 	await _load(GAME)
 	var total: int = current_scene._coins_total
 	var flag: Vector2 = _checkpoints()[1].global_position
-	_level().get_node("Enemies/Slime2").take_hit(99)
+	_level().get_node("Enemies/Slime2").take_hit(999)
 	_player().global_position = _level().get_node("Coins/Coin").global_position
 	_check(await _wait_event("score", "0 -> 1"), "coin before the checkpoint")
 	await _reach_checkpoint(_checkpoints()[1])
 	_check(_checkpoints()[1].flag.animation == &"up", "flag up")
 	_player().global_position = _level().get_node("Coins/Coin2").global_position
 	_check(await _wait_event("score", "1 -> 2"), "coin after the checkpoint")
-	_level().get_node("Enemies/Slime3").take_hit(99)
+	_level().get_node("Enemies/Slime3").take_hit(999)
 	# Twice: the second try begins the same way.
 	for i in 2:
 		await _die_and_wait()
@@ -4295,7 +4352,7 @@ func _test_checkpoint() -> void:
 	await _die_and_wait()
 	_check(_player().global_position.distance_to(flag) < 4.0, "back at the next one")
 	# A dead knight doesn't activate one.
-	_player().take_damage(99)
+	_player().take_damage(999)
 	_player().global_position = _checkpoints()[3].global_position + Vector2(0, -2)
 	await _frames(20)
 	_check(not _checkpoints()[3].is_active, "ignored when dead")
@@ -4340,10 +4397,10 @@ func _test_checkpoints_safe() -> void:
 
 func _test_checkpoint_gate() -> void:
 	await _start_tutorial()
-	_level().get_node("Enemies/FireSlime").take_hit(99)
+	_level().get_node("Enemies/FireSlime").take_hit(999)
 	_check(await _wait_event("gate", "FireGate open"), "gate open")
 	# One of the next group is killed from afar, before the checkpoint.
-	_level().get_node("Enemies/Group1").take_hit(99)
+	_level().get_node("Enemies/Group1").take_hit(999)
 	await _reach_checkpoint(_checkpoints()[1])
 	await _frames(60)
 	var open_y := _tutorial_gate("FireGate").position.y
@@ -4353,7 +4410,7 @@ func _test_checkpoint_gate() -> void:
 	_check(gate.collision.disabled, "nothing in the way")
 	_check(not _tutorial_gate("ChargeGate").is_open, "the next one is closed")
 	for i in range(2, 5):
-		_level().get_node("Enemies/Group%d" % i).take_hit(99)
+		_level().get_node("Enemies/Group%d" % i).take_hit(999)
 	_check(await _wait_event("gate", "ChargeGate open"), "opens with the ones that were left")
 	await _end_tutorial()
 
@@ -4445,16 +4502,16 @@ func _test_tutorial_fire() -> void:
 	await _start_tutorial()
 	var player := _player()
 	var enemies := _level().get_node("Enemies")
-	# One enemy: it never gets to him, six quick shots kill it.
+	# One enemy: it never gets to him, four quick shots kill it.
 	await _stand(47.6, TUTORIAL_TOP)
 	await _frames(60 * 10)
 	_check(player.health == player.stats.max_health, "the enemy doesn't reach him")
 	var gate := _tutorial_gate("FireGate")
-	for i in 6:
+	for i in 4:
 		_check(not gate.is_open, "closed after %d hits" % i)
 		await _tap_action("attack")
 		await _frames(70)
-	_check(gate.is_open, "six quick shots open the gate")
+	_check(gate.is_open, "four quick shots open the gate")
 	_check(await _wind_hop(3) > 8.9, "over the ditch")
 	_bot_move(1.0)
 	_check(await _wait_until(func(): return player.global_position.x > 57.5 * 16, 300), "through the gate")
@@ -4808,7 +4865,7 @@ func _test_thorns(path: String) -> void:
 		player.global_position = thorn.global_position + Vector2(0, -20)
 		player.velocity = Vector2.ZERO
 		await _frames(30)
-		_check(player.health == player.stats.max_health - 1, "%s hurts once (hp %d)" % [thorn.name, player.health])
+		_check(player.health == player.stats.max_health - 20, "%s hurts once (hp %d)" % [thorn.name, player.health])
 		var side := 1.0  # Forward, or back to the left if there is only a tall wall ahead.
 		var above := thorn.global_position + Vector2(0, -40)
 		if _ray(above, above + Vector2(thorn.scale.x * 8.0 + 8.0, 0)):
@@ -4826,7 +4883,7 @@ func _test_thorns(path: String) -> void:
 			await physics_frame
 		_bot_move(0.0)
 		Input.action_release("jump")
-		_check((player.global_position.x - thorn.global_position.x) * side > edge and player.health == player.stats.max_health - 1,
+		_check((player.global_position.x - thorn.global_position.x) * side > edge and player.health == player.stats.max_health - 20,
 			"%s lets him out (x %.0f, hp %d)" % [thorn.name, player.global_position.x, player.health])
 	await _back_to_test_level()
 
@@ -5071,8 +5128,8 @@ func _test_level_5_falls() -> void:
 	await _wait_until(func(): return not player.is_on_floor())
 	await _frames(6)
 	_bot_move(-1.0)
-	await _wait_until(func(): return player.health < 5)
-	_check(player.health == 4, "the drop asks for a kick (%s)" % _tile())
+	await _wait_until(func(): return player.health < 100)
+	_check(player.health == 80, "the drop asks for a kick (%s)" % _tile())
 	_bot_move(0.0)
 	await _back_to_test_level()
 
@@ -5464,7 +5521,7 @@ func _kill_waves() -> void:
 	for i in 60 * 12:
 		for enemy in get_nodes_in_group("enemies"):
 			if not enemy.is_dead:
-				enemy.take_hit(99)
+				enemy.take_hit(999)
 		if _room().is_clear:
 			return
 		await physics_frame
@@ -5667,7 +5724,7 @@ func _test_run_death() -> void:
 	await _frames(5)
 	# Leaving and coming back: the same room, with what he had.
 	var saved: Dictionary = run.saved.duplicate(true)
-	_player().take_damage(1)
+	_player().take_damage(20)
 	await _load(MAIN_MENU)
 	var button: Button = current_scene.get_node("%RunButtons/ContinueRun")
 	_check(str(saved.number) in button.text, "the menu says which room")
@@ -5675,32 +5732,32 @@ func _test_run_death() -> void:
 	await _wait_event("scene", "game.tscn")
 	await _frames(5)
 	_check(run.state.id == "nave" and run.state.doors == saved.doors and run.has("gale"), "the run goes on in its room")
-	_check(game_state.score == 7 and _player().health == 5, "with the coins and health he came in with")
+	_check(game_state.score == 7 and _player().health == 100, "with the coins and health he came in with")
 	_check(not current_scene.get_node("PauseMenu").get_node("%RestartButton").visible, "no restart in a run")
-	_player().take_damage(99)
+	_player().take_damage(999)
 	_check(await _wait_until(func(): return _panel().visible, 400), "death ends the run")
 	_check(not run.active and not run.can_resume(), "it is over")
 	await _press_panel("Nova partida")
 	await _wait_event("scene", "game.tscn")
 	await _frames(5)
-	_check(run.active and run.state.number == 1 and run.state.upgrades.is_empty() and game_state.score == 0, "a new one starts from nothing")
+	_check(run.active and run.state.number == 1 and run.state.upgrades.is_empty() and run.state.coins == 0, "a new one starts from nothing")
 	# In a level, nothing of the run is left.
 	run.add_upgrade("heart")
 	await _start(LEVEL_1)
-	_check(not run.has("heart") and _player().stats.max_health == 5 and _level().get_node_or_null("Room") == null, "the levels stay as they are")
+	_check(not run.has("heart") and _player().stats.max_health == 100 and _level().get_node_or_null("Room") == null, "the levels stay as they are")
 	await _back_to_test_level()
 
 
 func _test_run_shop() -> void:
 	await _go_to_room("ponte", -1, "shop")
 	game_state.add_coins(60 - game_state.score)
-	_player().take_damage(3)
+	_player().take_damage(60)
 	await _frames(140)
 	_stand_at(0)
 	await _frames(4)
 	var offers: Array = _panel()._offers.duplicate()
 	await _press_panel("heal")
-	_check(_player().health == 4 and game_state.score == 60 - run.PRICE_HEAL, "bought health (%d)" % _player().health)
+	_check(_player().health == 80 and game_state.score == 60 - run.PRICE_HEAL, "bought health (%d)" % _player().health)
 	await _press_panel("Trocar")
 	_check(game_state.score == 60 - run.PRICE_HEAL - run.PRICE_REROLL and not _panel()._offers[0] in offers, "other upgrades")
 	var bought: String = _panel()._offers[0]
@@ -5727,13 +5784,13 @@ func _test_upgrades() -> void:
 	run.upgrades_changed.emit()
 	_check(is_equal_approx(fire.current_spell().radius, before[1]), "and back")
 
-	player.take_damage(2)
+	player.take_damage(40)
 	run.add_upgrade("heart")
-	_check(player.stats.max_health == 6 and player.health == 4, "one more heart, full")
+	_check(player.stats.max_health == 120 and player.health == 80, "more health, full")
 	run.add_upgrade("harvest")
 	for i in 10:
 		run.count_kill()
-	_check(player.health == 5, "10 kills give one back")
+	_check(player.health == 100, "10 kills give one back")
 	await _wait_until(func(): return not player.is_invulnerable() and player.can_act(), 300)
 
 	# Fire: two shots, and flames on the ground.
@@ -5741,15 +5798,15 @@ func _test_upgrades() -> void:
 	await _frames(20)
 	run.add_upgrade("twin_fire")
 	var slime := _add_slime(Vector2(125 * 16, 16))
-	slime.max_health = 9
-	slime.health = 9
+	slime.max_health = 306
+	slime.health = 306
 	fire.cast(Vector2.RIGHT)
 	await _frames(60)
-	_check(slime.health == 8.0, "the second shot hits too (%.1f)" % slime.health)
+	_check(slime.health == 256, "the second shot hits too (%d)" % slime.health)
 	run.state.upgrades = ["embers"]
 	fire.cast(Vector2(1, 0.1).normalized())
 	await _frames(150)
-	_check(slime.health >= 6.0 and slime.health <= 7.0, "the flames burn it (%.1f)" % slime.health)
+	_check(slime.health >= 156 and slime.health <= 206, "the flames burn it (%d)" % slime.health)
 	slime.free()
 
 	# Wind takes the fire to the others.
@@ -5759,10 +5816,10 @@ func _test_upgrades() -> void:
 	fire._cooldown = 0.0
 	fire.cast(Vector2.RIGHT)
 	await _frames(30)
-	_check(burning.health == 2.5 and near.health == 3, "only the first is hit")
+	_check(burning.health == 75 and near.health == 100, "only the first is hit")
 	wind.cast(Vector2.RIGHT)
 	await _frames(20)
-	_check(near.health <= 2.5, "the wind burns the other (%.1f)" % near.health)
+	_check(near.health <= 75, "the wind burns the other (%d)" % near.health)
 	burning.free()
 	near.free()
 
@@ -5770,12 +5827,12 @@ func _test_upgrades() -> void:
 	run.state.upgrades = ["impact"]
 	var thrown := _add_slime(Vector2(135 * 16, 16))
 	var bystander := _add_slime(Vector2(134 * 16, 16))
-	thrown.max_health = 9
-	thrown.health = 9
+	thrown.max_health = 306
+	thrown.health = 306
 	thrown.take_hit(0, player, Vector2(300, -60))
 	thrown.arm_slam({gust = 1, charge = 0.0, min_speed = 110.0, transfer = 0.8})
 	await _frames(30)
-	_check(thrown.health < 9 and bystander.health < 3, "the slam hurts both (%d, %d)" % [thrown.health, bystander.health])
+	_check(thrown.health < 306 and bystander.health < 100, "the slam hurts both (%d, %d)" % [thrown.health, bystander.health])
 	thrown.free()
 	bystander.free()
 
@@ -5827,8 +5884,8 @@ func _test_fire_charges() -> void:
 		await _frames(20)
 		_check(fire.charges == maxi(2 - i, 0), "%d charges left" % fire.charges)
 	var slime := _add_slime(Vector2(150, 0))
-	slime.max_health = 99
-	slime.health = 99
+	slime.max_health = 9999
+	slime.health = 9999
 	for i in 4:
 		_check(fire.charges == 0, "not yet")
 		fire._cooldown = 0.0

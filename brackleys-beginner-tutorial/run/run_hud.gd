@@ -1,11 +1,11 @@
 extends CanvasLayer
-## Under the hearts: in a run, the coins and the number of the room; without a touch screen, the charges of the
+## Under the health bar: in a run, the coins and the number of the room; without a touch screen, the charges of the
 ## fire when they are used (on touch they are on its button). In a run it also announces things, big, for a moment.
 
 const FONT := preload("res://assets/fonts/PixelOperator8.ttf")
 const BOLD := preload("res://assets/fonts/PixelOperator8-Bold.ttf")
 const TouchControls := preload("res://ui/touch_controls.gd")
-const BELOW_HEARTS := 64.0
+const BELOW_HEALTH := 44.0
 const COIN := 48.0
 const FIRE := Color(1.0, 0.7, 0.35)
 const ANNOUNCE_TIME := 1.6
@@ -41,7 +41,7 @@ func _ready() -> void:
 
 func _layout() -> void:
 	var insets := TouchControls.safe_area_insets(get_viewport().get_visible_rect().size)
-	_bar.position = insets.position + Vector2(TouchControls.MIN_MARGIN, TouchControls.MIN_MARGIN + BELOW_HEARTS)
+	_bar.position = insets.position + Vector2(TouchControls.MIN_MARGIN, TouchControls.MIN_MARGIN + BELOW_HEALTH)
 	_message.offset_top = 110.0
 
 
