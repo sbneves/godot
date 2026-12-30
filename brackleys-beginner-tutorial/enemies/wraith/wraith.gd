@@ -6,10 +6,11 @@ extends Hunter
 ## Where it hovers, from the knight, on the side it is.
 @export var perch := Vector2(62.0, -58.0)
 @export var acceleration := 190.0
-## The dive goes no farther than this speed x `attack_time`.
+## The dive goes to where he was, however far, for at most MAX_DIVE_TIME.
 @export var dive_speed := 215.0
 ## It dives when it is this near its perch.
 @export var perch_reach := 22.0
+const MAX_DIVE_TIME := 1.6
 const OVERSHOOT := 30.0  # past where he was
 const HOVER := 5.0  # up and down
 const HOME_RANGE := 48.0
@@ -52,8 +53,10 @@ func _roam(delta: float) -> void:
 	var side := -1.0 if away.x > 0.0 else 1.0
 	var target := player.global_position + Vector2(perch.x * side, perch.y)
 	_steer(target, chase_speed, delta)
-	# High enough to dive, or stuck under a ceiling for a while.
-	if global_position.distance_to(target) < perch_reach or (phase_time > 2.5 and away.length() < dive_speed * attack_time):
+	if not _is_on_camera():
+		return
+	# High enough to dive, or on its way for a while, from wherever it is.
+	if global_position.distance_to(target) < perch_reach or phase_time > 2.5:
 		set_phase(Phase.WINDUP)
 
 
@@ -89,7 +92,7 @@ func _begin_attack() -> void:
 	var player := _knight()
 	var way := _to(player) if player else Vector2(direction * 60.0, 40.0)
 	_dive = way.normalized() * dive_speed
-	_dive_time = minf((way.length() + OVERSHOOT) / dive_speed, attack_time)
+	_dive_time = minf((way.length() + OVERSHOOT) / dive_speed, MAX_DIVE_TIME)
 	direction = 1 if way.x > 0.0 else -1
 	Debug.event(debug_category, "%s dives %s" % [name, _dive.round()])
 
@@ -98,6 +101,11 @@ func _attack(delta: float) -> void:
 	velocity = _dive
 	if not _fly(delta) or phase_time >= _dive_time:
 		set_phase(Phase.RECOVER)
+
+
+## The dive itself knows when.
+func _is_attack_over() -> bool:
+	return false
 
 
 func _blow_in(player: Player) -> float:

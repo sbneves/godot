@@ -97,7 +97,7 @@ shape = SubResource("Bottom")
 position = Vector2(760, 16)
 
 [node name="Checkpoint2" parent="Checkpoints" instance=ExtResource("checkpoint")]
-position = Vector2(1310, -32)
+position = Vector2(952, -160)
 
 [node name="Checkpoint3" parent="Checkpoints" instance=ExtResource("checkpoint")]
 position = Vector2(1720, 0)
