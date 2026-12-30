@@ -18,7 +18,7 @@ var level: Level
 var _coins_total := 0
 
 @onready var player: Player = $Player
-@onready var camera: Camera2D = $Player/Camera2D
+@onready var camera: GameCamera = $Player/Camera2D
 @onready var hud: CanvasLayer = $HUD
 @onready var level_complete: CanvasLayer = $LevelComplete
 @onready var run_panel: RunPanel = $RunPanel
@@ -35,7 +35,7 @@ func _ready() -> void:
 	player.global_position = _start_position()
 	level.apply_camera_limits(camera)
 	player.set_light(level.light)
-	camera.reset_smoothing()
+	camera.snap()
 	for coin in get_tree().get_nodes_in_group("coins"):
 		if level.is_ancestor_of(coin):
 			_coins_total += coin.value

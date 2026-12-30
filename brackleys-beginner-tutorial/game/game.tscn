@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://ui/hud.tscn" id="6_hud"]
 [ext_resource type="Script" path="res://run/run_panel.gd" id="7_run"]
 [ext_resource type="Script" path="res://run/run_hud.gd" id="8_run_hud"]
+[ext_resource type="Script" path="res://game/game_camera.gd" id="9_camera"]
 
 [node name="Game" type="Node2D" unique_id=1985138608]
 script = ExtResource("1_game")
@@ -18,6 +19,7 @@ script = ExtResource("1_game")
 position = Vector2(0, -5)
 zoom = Vector2(4, 4)
 position_smoothing_enabled = true
+script = ExtResource("9_camera")
 
 [node name="HUD" parent="." instance=ExtResource("6_hud")]
 
