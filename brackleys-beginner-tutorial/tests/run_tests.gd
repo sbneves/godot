@@ -100,6 +100,7 @@ func _run() -> void:
 	await _scenario("the floating stick appears under the thumb", _test_floating_stick)
 	await _scenario("attack key casts a spell that fizzles", _test_cast)
 	await _scenario("fire button: tap casts ahead, dragging out aims", _test_fire_button)
+	await _scenario("fire has a cooldown: no shots nor charge until it is over", _test_fire_cooldown)
 	await _scenario("auto-aim: unaimed fire goes to the nearest enemy it can hit", _test_auto_aim)
 	await _scenario("auto-aim: the option is in the pause menu and kept", _test_auto_aim_option)
 	await _scenario("releasing the aim casts toward the slime and kills it", _test_spell_kills_slime)
@@ -698,7 +699,7 @@ func _test_parry_attack() -> void:
 	await _parry(maw)
 	_player().get_node("FireCaster").release(Vector2.ZERO)
 	await _tap_action("attack")
-	_check(await _wait_event("maw", "hp 130 -> 28", 90), "a critical hit of 3 x 34")
+	_check(await _wait_event("maw", "hp 130 -> 79", 90), "a critical hit of 3 x 17")
 	_check(not maw.is_dead and not maw.is_helpless(), "and it goes on")
 	# Aimed somewhere else, it goes there.
 	maw = (await _foe("maw", 60, 0))[0]
@@ -1095,6 +1096,7 @@ func _wall_slide_fire(player: CharacterBody2D, hero: Node2D, floor_top: Vector2)
 				player._slide = 0.0
 				await _wait_until(func(): return player.slide_side() == side)
 				await _frames(3)
+				fire._cooldown = 0.0
 				fire.press()
 				await _frames(held)
 				_check(held == 1 or hero.pose() == "charge_slide" and hero.side() == -side, "charging: %s, %s" % [hero.pose(), hero.side()])
@@ -1112,6 +1114,7 @@ func _wall_slide_fire(player: CharacterBody2D, hero: Node2D, floor_top: Vector2)
 		player.velocity = Vector2.ZERO
 		await _wait_until(func(): return player.slide_side() == 1.0)
 		await _frames(3)
+		caster._cooldown = 0.0
 		caster.press()
 		caster.release(Vector2(1.0, 1.0))
 		_check(await _wait_event("spell", "cast dir (0.71, 0.71)"), "%s aimed at the wall goes there" % caster.name)
@@ -1793,7 +1796,7 @@ func _test_developer_combat() -> void:
 	for change: Array in [["fire/radius", 30.0], ["fire/charged_radius", 80.0], ["fire/charge_time", 0.3],
 			["fire/damage", 60.0], ["fire/charged_damage", 160.0], ["wind/enemy_push", 420.0]]:
 		dev._sliders[change[0]].value = change[1]
-	_check(fire.current_spell().charged_damage == 160 and fire.base_spell.charged_damage == 100, "the scene is untouched")
+	_check(fire.current_spell().charged_damage == 160 and fire.base_spell.charged_damage == 50, "the scene is untouched")
 	_check(wind.current_spell().charge_time == wind.base_spell.charge_time, "wind keeps its own charge time")
 	_check(wind.current_spell().enemy_push.is_equal_approx(Vector2(420, -218.4)), "a push keeps its angle")
 	dev.play_button.pressed.emit()
@@ -2256,7 +2259,7 @@ func _test_fire_button() -> void:
 	_check(_cast_count() - before == 0, "nothing cast while held")
 	_screen_touch(center + Vector2(-50, 0), false)
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "tap casts ahead")
-	await _frames(25)
+	await _fire_ready()
 	# Dragging out aims from the center; lifting the finger casts there.
 	_screen_touch(center, true)
 	_screen_drag(center + Vector2(0, -150))
@@ -2272,7 +2275,7 @@ func _test_fire_button() -> void:
 	_screen_touch(center + Vector2(0, -150), false)
 	_check(await _wait_event("spell", "cast dir (0.00, -1.00)"), "casts where it was aimed")
 	_check(not button.get_node("Ring").visible and button.self_modulate.a == 1.0, "disc gone after the cast")
-	await _frames(25)
+	await _fire_ready()
 	# Back onto the button: the line goes away and it is a plain tap again.
 	_screen_touch(center, true)
 	_screen_drag(center + Vector2(-150, 0))
@@ -2282,13 +2285,13 @@ func _test_fire_button() -> void:
 	_check(not caster.is_aiming() and _cast_count() - before == 2, "aim dropped without casting")
 	_screen_touch(center, false)
 	_check(await _wait_event("spell", "cast dir (-1.00, 0.00)"), "casts ahead (now facing left)")
-	await _frames(25)
+	await _fire_ready()
 	# Drag and release within one frame.
 	_screen_touch(center, true)
 	_screen_drag(center + Vector2(150, 0))
 	_screen_touch(center + Vector2(150, 0), false)
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00)"), "fast flick casts")
-	await _frames(25)
+	await _fire_ready()
 	_check(_cast_count() - before == 4, "one cast per touch (got %d)" % (_cast_count() - before))
 	# Pausing while aiming drops the aim and casts nothing.
 	_screen_touch(center, true)
@@ -2301,6 +2304,49 @@ func _test_fire_button() -> void:
 	await _frames(10)
 	_check(not caster.is_aiming() and _cast_count() - before == 4, "pause drops the aim")
 	_check(not button.get_node("Ring").visible, "pause hides the disc")
+
+
+func _test_fire_cooldown() -> void:
+	await _load(GAME)
+	var player := _player()
+	var fire: Node2D = player.get_node("FireCaster")
+	var wind: Node2D = player.get_node("WindCaster")
+	var button: Node2D = current_scene.get_node("TouchControls/Aim")
+	await _wait_until(func(): return player.is_on_floor())
+	_check(fire.cooldown_left() == 0.0, "ready at first")
+	# As many taps as he can in 3 seconds.
+	var before := _cast_count()
+	for i in 45:
+		fire.press()
+		await _frames(2)
+		fire.release(Vector2.RIGHT)
+		await _frames(2)
+	var casts := _cast_count() - before
+	_check(casts == 5, "one shot each 0.6 s (got %d in 3 s)" % casts)
+	# Held from right after a shot, it charges only from the end of the cooldown.
+	await _fire_ready()
+	fire.cast(Vector2.RIGHT)
+	fire.press()
+	await _frames(30)
+	_check(fire.hold_time() == 0.0 and fire.cooldown_left() > 0.0, "not charging yet")
+	_check(button._cooldown_drawn > 0.0, "the button shows the wait")
+	await _frames(40)
+	_check(fire.charge() > 0.0 and fire.charge() < 0.6, "then it does (%.2f)" % fire.charge())
+	_check(fire.cooldown_left() == 0.0 and button._cooldown_drawn == 0.0, "the button is clear again")
+	fire.drop_button()
+	# The wind is as it was.
+	wind.cast(Vector2.DOWN)
+	wind.press()
+	await _frames(5)
+	_check(wind.hold_time() > 0.0 and wind.cooldown_left() == 0.0, "the wind charges at once")
+	wind.drop_button()
+	# The Developer menu changes it.
+	var settings := root.get_node("Settings")
+	settings.set_tuning("fire/cooldown", 0.0)
+	_check(fire.cooldown_left() == 0.0, "no cooldown")
+	fire.cast(Vector2.RIGHT)
+	_check(fire.cast(Vector2.RIGHT), "one right after the other")
+	settings.reset_tuning(["fire/cooldown"] as Array[String])
 
 
 ## Three still slimes far from the level: one near on the right, one farther up on
@@ -2336,19 +2382,19 @@ func _test_auto_aim() -> void:
 	# Quick: a key and the touch button.
 	await _tap_action("attack")
 	_check(await _wait_event("spell", "burst at") and "hit 1" in events[cursor - 1][1], "quick fire hits")
-	_check(near.health == near.max_health - 34, "the near slime was hit")
+	_check(near.health == near.max_health - 17, "the near slime was hit")
 	await _wait_until(func(): return not near.is_stunned())
 	near.global_position = start + Vector2(70, 0)
 	fire.sprite.flip_h = true
-	await _frames(25)
+	await _fire_ready()
 	fire.press()
 	fire.release(Vector2.ZERO)
 	_check(await _wait_event("spell", "cast dir") and _cast_dir(events[cursor - 1][1]).x > 0.9, "touch tap: to the slime")
-	await _wait_until(func(): return near.health == near.max_health - 68)
+	await _wait_until(func(): return near.health == near.max_health - 34)
 	await _wait_until(func(): return not near.is_stunned())
 
 	# Aiming by hand wins.
-	await _frames(25)
+	await _fire_ready()
 	_press_vector("aim", Vector2.UP)
 	await _frames(3)
 	_check(fire.cast_direction() == Vector2.UP, "the player's aim wins")
@@ -2370,7 +2416,7 @@ func _test_auto_aim() -> void:
 
 	# Nobody to hit: the way he faces.
 	far.global_position = start + Vector2(-400, 0)
-	await _frames(25)
+	await _fire_ready()
 	fire.sprite.flip_h = false
 	_check(fire.cast_direction() == Vector2.RIGHT, "nobody in reach: ahead")
 	settings.load_settings()
@@ -2525,7 +2571,7 @@ func _test_burst_area() -> void:
 			var moved: Array = []
 			for i in 4:
 				moved.append(slimes[i].global_position.x - start.x - spots[i])
-			_check(hurt == ([100, 100, 100, 0] if charged else [34, 0, 0, 0]), "%s damage %s" % [what, hurt])
+			_check(hurt == ([50, 50, 50, 0] if charged else [17, 0, 0, 0]), "%s damage %s" % [what, hurt])
 			_check(moved[3] == 0.0 and below.health == 100 and below.global_position.x == start.x + 60,
 				what + ": not the far one, nor through the ground")
 			_check(player.can_act() and player.health == player.stats.max_health, what + ": the knight is out of reach")
@@ -3585,6 +3631,7 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 	# Losing the charge to a hit stops it too.
 	_check(await _wait_until(func(): return player.can_act() and not player.is_invulnerable()), "recovers")
 	_check(await _wait_until(func(): return player.is_on_floor()), "lands")
+	await _fire_ready()
 	Input.action_press(cast)
 	await _frames(40)
 	_check(charging.playing, "charging again")
@@ -3615,9 +3662,9 @@ func _test_spell_kills_slime() -> void:
 	slime.speed = 0.0
 	player.global_position = slime.global_position + Vector2(-50, -4)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
-	for hp in [[100, 66], [66, 32], [32, 0]]:
+	for hp in [[100, 83], [83, 66], [66, 49], [49, 32], [32, 15], [15, 0]]:
 		await _cast_at(slime)
-		_check(await _wait_event("slime", "took 34 damage from FireSpell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
+		_check(await _wait_event("slime", "took 17 damage from FireSpell hp %d -> %d" % hp), "slime hp %d -> %d" % hp)
 	_check(await _wait_event("slime", "Slime died"), "slime died")
 	# Capture the id, not the node: a lambda holding a freed node logs an error.
 	var slime_id := slime.get_instance_id()
@@ -3638,7 +3685,7 @@ func _test_slime_knockback() -> void:
 	player.global_position = start + Vector2(36, -4)
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the floor")
 	await _cast_at(slime)
-	_check(await _wait_event("slime", "Slime took 34 damage"), "hit")
+	_check(await _wait_event("slime", "Slime took 17 damage"), "hit")
 	var top := start.y
 	var reds := 0
 	var was_red := false
@@ -3921,7 +3968,7 @@ func _test_wind_ledge() -> void:
 	_check(await _wait_until(func(): return player.is_on_floor()), "knight on the platform")
 	for i in 5:
 		await _cast_at(slime)
-		_check(await _wait_event("slime", "Slime took 34 damage"), "hit by the fire")
+		_check(await _wait_event("slime", "Slime took 17 damage"), "hit by the fire")
 	await _frames(20)
 	_check(slime.global_position.y == -210.0 and slime.global_position.x > -1050.0, "still on the platform %s" % slime.global_position)
 
@@ -4121,7 +4168,7 @@ func _test_mouse_click() -> void:
 	_check(await _wait_event("spell", "FireSpell charge 0.00"), "right click: quick fire")
 	_check(_cast_dir(events[cursor - 1][1]).distance_to(expected) < 0.02, "toward the cursor (%s)" % events[cursor - 1][1])
 	_check(expected.x > 0.5 and expected.y < -0.1, "the cursor was up and right")
-	await _frames(20)
+	await _fire_ready()
 	var behind := at + Vector2(-250, 50)
 	_mouse_move(behind)
 	_mouse_button(behind, MOUSE_BUTTON_RIGHT, true)
@@ -4455,32 +4502,33 @@ func _test_tutorial_fire() -> void:
 	await _start_tutorial()
 	var player := _player()
 	var enemies := _level().get_node("Enemies")
-	# One enemy: it never gets to him, three quick shots kill it.
+	# One enemy: it never gets to him, six quick shots kill it.
 	await _stand(47.6, TUTORIAL_TOP)
 	await _frames(60 * 10)
 	_check(player.health == player.stats.max_health, "the enemy doesn't reach him")
 	var gate := _tutorial_gate("FireGate")
-	for i in 3:
+	for i in 6:
 		_check(not gate.is_open, "closed after %d hits" % i)
 		await _tap_action("attack")
 		await _frames(70)
-	_check(gate.is_open, "three quick shots open the gate")
+	_check(gate.is_open, "six quick shots open the gate")
 	_check(await _wind_hop(3) > 8.9, "over the ditch")
 	_bot_move(1.0)
 	_check(await _wait_until(func(): return player.global_position.x > 57.5 * 16, 300), "through the gate")
-	# The group: one full charge kills them all, wherever they are walking.
+	# The group: two full charges kill them all, wherever they are walking.
 	for wait in [0, 25, 50, 75, 100, 125]:
 		await _start_tutorial()
 		player = _player()
 		enemies = _level().get_node("Enemies")
 		await _stand(60.6, TUTORIAL_TOP)
 		await _frames(wait)
-		await _charged_cast("attack")
-		await _frames(70)
+		for i in 2:
+			await _charged_cast("attack")
+			await _frames(70)
 		var alive := range(1, 5).filter(func(i): 
 			var slime := enemies.get_node_or_null("Group%d" % i)
 			return slime != null and not slime.is_dead)
-		_check(alive.is_empty(), "one charged shot kills the group (wait %d: %s left)" % [wait, alive])
+		_check(alive.is_empty(), "two charged shots kill the group (wait %d: %s left)" % [wait, alive])
 		_check(_tutorial_gate("ChargeGate").is_open, "second gate open")
 		_check(player.health == player.stats.max_health, "unhurt")
 	await _end_tutorial()
@@ -4532,12 +4580,12 @@ func _test_tutorial_aim() -> void:
 		_check(left.health == left.max_health and right.health == right.max_health,
 			"shots straight ahead miss both from %.1f" % x)
 		for slime: Node2D in [left, right]:
-			for i in 3:
+			for i in 6:
 				if not is_instance_valid(slime) or slime.is_dead:
 					break
 				await _cast_at(slime)
 				await _frames(60)
-			_check(not is_instance_valid(slime) or slime.is_dead, "three aimed shots from %.1f kill it" % x)
+			_check(not is_instance_valid(slime) or slime.is_dead, "six aimed shots from %.1f kill it" % x)
 		_check(player.health == player.stats.max_health, "unhurt")
 		_check(gate.is_open, "third gate open")
 	await _end_tutorial()
@@ -5120,7 +5168,7 @@ func _bot_walk(tile: float) -> void:
 				foe = enemy
 		if foe and player.is_on_floor():
 			_bot_move(0.0)
-			await _cast_at(foe)
+			await _fight(foe)
 			continue
 		_bot_move(side)
 		var pos := player.global_position
@@ -5334,8 +5382,8 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 	var jump_offset := Vector2.ZERO  # ...and the landing point relative to it
 	var waited := 0  # frames at an edge, for an enemy below to leave
 	var done := false
-	# He never dodges, so where enemies throw things at him he may die once, and go on from the checkpoint.
-	var lives := 1 if get_nodes_in_group("enemies").any(func(enemy): return enemy.debug_category == "bones") else 0
+	# He never dodges nor parries, so where enemies attack he may die once, and go on from the checkpoint.
+	var lives := 1 if get_nodes_in_group("enemies").any(func(enemy): return "phase" in enemy) else 0
 	for frame in 60 * 180:
 		done = player.player_state == player.PlayerState.WIN
 		if player.player_state == player.PlayerState.DEATH and lives > 0:
@@ -5368,7 +5416,7 @@ func _test_playthrough(path: String, wind: bool, charged := false) -> void:
 			var slime := _slime_ahead(pos)
 			if slime:
 				_bot_move(0.0)
-				await _cast_at(slime, true)
+				await _fight(slime)
 				continue
 			var kicks := (KICKS + KICKS_OUT).filter(func(k): return path == LEVEL_3 and _is_on(k))
 			if kicks:
@@ -5692,7 +5740,7 @@ func _test_run_death() -> void:
 	await _press_panel("Nova partida")
 	await _wait_event("scene", "game.tscn")
 	await _frames(5)
-	_check(run.active and run.state.number == 1 and run.state.upgrades.is_empty() and game_state.score == 0, "a new one starts from nothing")
+	_check(run.active and run.state.number == 1 and run.state.upgrades.is_empty() and run.state.coins == 0, "a new one starts from nothing")
 	# In a level, nothing of the run is left.
 	run.add_upgrade("heart")
 	await _start(LEVEL_1)
@@ -5754,23 +5802,24 @@ func _test_upgrades() -> void:
 	slime.health = 306
 	fire.cast(Vector2.RIGHT)
 	await _frames(60)
-	_check(slime.health == 238, "the second shot hits too (%d)" % slime.health)
+	_check(slime.health == 272, "the second shot hits too (%d)" % slime.health)
 	run.state.upgrades = ["embers"]
 	fire.cast(Vector2(1, 0.1).normalized())
 	await _frames(150)
-	_check(slime.health >= 102 and slime.health <= 170, "the flames burn it (%d)" % slime.health)
+	_check(slime.health >= 204 and slime.health <= 238, "the flames burn it (%d)" % slime.health)
 	slime.free()
 
 	# Wind takes the fire to the others.
 	run.state.upgrades = ["wildfire"]
 	var burning := _add_slime(Vector2(122 * 16, 16))
 	var near := _add_slime(Vector2(124.5 * 16, 16))
+	fire._cooldown = 0.0
 	fire.cast(Vector2.RIGHT)
 	await _frames(30)
-	_check(burning.health == 66 and near.health == 100, "only the first is hit")
+	_check(burning.health == 83 and near.health == 100, "only the first is hit")
 	wind.cast(Vector2.RIGHT)
 	await _frames(20)
-	_check(near.health <= 66, "the wind burns the other (%d)" % near.health)
+	_check(near.health <= 83, "the wind burns the other (%d)" % near.health)
 	burning.free()
 	near.free()
 
@@ -5829,7 +5878,7 @@ func _test_fire_charges() -> void:
 	_check(fire.uses_charges() and fire.charges == 3, "full when turned on")
 	for i in 4:
 		fire.press()
-		await _frames(90)
+		await _frames(120)
 		_check(is_equal_approx(fire.charge(), 1.0 if i < 3 else 0.0), "charge %d" % i)
 		fire.release(Vector2.LEFT)
 		await _frames(20)
@@ -5839,6 +5888,7 @@ func _test_fire_charges() -> void:
 	slime.health = 9999
 	for i in 4:
 		_check(fire.charges == 0, "not yet")
+		fire._cooldown = 0.0
 		fire.cast(Vector2.RIGHT)
 		await _frames(30)
 	_check(fire.charges == 1, "4 hits give one back (%d)" % fire.charges)
@@ -5972,18 +6022,31 @@ func _level() -> Node2D:
 	return current_scene.get_node("Level")
 
 
+## Until the fire can be cast again.
+func _fire_ready() -> void:
+	await _frames(25)
+	await _wait_until(func(): return _player().get_node("FireCaster")._cooldown <= 0.0)
+
+
 ## Holds the aim toward `target` until one spell is cast.
-## `quick`: as soon as he can, like a player with a slime coming.
+## `quick`: as soon as he can, like a player with a slime coming, and ahead of it if it moves.
 func _cast_at(target: Node2D, quick := false) -> void:
 	var caster: Node2D = _player().get_node("FireCaster")
 	# Wait out the cooldown first.
 	if quick:
 		await _wait_until(func(): return caster._cooldown <= 0.0)
+	else:
+		await _fire_ready()
+	if not is_instance_valid(target):
+		return
+	var offset := target.global_position + Vector2(0, -9) - caster.global_position
+	if quick:
+		var before := target.global_position
+		await _frames(2)
 		if not is_instance_valid(target):
 			return
-	var dir := (target.global_position + Vector2(0, -9) - caster.global_position).normalized()
-	if not quick:
-		await _frames(25)
+		offset += (target.global_position - before) * 30.0 * offset.length() / caster.current_spell().speed
+	var dir := offset.normalized()
 	Input.action_press("aim_right", maxf(dir.x, 0.0))
 	Input.action_press("aim_left", maxf(-dir.x, 0.0))
 	Input.action_press("aim_down", maxf(dir.y, 0.0))
@@ -5993,6 +6056,27 @@ func _cast_at(target: Node2D, quick := false) -> void:
 		Input.action_release(a)
 	if quick:
 		await _frames(2)  # until it leaves
+
+
+## One moment of a fight: the wind sends away who gets near and what they throw, and the fire goes to it whenever it is ready.
+func _fight(foe: Node2D) -> void:
+	var wind: Node2D = _player().get_node("WindCaster")
+	var offset := foe.global_position - _player().global_position
+	for shot: Node2D in get_nodes_in_group("enemy_projectiles"):
+		var way := shot.global_position - wind.global_position
+		if way.length() < 40.0 and not shot.is_deflected and wind._cooldown <= 0.0:
+			wind.press()
+			wind.release(way.normalized())  # Sent back.
+			await _frames(2)
+			return
+	if offset.length() < 48.0 and wind._cooldown <= 0.0 and not foe.is_stunned():
+		wind.press()
+		wind.release(Vector2(signf(offset.x), 0.0))
+		await _frames(2)
+	elif _player().get_node("FireCaster")._cooldown <= 0.0:
+		await _cast_at(foe, true)
+	else:
+		await physics_frame
 
 
 func _bot_move(x: float) -> void:

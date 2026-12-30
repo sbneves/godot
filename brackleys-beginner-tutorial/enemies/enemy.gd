@@ -527,7 +527,7 @@ func spread_fire() -> void:
 		blast.radius = 18.0
 		blast.position = enemy.global_position + _body_middle()
 		enemy.get_parent().add_child(blast)
-		enemy.take_light_hit(1, self, 0.0)
+		enemy.take_light_hit(Upgrades.FLAME_DAMAGE, self, 0.0)
 		enemy.ignite()
 
 

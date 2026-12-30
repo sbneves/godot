@@ -5,8 +5,8 @@ extends Spell
 
 ## Damage to enemies: `damage` on a quick cast, growing with the charge
 ## up to `charged_damage` when full.
-@export var damage := 34
-@export var charged_damage := 100
+@export var damage := 17
+@export var charged_damage := 50
 ## How much stronger a full charge is felt by the enemies. The fire barely moves them, only
 ## its killing blow throws them: gaining room is up to the wind (Enemy.take_light_hit()).
 @export var charged_knockback := 1.6
