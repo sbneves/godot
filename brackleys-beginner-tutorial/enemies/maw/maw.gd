@@ -47,6 +47,14 @@ func _attack(delta: float) -> void:
 		_bite.monitoring = false
 
 
+## It hurts from the lunge, which runs into him, until the jaws have shut.
+func _blow_in(player: Player) -> float:
+	var time := phase_time if phase == Phase.ATTACK else 0.0
+	if time > SNAP_AT + SNAP_TIME or signf(_to(player).x) != direction:
+		return INF
+	return minf(maxf(SNAP_AT - time, 0.0), _time_to(player, lunge_speed))
+
+
 func _end_attack() -> void:
 	# It can be broken from inside a physics callback.
 	_bite.set_deferred("monitoring", false)

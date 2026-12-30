@@ -11,6 +11,7 @@ extends Node2D
 ## - Aiming (actions <aim_prefix>_left/right/up/down) sends it in that direction.
 ## - With `can_auto_aim` and the option on (Settings.fire_auto_aim), a spell that is
 ##   not aimed goes to the nearest enemy on the screen that it can hit.
+## - After a parry (parry.gd), a spell that hurts and is not aimed goes to the parried enemy.
 ## - Aiming or charging shows a dotted line with the path and the area it affects:
 ##   the circle of the burst where the fire ends on something, the cone of the
 ##   wind. When it will throw him, yellow dots show his
@@ -314,15 +315,20 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 			Debug.event("spell", "charge used, %d left" % charges)
 	_face(direction)
 	casted.emit(direction, with_charge)
-	_throw(direction, with_charge)
+	var parried := _parry_dir()
+	var homes_on := player.parry.target() if parried and direction.is_equal_approx(parried) else null
+	_throw(direction, with_charge, homes_on)
+	if _probe.is_attack():
+		player.parry.on_attack(homes_on)
 	if with_charge == 0.0 and _probe is FireSpell and Run.has(&"twin_fire"):
 		_twin_left = Upgrades.TWIN_DELAY
 		_twin_dir = direction
 	return true
 
 
-func _throw(direction: Vector2, with_charge: float) -> void:
+func _throw(direction: Vector2, with_charge: float, homes_on: Enemy = null) -> void:
 	var spell := _new_spell()
+	spell.homes_on = homes_on
 	spell.direction = direction
 	spell.charge = with_charge
 	spell.off_floor_time = player.off_floor_time()
@@ -384,6 +390,9 @@ func _default_dir() -> Vector2:
 ## Toward the nearest enemy on the screen that a shot from here would hit, with
 ## nothing in the way. Zero if there is none or auto-aim is off.
 func _auto_aim_dir() -> Vector2:
+	var parried := _parry_dir()
+	if parried:
+		return parried
 	if not can_auto_aim or not Settings.fire_auto_aim:
 		return Vector2.ZERO
 	var screen := get_viewport_rect()
@@ -402,6 +411,18 @@ func _auto_aim_dir() -> Vector2:
 				best_distance = offset.length()
 				break
 	return best
+
+
+## Toward the enemy left helpless by a parry, if this spell can hurt it. Zero = none.
+func _parry_dir() -> Vector2:
+	var enemy := player.parry.target() if _probe.is_attack() else null
+	return global_position.direction_to(enemy.global_position + Spell.ENEMY_MIDDLE) if enemy else Vector2.ZERO
+
+
+## Ready to attack at once.
+func on_parry() -> void:
+	if _probe.is_attack():
+		_cooldown = 0.0
 
 
 func _start_hold() -> void:

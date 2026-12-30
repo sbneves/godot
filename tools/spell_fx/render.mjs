@@ -21,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import * as fire from "./fire_burst.mjs";
 import { FOES } from "./foe_bodies.mjs";
 import * as foeFx from "./foe_fx.mjs";
+import * as parryFx from "./parry_fx.mjs";
 import { body, POSES } from "./slime_body.mjs";
 import * as death from "./slime_death.mjs";
 import * as wallDust from "./wall_dust.mjs";
@@ -42,6 +43,12 @@ const FOE_FX = {
   bone_shatter: [foeFx.shatter, { width: 32, height: 32, x: 16, y: 16, rows: [1, 2, 3] }], // seeds
   maw_bite: [foeFx.bite, { width: 24, height: 24, x: 2, y: 12, rows: [0] }],
   wraith_fade: [foeFx.fade, { width: 48, height: 48, x: 24, y: 28, rows: [2, 7] }], // seeds
+};
+// The parry, the shot that follows (a loop) and where it lands. In player/parry.gd too.
+const PARRY_FX = {
+  parry_burst: [parryFx.parry, { width: 72, height: 72, x: 36, y: 36, rows: [3, 9] }], // seeds
+  parry_bolt: [parryFx.bolt, { width: 36, height: 18, x: 29, y: 9, rows: [0] }],
+  parry_critical: [parryFx.critical, { width: 96, height: 80, x: 40, y: 40, rows: [4, 12] }], // seeds
 };
 // Cell and origin of each part of the death of a slime (or another enemy made of goo), and what
 // the rows are.
@@ -141,7 +148,7 @@ for (const [name, colors] of Object.entries(death.GOOS)) {
   const parts = death.partsOf(colors);
   for (const [key, cell] of Object.entries(DEATH)) sheets.push([`${name}_${key}`, part(parts[key], cell)]);
 }
-for (const [name, [effect, cell]] of Object.entries(FOE_FX)) sheets.push([name, part(effect, cell)]);
+for (const [name, [effect, cell]] of Object.entries({ ...FOE_FX, ...PARRY_FX })) sheets.push([name, part(effect, cell)]);
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);
   writeFileSync(file, png);

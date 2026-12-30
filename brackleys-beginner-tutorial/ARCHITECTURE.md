@@ -10,7 +10,7 @@ autoload/    serviços globais, sempre carregados (ver project.godot)
   music.gd/.tscn   Music: música de fundo, de fase e de morte (hoje sem nenhuma faixa)
   transition.gd    Transition: fade para preto ao trocar de cena
   game_state.gd    GameState: lista de fases e sandboxes, fase atual, moedas, navegação
-  impact.gd        Impact: congelamento curto (hit stop) e tremor da câmera
+  impact.gd        Impact: congelamento curto (hit stop), câmera lenta e tremor da câmera
   warmup.gd        Warmup: na Web, prepara shaders e sons atrás do menu, para o jogo não travar no primeiro uso
   run.gd           Run: a partida do protótipo roguelite (sala, prêmios, upgrades, moedas, salvamento)
   settings.gd      Settings: volumes, layout dos controles de toque e ajustes do Developer (salvos)
@@ -60,6 +60,7 @@ player/      o cavaleiro (hoje desenhado como um personagem encapuzado)
   spell_caster.gd  mira e dispara uma magia (um nó por elemento no Player)
   spell.gd         Spell: base das magias; por si, um projétil
   fire_spell.gd/.tscn, wind_spell.gd/.tscn   as magias de fogo e de vento
+  parry.gd         Parry: o inimigo aparado pelo vento, a câmera lenta e o ataque que segue (teste)
   wind_gust.gd/.tscn   a rajada sob os pés ao pular
   wall_dust.gd         a poeira que ele raspa da parede ao deslizar
   spell_blast.gd   a explosão do fogo (só o visual): toca os quadros de assets/sprites/fire_burst.png

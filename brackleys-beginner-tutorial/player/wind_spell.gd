@@ -65,6 +65,13 @@ extends Spell
 ## wall (GRAZING_ANGLE), which doesn't throw him.
 @export var wall_aim := true
 @export_range(0.0, 65.0) var wall_aim_angle := 60.0
+## Parry, a test (parry.gd): an enemy whose blow would land this many seconds after the wind was cast, or
+## sooner, is left helpless instead of thrown.
+@export var parry := true
+@export var parry_window := 0.15
+## The slow motion that follows: how long it lasts, in real seconds, and the speed of the game.
+@export var slow_time := 1.5
+@export var slow_speed := 0.25
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
 ## the ground or wall that throws him (see wind_splash.gd).
 @export var cone_sheet: Texture2D
@@ -266,7 +273,8 @@ func will_catch(enemy: Enemy) -> bool:
 
 ## Sends back what the enemies shoot: the way he aimed or, blowing down at the ground, to
 ## the side it is on. A projectile is in the group "enemy_projectiles" and has
-## deflect(way), which turns it against the enemies.
+## deflect(way), which turns it against the enemies. Just before it gets to him it is a parry:
+## parried(), which sends it to who shot it.
 func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary) -> void:
 	for shot: Node2D in get_tree().get_nodes_in_group("enemy_projectiles"):
 		if shot.get_instance_id() in _caught:
@@ -280,7 +288,10 @@ func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary
 		if direction.y > 0.5:
 			way = Vector2(-1.0 if offset.x < 0.0 else 1.0, -0.2).normalized()
 		Debug.event("spell", "wind deflected %s to %s" % [shot.name, way.snapped(Vector2.ONE * 0.01)])
-		shot.deflect(way)
+		if shot.has_method("parried") and _is_parry(shot.strike_in()) and shot.parried():
+			Parry.show_return(shot)
+		else:
+			shot.deflect(way)
 		_play_burst()
 
 
@@ -354,7 +365,25 @@ func _draw_splash(strip: Dictionary) -> void:
 	get_parent().add_child(splash)
 
 
+## Whether a blow that lands in `strike_in` seconds was met in time.
+func _is_parry(strike_in: float) -> bool:
+	return parry and _age + strike_in <= parry_window
+
+
+func _parry(enemy: Enemy) -> void:
+	var player := get_tree().get_first_node_in_group("player") as Player
+	if player and player.can_act():
+		player.parry.start(enemy, self)
+
+
+func is_attack() -> bool:
+	return false
+
+
 func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
+	if _is_parry(enemy.strike_in()):
+		_parry(enemy)
+		return
 	enemy.spread_fire()
 	var push := enemy_push.lerp(charged_enemy_push, charge)
 	push.x *= side * lerpf(1.0, edge_strength, distance)

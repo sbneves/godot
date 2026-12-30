@@ -114,6 +114,7 @@ var _ghost: CharacterBody2D
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var hurt_sound: AudioStreamPlayer = $HurtSound
+@onready var parry: Parry = $Parry
 ## Distance from the sprite's center to the knight's feet, which stay put
 ## while the sprite is squashed.
 @onready var _sprite_y := animated_sprite.position.y
