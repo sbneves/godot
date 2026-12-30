@@ -29,6 +29,7 @@ enemies/     inimigos
   maw/, bones/, tar/, wraith/   bocarra (morde), ossos (atira), piche (salta) e espectro (voa)
 game/        a cena que roda durante o jogo
   game.gd/.tscn    knight + câmera + pausa + toque; carrega a fase atual
+  game_camera.gd   GameCamera: a câmera, que se adianta para onde ele olha e olha para cima e para baixo
 levels/      as fases
   level.gd         Level: raiz de toda fase (spawn, limites da câmera, música, luz)
   level_light.gd   LevelLight: a luz do cenário nos personagens

@@ -47,6 +47,13 @@ const ROWS := [
 	["ground_acceleration", "Acceleration", "Speeding up on the floor", 100.0, 4000.0, 50.0, "px/s2"],
 	["ground_friction", "Brake", "Lower = slides more", 100.0, 4000.0, 50.0, "px/s2"],
 	["turn_acceleration", "Turn", "Changing direction", 100.0, 6000.0, 100.0, "px/s2"],
+	"Camera",
+	["camera/look_ahead", "Look ahead", "Towards the side he faces, 0 = none", 0.0, 100.0, 2.0, "px"],
+	["camera/look_ahead_speed", "Camera speed", "Higher = gets there sooner", 0.5, 12.0, 0.5, "x"],
+	["camera/turn_delay", "Turn delay", "Before it follows a turn, on the floor", 0.0, 1.0, 0.05, "s"],
+	["camera/turn_distance", "Turn distance", "Before it follows a turn, in the air", 0.0, 150.0, 2.0, "px"],
+	["camera/look_up_down", "Look up and down", "Stick held up or down, 0 = none", 0.0, 80.0, 2.0, "px"],
+	["camera/look_delay", "Look delay", "Hold the stick this long first", 0.0, 1.5, 0.05, "s"],
 	"Look",
 	["squash", "Squash", "Stretch on jump and landing", 0.0, 2.0, 0.1, "x"],
 ]
@@ -332,6 +339,8 @@ func _value(property: String, default: bool) -> float:
 		return _enemy_defaults[property]
 	if property.begins_with(Run.TEST_KEY):
 		return 0.0
+	if property.begins_with(GameCamera.TUNING_PREFIX):
+		return _player().get_node("Camera2D").default_value(property.trim_prefix(GameCamera.TUNING_PREFIX))
 	var source: Object
 	var parts := property.split("/")
 	if parts.size() == 1:
