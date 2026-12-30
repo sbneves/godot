@@ -46,7 +46,7 @@ func _describe() -> String:
 	if leads_to.prize == "":
 		return "Desafio\nfinal"
 	var prize: String = Run.PRIZES[leads_to.prize]
-	return "%s\n+%d moedas\nArriscada" % [prize, Run.RISKY_COINS] if leads_to.risky else "%s\nNormal" % prize
+	return "%s\n+%d de éter\nArriscada" % [prize, Run.RISKY_COINS] if leads_to.risky else "%s\nNormal" % prize
 
 
 func unlock() -> void:

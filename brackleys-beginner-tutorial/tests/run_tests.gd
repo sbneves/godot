@@ -6261,8 +6261,11 @@ func _test_run_flow() -> void:
 			_stand_at("prize")
 			await _frames(10)
 			_check(not _room()._prize.is_open, "the prize is locked until the ambush is over")
-			_player().global_position = _room().place(_room().trap(), 4.0, 0) - Vector2(0, 1)
-			await _frames(4)
+			var trap: Dictionary = _room().trap()
+			_player().global_position = _room().place(trap, 4.0 if trap.id != "tres" else 3.8, 0) - Vector2(0, 1)
+			if trap.data.has("gates"):
+				_player().global_position = _room().place(trap, trap.data.gates[0] + 2.4, trap.data.ambush[0][0][2]) - Vector2(0, 1)
+			await _frames(5)
 			await _kill_waves()
 		else:
 			_check(_room().is_clear, "an open room can be run through")
@@ -6275,7 +6278,7 @@ func _test_run_flow() -> void:
 		if state.prize == "shop":
 			await _frames(10)
 		else:
-			await _wait_until(func(): return paused, 120)
+			await _wait_until(func(): return paused, 160)
 		match state.prize:
 			"upgrade":
 				_check(paused, "the choice pauses the game")

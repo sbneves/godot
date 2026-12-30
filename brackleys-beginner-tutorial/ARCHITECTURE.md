@@ -45,7 +45,7 @@ levels/      as fases
   sandbox_combat.tscn, sandbox_movement.tscn   fases de teste (fora do jogo)
   world_tiles.tres o TileSet usado por todas as fases
   score_label.gd, tutorial_label.gd   textos que aparecem dentro da fase
-objects/     objetos de fase: moeda, plataforma móvel, killzone, bandeira de chegada
+objects/     objetos de fase: éter e baús, plataforma móvel, killzone, bandeira de chegada
   checkpoint.gd/.tscn  bandeira verde: ao morrer, o cavaleiro volta para ela
   goal.gd/.tscn    a chegada: encostar nela completa a fase
   one_way_platform.tscn  bloco parado que se atravessa por baixo
@@ -73,7 +73,7 @@ run/         protótipo roguelite: salas feitas de blocos sorteados
   moonlight.tscn   o fundo e a luz do Luar, sem chão: a sala o põe
   upgrades.gd      Upgrades: a lista de upgrades e todos os números deles
   room.gd          Room: emenda os blocos, cria inimigos, prêmio e portas, tranca o último bloco
-  room_prize.gd, room_door.gd   o prêmio e a porta (desenhos provisórios)
+  room_shop.gd, room_door.gd    a loja e a porta (desenhos provisórios); os prêmios saem de objects/chest.tscn
   room_gate.gd     as grades que trancam o último bloco
   run_hud.gd, run_panel.gd      moedas e número da sala; telas de upgrade, loja e fim
   embers.gd        Embers: as chamas no chão do upgrade "Brasa viva"
@@ -103,7 +103,7 @@ tests/       testes headless (fora da exportação)
   cavaleiro no estado `WIN` (sem controle e sem levar dano) e abre a
   `ui/level_complete.tscn` com as moedas da fase. O botão "Next Level" só
   aparece quando existe outra fase em `GameState.LEVELS`.
-- **Moedas**: a moeda chama `GameState.add_coins()`. Quem mostra o placar
+- **Éter** (as antigas moedas): cada um chama `GameState.add_coins()`. Quem mostra o placar
   escuta o sinal `GameState.score_changed`. Ao reiniciar a fase, o placar volta
   ao valor do último checkpoint, ou do começo dela.
 - **Dano no cavaleiro**: qualquer `HitBox` chama

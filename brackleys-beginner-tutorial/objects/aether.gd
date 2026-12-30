@@ -18,6 +18,8 @@ const CHEST := Vector2(0.0, -11.0)  # the middle of the hero, from his feet
 const WALLS := 1
 const MOTE_EVERY := 0.05
 const SOUND_TIME := 1.0
+## Of their light, out of a chest: several together would hide him in white.
+const CROWD_LIGHT := 0.3
 const POP_GRAVITY := 420.0
 
 @export var is_big := false
@@ -49,6 +51,7 @@ func _ready() -> void:
 func pop(velocity: Vector2, time: float) -> void:
 	_pop = velocity
 	_pop_left = time
+	look.light.a *= CROWD_LIGHT
 
 
 func _physics_process(delta: float) -> void:
