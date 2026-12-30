@@ -71,7 +71,7 @@ func _fly(delta: float) -> bool:
 	for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
 		var step := velocity * axis * delta
 		var middle := global_position + MIDDLE
-		if step != Vector2.ZERO and _hits_solid(middle, middle + step + step.normalized() * SIZE):
+		if step.x > 0.0 and middle.x + step.x > end_x or step != Vector2.ZERO and _hits_solid(middle, middle + step + step.normalized() * SIZE):
 			velocity -= velocity * axis
 			is_free = false
 		else:

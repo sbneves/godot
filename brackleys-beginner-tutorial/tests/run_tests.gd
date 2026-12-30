@@ -225,6 +225,8 @@ func _run() -> void:
 	await _scenario("roguelite: quick wind is enough for the main way of every block", _test_block_ways)
 	await _scenario("roguelite: the optional ways pay and lead back", _test_block_extras)
 	await _scenario("roguelite: rooms of five blocks can be crossed", _test_dealt_rooms)
+	await _scenario("roguelite: no room starts under attack", _test_room_starts)
+	await _scenario("roguelite: no enemy gets to the doors", _test_doors_safe)
 	await _scenario("roguelite: the deals of blocks and the doors", _test_deals)
 	await _scenario("roguelite: as many coins as the shop costs", _test_economy)
 	await _scenario("roguelite: the last block locks him in", _test_ambush)
@@ -5609,6 +5611,51 @@ func _kill_waves() -> void:
 		await physics_frame
 
 
+## Whatever the first block, he can look around where he comes in.
+func _test_room_starts() -> void:
+	_wide_screen()
+	for id: StringName in MAIN_WAYS:
+		for difficulty in 4:
+			await _go_to_room([id], {difficulty = difficulty})
+			var from := events.size()
+			var safe := 0
+			while safe < 60 * 8 and _player().health == _player().stats.max_health:
+				safe += 1
+				await physics_frame
+			var by := events.slice(from).filter(func(e): return "WINDUP" in e[1] or "damage from" in e[1]).map(func(e): return e[0] + " " + e[1])
+			_check(safe >= 60 * 8, "%s, level %d: unhurt for a while (%.1f s; %s)" % [id, difficulty, safe / 60.0, by.slice(0, 3)])
+	_wide_screen(false)
+
+
+## He waits by the doors, at both ends, and calls all of the last block; then they are thrown there.
+func _test_doors_safe() -> void:
+	_wide_screen()
+	for id: StringName in MAIN_WAYS:
+		await _go_to_room([id], {difficulty = 3})
+		var piece: Dictionary = _room().pieces[-1]
+		var border: float = piece.x * 16.0
+		var foes := get_nodes_in_group("enemies")
+		var reached := {}
+		for door: Node2D in _room()._doors + [_room()._prize]:
+			door.process_mode = Node.PROCESS_MODE_DISABLED  # he stays
+		for i in 60 * 24:
+			var player := _player()
+			player.health = player.stats.max_health
+			if i % 480 == 0:
+				player.global_position = _room().place(piece, [1.0, 10.0, 0.5][i / 480], 0) - Vector2(0, 1)
+				_show_knight()
+			if i == 960:  # right beside it, and pushed by the wind
+				for foe: Node2D in foes.filter(func(foe): return is_instance_valid(foe) and not foe.is_dead):
+					foe.global_position = _room().place(piece, -2.0, 0)
+					foe.take_hit(0, player, Vector2(500, -200))
+			for foe in foes:
+				if is_instance_valid(foe) and not foe.is_dead and foe.global_position.x >= border:
+					reached[foe.debug_category] = true
+			await physics_frame
+		_check(reached.is_empty(), "%s: got to the doors: %s" % [id, reached.keys()])
+	_wide_screen(false)
+
+
 ## Puts him on a place of the room (see Room.spots()).
 func _stand_at(key: String, index := 0) -> void:
 	_player().global_position = _room().spots(key)[index] - Vector2(0, 1)
@@ -5667,6 +5714,7 @@ func _test_blocks() -> void:
 				var at: Vector2 = _room().place(piece, thing[0], thing[1])
 				_check(not _ray(at + Vector2(0, -3), at + Vector2(0, 4)).is_empty() and _ray(at + Vector2(0, -20), at + Vector2(0, -3)).is_empty(),
 					"%s: %s at %s stands on something" % [id, kind, thing])
+				_check(_is_free(at), "%s: %s at %s is not inside the ground" % [id, kind, thing])
 				if kind != "coin":
 					_check(thing[0] >= 6.0, "%s: %s at %s is seen before he gets there" % [id, kind, thing])
 		_check(_ambush(id).all(func(foe): return foe[1] > 3.0 and foe[1] < data.width - 2.5), "%s: the ambush is inside the bars" % id)
@@ -5683,6 +5731,17 @@ func _test_blocks() -> void:
 		for spot: Vector2 in doors:
 			_check(_ray(spot + up, spot + Vector2(0, -2)).is_empty() and not _ray(spot + Vector2(0, -4), spot + Vector2(0, 4)).is_empty(), "a door fits")
 	await _back_to_test_level()
+
+
+## Room for the knight to stand here: a ray that begins inside the ground doesn't see it.
+func _is_free(floor_spot: Vector2) -> bool:
+	var box := RectangleShape2D.new()
+	box.size = Vector2(10, 14)
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = box
+	query.collision_mask = 1
+	query.transform.origin = floor_spot + Vector2(0, -9)
+	return _player().get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
 
 
 ## What to do in each block, in its tiles: walk to, hop with quick wind to, or leap with charged wind to.
@@ -5741,7 +5800,9 @@ func _test_block_ways() -> void:
 	for id: String in MAIN_WAYS:
 		await _go_to_room([id])
 		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+		var coins: int = game_state.score
 		await _follow(MAIN_WAYS[id])
+		_check(game_state.score - coins >= _block(id).get("coins", []).size(), "%s: its coins are on the way (%d of %d)" % [id, game_state.score - coins, _block(id).get("coins", []).size()])
 		_check(_player().global_position.distance_to(_room().spots("doors")[2]) < 16.0, "%s: gets to the last door (%s)" % [id, _tile()])
 		_check(_player().health == 100, "%s: unhurt" % id)
 	await _back_to_test_level()

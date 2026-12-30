@@ -16,7 +16,7 @@ const COIN_HEIGHT := 10.0
 ## He has to be this far into the block that locks, in tiles, for it to close at GATE_IN from each end.
 const LOCK_AT := 3.6
 const GATE_IN := 1.5
-const INSIDE := 14.0  # px from the bars
+const INSIDE := 14.0  # px from the bars, and from where the doors begin
 const COUNTS := &"counts"
 const GROW_TIME := 0.4
 const WAVE_PAUSE := 0.9
@@ -260,6 +260,8 @@ func _next_wave(growing: bool) -> void:
 func _put_foe(foe: Array, at: Vector2, growing: bool, counts := false) -> void:
 	var enemy: Enemy = FOES[foe[0]].instantiate()
 	enemy.position = at
+	if not _plan.is_finale:
+		enemy.end_x = pieces[-1].x * TILE - INSIDE
 	if counts:
 		enemy.set_meta(COUNTS, true)
 	enemy.died.connect(_on_enemy_died.bind(counts))
