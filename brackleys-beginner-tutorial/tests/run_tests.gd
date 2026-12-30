@@ -73,6 +73,9 @@ func _run() -> void:
 	await _scenario("camera: shows more of what is ahead of him, standing or running", _test_camera_ahead)
 	await _scenario("camera: quick turns and climbing between walls don't swing it", _test_camera_steady)
 	await _scenario("camera: looks up and down with the stick, only standing on the floor", _test_camera_look)
+	await _scenario("holding down drops him through thin platforms, one at a time", _test_drop)
+	await _scenario("holding down does nothing on solid ground", _test_drop_solid)
+	await _scenario("he drops through the thin platforms of the levels", _test_drop_levels)
 	await _scenario("camera: the developer menu changes it and can turn it off", _test_camera_tuning)
 	await _scenario("a ceiling corner doesn't stop the jump", _test_corner)
 	await _scenario("touching a coin adds a point", _test_coin)
@@ -1509,6 +1512,134 @@ func _test_camera_look() -> void:
 		Input.action_release(way[0])
 		await _frames(90)
 		_check(absf(_camera_from_him(camera).y) < 1.0, "%s: let go, back to him" % way[0])
+
+
+func _add_thin(center: Vector2, path := "res://objects/one_way_platform.tscn") -> Node2D:
+	var platform: Node2D = load(path).instantiate()
+	platform.position = center
+	current_scene.add_child(platform)
+	return platform
+
+
+func _test_drop() -> void:
+	await _load(GAME)
+	var player := _player()
+	var ground := _add_block(Vector2(0, -2000), Vector2(600, 16))
+	for i in 3:
+		_add_thin(ground + Vector2(0, -28 - 32 * i))  # their tops 32, 64 and 96 px up
+	player.global_position = ground + Vector2(0, -97)
+	player.velocity = Vector2.ZERO
+	await _wait_until(func(): return player.is_on_floor())
+	var delay := roundi(player.stats.drop_delay * 60.0)
+	# A short pull, or down and sideways, isn't enough.
+	Input.action_press("move_down")
+	await _frames(delay - 4)
+	Input.action_release("move_down")
+	await _frames(30)
+	_check(absf(player.global_position.y - ground.y + 96.0) < 1.0, "a touch does nothing")
+	Input.action_press("move_down", 0.7)
+	Input.action_press("move_right", 0.7)
+	await _frames(4)
+	Input.action_release("move_right")
+	_check(player.is_on_floor(), "nor does running")
+	Input.action_release("move_down")
+	await _frames(20)
+	# Held, he goes down one by one and stays on the ground.
+	Input.action_press("move_down")
+	for i in 3:
+		_check(await _wait_event("player", "drops through", delay + 5), "drops through number %d" % (i + 1))
+		await _frames(2)
+		_check(not player.is_on_floor(), "falls")
+		await _wait_until(func(): return player.is_on_floor())
+		_check(absf(player.global_position.y - ground.y + 64.0 - 32.0 * i) < 1.0, "lands on the next one (%.1f)" % (ground.y - player.global_position.y))
+	await _frames(delay * 2)
+	Input.action_release("move_down")
+	_check(absf(player.global_position.y - ground.y) < 1.0 and player.is_on_floor(), "the ground holds him")
+	# It still holds him when he jumps up through it.
+	Input.action_press("jump")
+	await _frames(30)
+	Input.action_release("jump")
+	await _wait_until(func(): return player.is_on_floor())
+	_check(absf(player.global_position.y - ground.y + 32.0) < 1.0, "back up on it")
+	# One that moves.
+	var moving := _add_thin(ground + Vector2(200, -60), "res://objects/platform.tscn")
+	player.global_position = moving.global_position + Vector2(0, -5)
+	await _wait_until(func(): return player.is_on_floor())
+	Input.action_press("move_down")
+	_check(await _wait_event("player", "drops through", delay + 10), "through a moving one")
+	Input.action_release("move_down")
+	await _wait_until(func(): return player.is_on_floor())
+	_check(absf(player.global_position.y - ground.y) < 1.0, "down to the ground")
+
+
+func _test_drop_solid() -> void:
+	await _load(GAME)
+	var player := _player()
+	var ground := _add_block(Vector2(0, -2000), Vector2(200, 8))  # as thin as a platform, but solid
+	_add_thin(ground + Vector2(115, 4))  # side by side with it, from x = 100
+	_add_block(ground + Vector2(0, 60), Vector2(600, 16))
+	for x: float in [0.0, 90.0, 97.0, 99.0]:
+		player.global_position = ground + Vector2(x, -1)
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_press("move_down")
+		await _frames(60)
+		Input.action_release("move_down")
+		_check(player.is_on_floor() and absf(player.global_position.y - ground.y) < 1.0, "stays at x = %d" % x)
+	# His middle past the edge of the solid one, he drops, with a side of him over it or not.
+	for x: float in [101.0, 104.0, 112.0]:
+		player.global_position = ground + Vector2(x, -1)
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.is_on_floor())
+		Input.action_press("move_down")
+		await _frames(60)
+		Input.action_release("move_down")
+		_check(player.global_position.y > ground.y + 40.0, "drops at x = %d" % x)
+
+
+## Drops him from `spots`, a level's places on thin platforms, and returns those that hold him.
+func _held_at(spots: Array[Vector2]) -> Array[Vector2]:
+	var player := _player()
+	var held: Array[Vector2] = []
+	player.set("_invulnerable_left", 1000.0)
+	player.stats.drop_delay = 0.0
+	for spot in spots:
+		player.global_position = spot - Vector2(0, 1)
+		player.velocity = Vector2.ZERO
+		await _wait_until(func(): return player.is_on_floor(), 10)
+		Input.action_press("move_down")
+		await _wait_until(func(): return player.global_position.y > spot.y + 9.0, 30)
+		Input.action_release("move_down")
+		if player.global_position.y <= spot.y + 9.0:
+			held.append(spot)
+	return held
+
+
+func _test_drop_levels() -> void:
+	# The shelves of the combat sandbox are tiles, in several physics bodies: every place counts,
+	# above all where two of them meet.
+	await _start(SANDBOX_COMBAT)
+	for spawner in get_nodes_in_group("enemy_spawner"):
+		spawner.process_mode = Node.PROCESS_MODE_DISABLED
+	var bridges: TileMapLayer = _level().get_node("Tiles/Bridges")
+	var spots: Array[Vector2] = []
+	for cell in bridges.get_used_cells():
+		for x in range(-8, 8):
+			spots.append(bridges.to_global(bridges.map_to_local(cell)) + Vector2(x + 0.4, -6))
+	var held := await _held_at(spots)
+	_check(held.is_empty(), "held by the shelves at %s" % [held])
+	# The blocks of the levels, on the way back down; many are side by side.
+	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, TUTORIAL]:
+		await _start(path)
+		spots.clear()
+		for block in _level().find_children("*", "StaticBody2D", true, false):
+			if block.scene_file_path.ends_with("one_way_platform.tscn"):
+				for x in range(-14, 15, 2):
+					spots.append(block.global_position + Vector2(x, -4))
+		_check(not spots.is_empty(), "%s has some" % path)
+		held = await _held_at(spots)
+		_check(held.is_empty(), "%s: held at %s" % [path, held])
+	await _back_to_test_level()
 
 
 func _test_camera_tuning() -> void:
