@@ -15,6 +15,7 @@ var health: int:
 func _init() -> void:
 	look = {sheet = SHEET, cell = Vector2(36, 44), origin = Vector2(18, 36), row = 0, light = Color(0.74, 0.95, 0.45, 0.3), reach = 34.0}
 	hold_at = Vector2(0.0, -6.0)
+	rest.y = -5.0
 
 
 func _ready() -> void:

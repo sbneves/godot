@@ -1737,13 +1737,15 @@ func _test_soul_ember() -> void:
 	await _frames(70)
 	var small: Node2D = chest.get_node("Thing0")
 	var big: Node2D = chest.get_node("Thing1")
+	_check(small.position == Vector2(20, 0) and big.position == Vector2(-20, 0), "one falls at each side")
+	_check(small.offset.y == -5.0 and big.offset.y == -5.0, "near the floor")
 	_stand_on_floor(small.global_position.x)
 	await _frames(70)
 	_check(is_instance_valid(small) and small.modulate.a < 1.0, "with full health it stays, pale")
 	_player().health = 30
 	_stand_on_floor(small.global_position.x - 30)
 	await _frames(60)
-	_check(_player().health == 30 and small.modulate.a == 1.0 and small.global_position.x == 227.0, "it doesn't come to him")
+	_check(_player().health == 30 and small.modulate.a == 1.0 and small.global_position.x == 260.0, "it doesn't come to him")
 	_stand_on_floor(small.global_position.x)
 	await _frames(20)
 	_check(_player().health == 30 and small._held > 0.0, "not at once")
@@ -1762,11 +1764,16 @@ func _test_soul_ember() -> void:
 func _test_rune() -> void:
 	var chest: Node2D = await _put_chest(["rune"])
 	_stand_on_floor(240)
-	await _frames(120)
+	await _frames(60)
+	_stand_on_floor(260)
+	await _frames(60)
+	_check(chest.get_node("Thing0").position == Vector2(20, 0), "it fell beside the chest")
 	_check(not paused and chest.has_node("Thing0"), "of no use out of a run")
 	await _go_to_room(["ponte"], {}, {prize = "upgrade"})
 	_stand_at("prize")
-	await _frames(40)
+	await _frames(50)
+	_player().global_position = _room()._prize.get_node("Thing0").global_position - Vector2(0, 1)
+	await _frames(20)
 	_check(not paused and _room()._prize.has_node("Thing0"), "it waits for him to stay")
 	_check(await _wait_until(func(): return paused, 90), "then the choice opens")
 	var id: String = _panel()._offers[0]
@@ -1806,6 +1813,19 @@ func _test_chest() -> void:
 	_level().add_child(again)
 	await _frames(3)
 	_check(again.is_open and not again.has_node("Thing1") and again.has_node("Thing3"), "after a death, what he left is still there")
+	_check(again.get_node("Thing3").position == Vector2(20, 0) and again.get_node("Thing3").offset.y == -11.0, "on the floor beside it")
+	# Where there is a wall or no floor.
+	chest = await _put_chest(["ember", "rune"])
+	_add_block(chest.position + Vector2(24, -20), Vector2(8, 40))
+	_stand_on_floor(232)
+	await _frames(70)
+	_check(chest.get_node("Thing0").position.x == -20.0 and chest.get_node("Thing1").position.x == -40.0, "never in a wall")
+	chest = await _put_chest(["ember"])
+	chest.position.y = -100
+	_add_block(chest.position + Vector2(0, 8), Vector2(24, 16))
+	chest._open()
+	await _frames(70)
+	_check(chest.get_node("Thing0").position == Vector2.ZERO, "nor off a ledge")
 	game_state._done_at_checkpoint.clear()
 	await _back_to_test_level()
 
@@ -3508,16 +3528,19 @@ func _test_charge() -> void:
 	_check(caster.shows_line() and not caster.is_aiming(), "line shown while charging ahead")
 	_check(not button.get_node("Ring").visible, "but no aim disc")
 	_check(caster.charge() > 0.3 and caster.charge() < 0.8, "charging (%.2f)" % caster.charge())
-	_check(button._drawn[0] == 1 and button._drawn[1] == -1, "sunk under the finger, no ring yet")
+	_check(button._drawn[0] >= 0 and button._drawn[0] < button.LEVELS - 1, "it moves under the finger, no ring yet")
 	_check(button._drawn[2] > 0 and button._drawn[2] < button.STEPS, "part of the button's rim is lit")
 	_check(await _wait_event("spell", "FireCaster fully charged"), "full charge")
 	await _frames(2)
-	_check(button._drawn[1] >= 0, "the ring beats around it")
+	_check(button._drawn[0] == button.LEVELS - 1, "the ring beats around it")
 	_screen_touch(center, false)
 	_check(await _wait_event("spell", "cast dir (1.00, 0.00) FireSpell charge 1.00"), "charged cast ahead")
 	_check(caster.charge() == 0.0, "charge spent")
 	await _frames(2)
-	_check(button._drawn[0] == 0 and button._drawn[1] == -1, "the button is at rest again")
+	_check(button._drawn[0] == -1, "the button is at rest again")
+	var still: Array = button._drawn
+	await _frames(12)
+	_check(button._drawn[1] == still[1], "and doesn't move")
 	_check(not caster.shows_line(), "line gone after the cast")
 	await _frames(25)
 	# Aiming keeps the charge, and so does going back onto the button.
@@ -5957,7 +5980,7 @@ func _test_economy() -> void:
 	for id: String in biomes.deck(0):
 		var data := _block(id)
 		floor_coins += data.get("coins", []).size() + data.get("extra", []).size() + int(data.has("treasure"))
-	var most: int = floor_coins + run.COINS_PRIZE + run.RISKY_COINS
+	var most: int = floor_coins + run.BONUS_COINS + run.COINS_PRIZE + run.RISKY_COINS
 	var shop: int = 2 * run.PRICE_UPGRADE + run.PRICE_HEAL
 	print("  coins: %d in the blocks, %d at most, the shop costs %d" % [floor_coins, most, shop])
 	_check(most >= shop * 0.9 and most <= shop * 1.15, "%d coins for a shop of %d" % [most, shop])
@@ -6278,10 +6301,14 @@ func _test_run_flow() -> void:
 		if state.prize == "shop":
 			await _frames(10)
 		else:
-			await _wait_until(func(): return paused, 160)
+			await _frames(60)
+			if state.prize == "upgrade":
+				_player().global_position = _room()._prize.get_node("Thing0").global_position - Vector2(0, 1)
+			await _wait_until(func(): return paused, 100)
 		match state.prize:
 			"upgrade":
 				_check(paused, "the choice pauses the game")
+				_check(game_state.score >= coins + run.BONUS_COINS, "some aether with the rune")
 				await _press_panel(_panel()._offers[0])
 			"shop":
 				await _press_panel("Sair")

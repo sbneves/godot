@@ -17,9 +17,12 @@ const PATH := "user://biomes_run.cfg"
 ## Settings.tuning[TEST_KEY + id]: an upgrade switched on in the Developer menu.
 const TEST_KEY := "upgrade/"
 const GAME := "res://game/game.tscn"
-## All the coins that a run can give before the shop of a biome (those of its 15 blocks, this prize and RISKY_COINS)
+## All the coins that a run can give before the shop of a biome (those of its 15 blocks, this prize, BONUS_COINS
+## of the first room and RISKY_COINS)
 ## are just enough for everything in it: see _test_economy(). Enemies give none.
 const COINS_PRIZE := 8
+## The chest at the end of a room gives these besides a rune or an ember.
+const BONUS_COINS := 2
 const HEART_PRIZE := SoulEmber.BIG_HEALTH
 const CHOICES := 3
 const PRICE_HEAL := 8
@@ -225,12 +228,12 @@ func pick_upgrades(count: int) -> Array[String]:
 	return left.slice(0, count)
 
 
-## What the chest of a prize (PRIZES, but for the shop) hides. `extra`: aether besides it.
+## What the chest of a prize (PRIZES, but for the shop) hides. `extra`: more aether, of a risky room.
 static func chest_of(prize: String, extra := 0) -> Array[String]:
 	if prize == "coins":
 		return Chest.aether_pieces(COINS_PRIZE + extra)
 	var contents: Array[String] = ["rune" if prize == "upgrade" else "big_ember"]
-	contents.append_array(Chest.aether_pieces(extra))
+	contents.append_array(Chest.aether_pieces(BONUS_COINS + extra))
 	return contents
 
 

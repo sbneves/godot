@@ -5,15 +5,17 @@
 // For each element (fire, wind):
 // - button_<element>_base.png: the dark disc and its rim, already enlarged, because the size of
 //   this image is the size of the button.
-// - button_<element>.png: 48x48 cells, button in the middle, 12 columns. First row: the spell, which never moves
-//   (it would distract), at rest and pressed. Second: the ring that beats around it when fully charged (15 fps,
-//   a loop). Then the rim that lights up with the charge, STEPS cells.
+// - button_<element>.png: 48x48 cells, button in the middle, 12 columns. First row: the spell at rest, which
+//   doesn't move (it would distract), and what is under it when pressed. Second: the ring that beats around it when
+//   fully charged. Then the rim that lights up with the charge, STEPS cells. Then LEVELS rows of the spell moving, for
+//   when it is pressed, from not charged to fully charged. The ring and the spell are loops of 15 fps.
 // For both: button_wait.png (36x36 cells, STEPS columns: the shade of the cooldown),
 // button_aim.png (80x80 cells: the disc shown while aiming, one row per element),
 // button_crosshair.png and button_charge.png (8x8 cells, 5 columns: a charge that comes back, one row per element).
 // The cells, rows and STEPS are also in ui/magic_button.gd.
 
 const SCALE = 4, SIZE = 36, CELL = 48, COLUMNS = 12, FPS = 15, BEAT_ROW = 1, LIT_ROW = 2, STEPS = 24;
+const ICON_ROW = LIT_ROW + STEPS / COLUMNS, LEVELS = 5;
 const D = COLUMNS / FPS, R = SIZE / 2, TOP = -Math.PI / 2;
 
 export function sheets(fx, fire, encodePNG) {
@@ -57,7 +59,7 @@ export function sheets(fx, fire, encodePNG) {
       // Embers: some parts hotter than others.
       rim: (turn) => FIRE[[6, 5, 4, 5, 6, 5][Math.floor(rand(Math.floor(turn * 40), 3) * 6)]],
       pressed: (turn) => FIRE[[5, 4, 3, 4, 5, 4][Math.floor(rand(Math.floor(turn * 40), 3) * 6)]],
-      still: 0.2, // the moment of the flame that is drawn
+      still: 3, // the column of the movement that is drawn at rest (STILL in magic_button.gd)
       lit: (p, turn, x, y, d) => p.px(x, y, FIRE[d > R - 2 ? 3 : 1]),
       // Small flames that rise from the rim, where it is already lit.
       over: (p, upTo) => {
@@ -131,18 +133,21 @@ export function sheets(fx, fire, encodePNG) {
       else if (d > R - 3) p.px(x, y, e.rim(turn));
       else p.blend(x, y, d > R - 4 ? INK : e.ground, d > R - 4 ? 0.8 : 0.62);
     })), SCALE));
-    add(`button_${name}`, grid(CELL, COLUMNS, LIT_ROW + STEPS / COLUMNS, (p, c, r) => {
+    add(`button_${name}`, grid(CELL, COLUMNS, ICON_ROW + LEVELS, (p, c, r) => {
       if (r === 0) {
         if (c > 1) return;
-        if (c === 1) { // sunk: a shade from the edge above, a lighter rim, and the drawing a pixel lower
+        if (c === 1) { // sunk: a shade from the edge above, a lighter rim, and the drawing (ICON_ROW) a pixel lower
           disc(p, R, (x, y, d, turn) => {
             if (d > R - 1) return;
             if (d > R - 3) p.px(x, y, e.pressed(turn));
             else if (Math.hypot(x, y - 3) > R - 3) p.blend(x, y, INK, 0.75);
           });
-          p.place(CELL / 2, CELL / 2 + 1);
-        }
-        e.icon(p, e.still, 0);
+        } else e.icon(p, e.still / FPS, 0);
+        return;
+      }
+      if (r >= ICON_ROW) {
+        p.place(CELL / 2, CELL / 2 + 1);
+        e.icon(p, c / FPS, (r - ICON_ROW) / (LEVELS - 1));
         return;
       }
       if (r === BEAT_ROW) {

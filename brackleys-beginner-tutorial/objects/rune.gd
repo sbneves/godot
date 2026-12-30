@@ -13,6 +13,7 @@ const PANEL_WAIT := 0.25
 func _init() -> void:
 	look = {sheet = SHEET, cell = Vector2(32, 36), origin = Vector2(16, 20), row = randi() % WRITINGS, light = Color(1.0, 0.72, 0.28, 0.3), reach = 34.0}
 	hold_row = 1
+	rest.y = -11.0
 
 
 func _can_take(_player: Player) -> bool:

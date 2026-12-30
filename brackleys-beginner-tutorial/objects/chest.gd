@@ -1,7 +1,7 @@
 class_name Chest
 extends Node2D
 ## A chest that hides what he collects: it opens when he gets to it, and what is inside comes out. The aether flies to
-## him; soul embers and runes, which are nowhere else, stay over the chest for him to take.
+## him; soul embers and runes, which are nowhere else, fall on the floor beside the chest for him to take.
 ## Placed on the floor, with a tile free at each side.
 
 signal opened
@@ -14,9 +14,9 @@ const FRAMES := 16
 const REACH := Vector2(14.0, 20.0)
 const OUT_AT := 0.25  # seconds after it begins to open
 const MOUTH := Vector2(0.0, -12.0)
-## Where what stays floats, and how far apart.
-const HOVER := -25.0
-const SPACING := 26.0
+## Where what stays falls, in this order, as far as there is floor and no wall; what doesn't fit is before the chest.
+const PLACES: Array[float] = [20.0, -20.0, 40.0, -40.0]
+const WALLS := 1
 const LOCKED_ALPHA := 0.35
 const SOUND := preload("res://assets/sounds/power_up.wav")
 ## What can be inside, by name -> what makes it.
@@ -39,6 +39,9 @@ func _ready() -> void:
 		is_open = true
 		_age = 10.0
 		_let_out(false)
+		await get_tree().physics_frame  # until then there is no floor to find
+		await get_tree().physics_frame
+		_place_still(false)
 
 
 func unlock() -> void:
@@ -67,6 +70,7 @@ func _physics_process(delta: float) -> void:
 		_age += delta
 		if before < OUT_AT and _age >= OUT_AT:
 			_let_out(true)
+			_place_still(true)
 		if int(before * FPS) != int(_age * FPS) and before * FPS < FRAMES:
 			queue_redraw()
 		return
@@ -96,9 +100,7 @@ func _open() -> void:
 
 ## `is_new`: it flies out of the mouth; otherwise it is already in its place.
 func _let_out(is_new: bool) -> void:
-	var still := contents.filter(func(kind): return not kind.ends_with("aether"))
-	var loose := contents.size() - still.size()
-	var stood := 0
+	var loose := contents.filter(func(kind): return kind.ends_with("aether")).size()
 	var flown := 0
 	for i in contents.size():
 		var kind := contents[i]
@@ -110,15 +112,27 @@ func _let_out(is_new: bool) -> void:
 			thing.position = MOUTH + Vector2(0.0 if is_new else way * 16.0, 0.0 if is_new else -6.0)
 			if is_new:
 				thing.pop(Vector2(way * 70.0, -120.0), 0.35 + 0.05 * flown)
-		else:
-			thing.position.x = (stood - (still.size() - 1) / 2.0) * SPACING
-			stood += 1
-			var from := MOUTH - Vector2(thing.position.x, 0.0)
-			thing.come_out(from, Vector2(0.0, HOVER))
-			if not is_new:
-				thing._out = 1.0
-				thing.offset = Vector2(0.0, HOVER)
 		add_child(thing)
+
+
+func _place_still(is_new: bool) -> void:
+	var places := PLACES.filter(_is_free)
+	for thing in get_children():
+		if thing is StillCollectible:
+			if not places.is_empty():
+				thing.position.x = places.pop_front()
+			if is_new:
+				thing.come_out(MOUTH - thing.position)
+
+
+## Whether something can lie at `x` from the chest, and he can stand there.
+func _is_free(x: float) -> bool:
+	return not _is_solid(Vector2(0.0, -6.0), Vector2(x + 8.0 * signf(x), -6.0)) and _is_solid(Vector2(x, -4.0), Vector2(x, 4.0))
+
+
+func _is_solid(from: Vector2, to: Vector2) -> bool:
+	var ray := PhysicsRayQueryParameters2D.create(to_global(from), to_global(to), WALLS)
+	return not get_world_2d().direct_space_state.intersect_ray(ray).is_empty()
 
 
 func _make(kind: String) -> Collectible:

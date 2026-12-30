@@ -1,7 +1,8 @@
 class_name StillCollectible
 extends Collectible
 ## What stays where it is until the hero stands still on it for a moment, as in front of the doors of a run
-## (run/room_door.gd): soul embers and runes, which only come out of chests (chest.gd). The node is on the floor.
+## (run/room_door.gd): soul embers and runes, which only come out of chests (chest.gd). The node is on the floor,
+## and the drawing floats just over it, at the height of his body.
 
 const HOLD := preload("res://assets/sprites/collect_hold.png")
 const HOLD_CELL := Vector2(32, 32)
@@ -10,11 +11,14 @@ const HOLD_TIME := 0.7
 const AREA := Vector2(9.0, 8.0)
 const STILL := 12.0  # px/s
 const PALE := 0.45
-const OUT_TIME := 0.45
-const OUT_ARC := 14.0
+## Out of a chest: up, and then it falls to its place.
+const OUT_TIME := 0.6
+const OUT_ARC := 22.0
 const SOUND := preload("res://assets/sounds/power_up.wav")
 const SOUND_DB := -6.0
 
+## Where the drawing floats, from the floor.
+var rest := Vector2.ZERO
 ## The row of the ring in HOLD, and where its middle is from the drawing's origin.
 var hold_row := 0
 var hold_at := Vector2.ZERO
@@ -23,19 +27,18 @@ var _is_taken := false
 ## Coming out of a chest: 0 to 1. `_from`: where from, as `offset`.
 var _out := 1.0
 var _from := Vector2.ZERO
-var _to := Vector2.ZERO
 
 
 func _ready() -> void:
 	super()
+	offset = rest
 	if GameState.was_done(get_path()):
 		queue_free()
 
 
-## Out of the mouth of a chest, `from` this node, to where it stays, `to`.
-func come_out(from: Vector2, to: Vector2) -> void:
+## Out of the mouth of a chest, `from` this node.
+func come_out(from: Vector2) -> void:
 	_from = from
-	_to = to
 	_out = 0.0
 	offset = from
 
@@ -45,7 +48,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _out < 1.0:
 		_out = minf(_out + delta / OUT_TIME, 1.0)
-		offset = (_from.lerp(_to, ease(_out, 0.4)) - Vector2(0.0, OUT_ARC * sin(PI * _out))).round()
+		offset = (_from.lerp(rest, _out) - Vector2(0.0, 4.0 * OUT_ARC * _out * (1.0 - _out))).round()
 		return
 	var hero := _hero()
 	var can := hero != null and _can_take(hero)
