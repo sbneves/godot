@@ -8,10 +8,11 @@ extends Node
 
 const SHAKE := 1.5
 ## The drawings, from tools/spell_fx/parry_fx.mjs (cells and origins also in render.mjs, PARRY_FX): the blow
-## stopped, the shot that answers it (a loop, drawn by FireSpell) and where that shot lands.
+## stopped, what goes around the shot that answers it (a loop, drawn by Spell) and where that shot lands.
+## They have a colour and shapes of their own, of no element: any element may parry or answer.
 const BURST := {sheet = preload("res://assets/sprites/parry_burst.png"), cell = Vector2(72, 72), origin = Vector2(36, 36), real_time = true,
 	sound = preload("res://assets/sounds/parry.wav")}
-const BOLT := {sheet = preload("res://assets/sprites/parry_bolt.png"), cell = Vector2(36, 18), origin = Vector2(29, 9)}
+const MARK := {sheet = preload("res://assets/sprites/parry_mark.png"), cell = Vector2(36, 22), origin = Vector2(26, 11)}
 const CRITICAL := {sheet = preload("res://assets/sprites/parry_critical.png"), cell = Vector2(96, 80), origin = Vector2(40, 40), real_time = true,
 	sound = preload("res://assets/sounds/parry_critical.wav")}
 ## The burst is this much nearer to the knight than the middle of the enemy: where they meet.

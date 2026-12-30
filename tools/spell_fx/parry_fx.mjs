@@ -1,207 +1,188 @@
-// The parry (player/parry.gd): the gust that catches a blow in mid-air, the shot that answers it and
+// The parry (player/parry.gd): the blow stopped in mid-air, what goes with the shot that answers it and
 // where that shot lands. Made for this game with pixelfx's drawing tools.
-// The parry is white and wind-blue, all thin blades and curls; the shot is fire with the parry's wind still
-// wound around it, and it lands as a cross of light with the flames driven on the way it was flying.
+// They belong to no element, because any of them may parry or answer: a colour of their own, magenta over
+// dark ink, and only straight edges (panes of glass that break), where the spells are all curls and flames.
+// Whatever is of the element, its shot and its burst, is drawn by the spell itself.
 
 const TAU = Math.PI * 2;
-const WIND = ["#1f4f7d", "#3f97c8", "#73d0ee", "#b4f0fb", "#ffffff"];
-const FIRE = ["#7a1a1c", "#c9281f", "#f2561d", "#ff9a2e", "#ffd84f", "#fff3a6", "#ffffff"];
+const GLASS = ["#1c0b2b", "#5a1a86", "#b02be0", "#ff4fd2", "#ffb8f2", "#ffffff"];
 
-// From one point to the other: thick at `fat` (0 to 1 of the way), a point at both ends.
-function blade(p, x0, y0, x1, y1, width, color, fat = 0.35) {
-  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.5) + 1;
-  for (let i = 0; i <= n; i++) {
-    const v = i / n, r = width * (v < fat ? v / fat : (1 - v) / (1 - fat));
-    const x = x0 + (x1 - x0) * v, y = y0 + (y1 - y0) * v;
-    if (r > 0.6) p.circle(x, y, r, color); else p.px(x, y, color);
+function triangle(p, points, color) {
+  const [[ax, ay], [bx, by], [cx, cy]] = points;
+  const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  if (Math.abs(area) < 0.5) return;
+  const xs = points.map((q) => q[0]), ys = points.map((q) => q[1]);
+  for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys) + 1; y++) {
+    for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs) + 1; x++) {
+      const u = ((bx - x) * (cy - y) - (by - y) * (cx - x)) / area;
+      const v = ((cx - x) * (ay - y) - (cy - y) * (ax - x)) / area;
+      if (u >= -0.02 && v >= -0.02 && u + v <= 1.02) p.px(x, y, color);
+    }
   }
 }
 
-// A curl of air: a piece of a spiral, thin at its tail.
-function curl(p, a, length, r0, r1, width, color) {
-  const n = Math.ceil(length * Math.max(r0, r1) * 1.6);
-  for (let i = 0; i <= n; i++) {
-    const v = i / n, r = r0 + (r1 - r0) * v, w = width * Math.sin(Math.PI * Math.min(1, 0.12 + v * 0.8));
-    const x = Math.cos(a + length * v) * r, y = Math.sin(a + length * v) * r;
-    if (w > 0.6) p.circle(x, y, w, color); else p.px(x, y, color);
+function line(p, x0, y0, x1, y1, color) {
+  const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))) || 1;
+  for (let i = 0; i <= n; i++) p.px(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, color);
+}
+
+// A sliver around the origin on the direction `a`: a point at both ends, `width` at the middle.
+function sliver(p, x, y, a, back, front, width, color) {
+  const c = Math.cos(a), s = Math.sin(a), tail = [x - c * back, y - s * back], tip = [x + c * front, y + s * front];
+  for (const side of [-1, 1]) triangle(p, [tail, tip, [x - s * width * side, y + c * width * side]], color);
+  line(p, ...tail, ...tip, color);
+}
+
+// A piece of glass: dark edge, coloured face and one bright side.
+function shard(p, x, y, turn, size, face, shine, edge) {
+  const at = (r, a) => [x + Math.cos(turn + a) * r, y + Math.sin(turn + a) * r];
+  const corners = [at(size, 0), at(size * 0.75, 2.3), at(size * 0.62, -2.0)];
+  if (edge && size > 1.6) triangle(p, [at(size + 1.5, 0), at(size * 0.75 + 1.4, 2.3), at(size * 0.62 + 1.4, -2.0)], edge);
+  if (size > 1.2) triangle(p, corners, face); else p.px(x, y, face);
+  if (size > 1.6) line(p, ...corners[0], ...corners[1], shine);
+}
+
+// The outline of a square standing on a corner (turn 0) or on a side (TAU / 8).
+function pane(p, r, turn, width, color, squeeze = 1) {
+  for (let w = 0; w < width; w += 0.5) {
+    const c = [0, 1, 2, 3].map((i) => [Math.cos(turn + i * TAU / 4) * (r - w) * squeeze, Math.sin(turn + i * TAU / 4) * (r - w)]);
+    for (let i = 0; i < 4; i++) line(p, ...c[i], ...c[(i + 1) % 4], color);
   }
 }
 
-/** Fast at first and then hanging in the air, as the game does: it is played in real time. */
+/** Two panes slam open, crack and hang in the air in pieces, as the game does: it is played in real time. */
 export const parry = {
   duration: 0.8,
   create(fx, seed) {
-    const { Rng, hex, ease, clamp } = fx, C = WIND.map(hex), rng = new Rng(seed);
-    const blades = Array.from({ length: 10 }, (_, i) => ({
-      a: (i + rng.range(0.2, 0.8)) / 10 * TAU, far: rng.range(17, 30), long: rng.range(7, 13), life: rng.range(0.2, 0.34),
-    }));
-    const curls = Array.from({ length: 4 }, (_, i) => ({ a: i / 4 * TAU + rng.range(0, 0.6), far: rng.range(17, 24), long: rng.range(0.9, 1.4) }));
-    const motes = Array.from({ length: 16 }, (_, i) => ({
-      a: (i + rng.range(0, 1)) / 16 * TAU, far: rng.range(14, 33), life: rng.range(0.45, 0.78), wave: rng.range(0, TAU), big: i % 4 === 0,
-    }));
+    const { Rng, hex, ease, clamp } = fx, C = GLASS.map(hex), rng = new Rng(seed);
+    // The pieces start on the sides of the pane.
+    const pieces = Array.from({ length: 16 }, (_, i) => {
+      const side = Math.floor(i / 4), v = (i % 4 + rng.range(0.25, 0.75)) / 4;
+      const a = side * TAU / 4, b = a + TAU / 4;
+      return {
+        x: Math.cos(a) + (Math.cos(b) - Math.cos(a)) * v, y: Math.sin(a) + (Math.sin(b) - Math.sin(a)) * v,
+        size: rng.range(2.4, 5), turn: rng.range(0, TAU), spin: rng.range(-1.6, 1.6), far: rng.range(1.15, 1.45), life: rng.range(0.55, 0.78),
+      };
+    });
+    const chips = Array.from({ length: 14 }, () => ({ a: rng.range(0, TAU), far: rng.range(12, 32), life: rng.range(0.3, 0.7), big: rng.range(0, 1) < 0.4 }));
+    const BREAK = 0.13, R = 21;
     let t = 0;
     return {
       update(dt) { t += dt; },
       draw(p) {
-        // The ring, which breaks up into pieces.
-        const ring = clamp(t / 0.36);
-        if (ring < 1) {
-          const r = 5 + 19 * ease.outCubic(ring), w = 2.2 * (1 - ring);
-          for (const [grow, color] of [[0.9, C[1]], [0, ring < 0.35 ? C[4] : C[3]]]) {
-            for (let i = 0; i < 150; i++) {
-              if (ring > 0.4 && (i * 7 + seed * 5) % 30 < 34 * (ring - 0.35)) continue;
-              const a = i / 150 * TAU;
-              if (w + grow > 0.6) p.circle(Math.cos(a) * r, Math.sin(a) * r, w + grow, color); else p.px(Math.cos(a) * r, Math.sin(a) * r, color);
-            }
-          }
-        }
-        // The air that was coming, turned aside.
-        for (const c of curls) {
-          const u = clamp((t - 0.03) / 0.62);
-          if (u <= 0 || u >= 1) continue;
-          const spin = c.a + 2.6 * ease.outCubic(u), r = 6 + (c.far - 6) * ease.outCubic(u), long = c.long * (1 - u * 0.75);
-          curl(p, spin, long, r * 0.72, r, 1.9 * (1 - u) + 0.5, C[1]);
-          curl(p, spin, long, r * 0.72, r, 1.2 * (1 - u), u < 0.4 ? C[4] : C[3]);
-        }
-        for (const edge of [true, false]) {
-          for (const b of blades) {
-            const u = clamp(t / b.life);
+        const open = R * (0.35 + 0.65 * ease.outCubic(clamp(t / BREAK)));
+        if (t < BREAK + 0.03) {
+          pane(p, open + 1.5, 0, 4.5, C[0]);
+          pane(p, open, 0, 2.5, C[3]);
+          pane(p, open, 0, 1, C[5]);
+          pane(p, open * 0.74, TAU / 8, 1.5, C[2]);
+        } else {
+          for (const q of pieces) {
+            const u = clamp((t - BREAK) / q.life);
             if (u >= 1) continue;
-            const far = 4 + (b.far - 4) * ease.outCubic(u), near = Math.max(2, far - b.long * (1 - 0.7 * u)), x = Math.cos(b.a), y = Math.sin(b.a);
-            blade(p, x * near, y * near, x * far, y * far, (1 - u) * 1.6 + (edge ? 0.9 : 0), edge ? C[1] : u < 0.6 ? C[4] : C[3], 0.7);
+            const r = R * (1 + (q.far - 1) * ease.outCubic(clamp(u * 1.6))), size = q.size * (1 - u * u);
+            shard(p, q.x * r, q.y * r + 5 * u * u, q.turn + q.spin * u, size, u < 0.3 ? C[4] : u < 0.65 ? C[3] : C[2], u < 0.65 ? C[5] : C[4], C[0]);
           }
         }
-        for (const m of motes) {
-          const u = clamp(t / m.life);
-          if (u >= 1 || t < 0.05) continue;
-          const r = 6 + (m.far - 6) * ease.outCubic(clamp(t / 0.5)), x = Math.cos(m.a) * r, y = Math.sin(m.a) * r - 5 * u * u + Math.sin(m.wave + t * 9) * 0.8;
-          const color = u < 0.5 ? C[4] : u < 0.8 ? C[3] : C[2];
+        for (const c of chips) {
+          const u = clamp(t / c.life);
+          if (u >= 1 || t < 0.04) continue;
+          const r = 5 + (c.far - 5) * ease.outCubic(u), x = Math.round(Math.cos(c.a) * r), y = Math.round(Math.sin(c.a) * r);
+          const color = u < 0.4 ? C[5] : u < 0.75 ? C[3] : C[2];
           p.px(x, y, color);
-          // A twinkle.
-          if (m.big && u < 0.7) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) p.px(x + dx, y + dy, C[2]);
+          if (c.big && u < 0.6) { p.px(x + 1, y, color); p.px(x, y + 1, color); p.px(x + 1, y + 1, C[2]); }
         }
-        // The glint of the blow stopped: four long points, that shrink one way first.
-        const glint = clamp(t / 0.26);
-        if (glint < 1) {
-          const long = 31 * (1 - ease.inQuad(glint)), short = 17 * (1 - glint), w = 3.2 * (1 - glint);
-          for (const [grow, color] of [[1, C[2]], [0, C[4]]]) {
-            for (const s of [-1, 1]) {
-              blade(p, 0, 0, s * long, -s * long * 0.32, w + grow, color, 0.05);
-              blade(p, 0, 0, s * short * 0.32, s * short, w * 0.8 + grow, color, 0.05);
+        // Where the blow stopped: eight straight slivers, long ones on the diagonals of the pane.
+        const hit = clamp(t / 0.24);
+        if (hit < 1) {
+          for (const [grow, color] of [[1.6, C[0]], [0.6, C[3]], [-0.4, C[5]]]) {
+            for (let i = 0; i < 8; i++) {
+              const long = (i % 2 ? 13 : 25) * (1 - ease.inQuad(hit)), width = (i % 2 ? 1.6 : 2.6) * (1 - hit) + grow;
+              if (width > 0) sliver(p, Math.cos(i * TAU / 8) * 4, Math.sin(i * TAU / 8) * 4, i * TAU / 8, 4, long, width, color);
             }
           }
-          p.circle(0, 0, 5.5 * (1 - glint) + 1, C[3]);
-          p.circle(0, 0, 5.5 * (1 - glint), C[4]);
         }
       },
     };
   },
 };
 
-/** The shot on its way, pointing right with its head at the origin: a loop. */
-export const bolt = {
+/**
+ * Around the shot of any element on its way, pointing right with its head at the origin: a loop. The middle is
+ * empty, for the shot itself to be seen: a pane broken open by it, and splinters that stream behind.
+ */
+export const mark = {
   duration: 8 / 30,
   create(fx) {
-    const { hex } = fx, F = FIRE.map(hex), W = WIND.map(hex);
+    const { hex } = fx, C = GLASS.map(hex);
     let frame = -1;
     return {
       update() { frame++; },
       draw(p) {
-        const turn = frame / 8;
-        // Two ribbons of wind around a tail of fire; what is behind is drawn first.
-        const ribbon = (front) => {
-          for (const k of [0, 0.5]) {
-            for (let x = 3; x < 25; x += 0.5) {
-              const a = (x / 13 + turn + k) * TAU;
-              if (Math.sin(a) > 0 !== front) continue;
-              const y = Math.cos(a) * (5.6 - x * 0.1);
-              p.px(-x, y, x < 10 ? W[4] : x < 18 ? W[3] : W[2]);
-              if (front && x < 14) p.px(-x, y + 1, W[2]);
-            }
-          }
-        };
-        ribbon(false);
-        for (const [size, long, color] of [[4.6, 25, F[1]], [3.8, 20, F[3]], [2.8, 14, F[4]], [1.9, 8, F[6]]]) {
-          for (let x = 0; x <= long; x++) {
-            const v = x / long, r = size * (1 - v) ** 0.8, y = Math.sin(x * 0.5 - turn * TAU) * v * 2.2;
-            if (r > 0.6) p.circle(-x, y, r, color); else p.px(-x, y, color);
-          }
+        const turn = (frame % 8) / 8;
+        for (const [lane, late, size] of [[-7, 0, 3.4], [7, 0.5, 3.4], [-5, 0.55, 2.4], [5, 0.05, 2.4]]) {
+          const v = (turn + late) % 1, x = -5 - v * 18;
+          shard(p, x, lane * (1 - v * 0.45), Math.PI + v * 2, size * (1 - v * 0.6), v < 0.5 ? C[3] : C[2], C[4], C[0]);
         }
-        ribbon(true);
+        // The head: two straight sides that meet ahead of the shot.
+        const beat = frame % 4 < 2 ? 0 : 1;
+        for (const s of [-1, 1]) {
+          for (const [back, color] of [[-1, C[0]], [2, C[0]], [0, C[5]], [1, C[3]]]) line(p, 6 + beat - back, 0, -3 + beat - back, 8 * s, color);
+        }
       },
     };
   },
 };
 
-/** Where it lands, flying to the right. */
+/** Where it lands, flying to the right: a cut, straight through, and everything that breaks off goes on ahead. */
 export const critical = {
   duration: 0.7,
   create(fx, seed) {
-    const { Rng, hex, ease, clamp } = fx, F = FIRE.map(hex), W = WIND.map(hex), rng = new Rng(seed);
-    // Most of the flames go on the way of the shot.
-    const flames = Array.from({ length: 13 }, (_, i) => {
-      const a = (i / 12 - 0.5) * 2.5 + rng.range(-0.1, 0.1), ahead = Math.cos(a) ** 2;
-      return { a, far: 14 + 27 * ahead * rng.range(0.75, 1), size: rng.range(2.6, 4) + 1.6 * ahead, life: rng.range(0.32, 0.5) };
+    const { Rng, hex, ease, clamp } = fx, C = GLASS.map(hex), rng = new Rng(seed);
+    const CUT = -1.02 + rng.range(-0.08, 0.08);  // its slope
+    const shards = Array.from({ length: 17 }, (_, i) => {
+      const a = (i / 16 - 0.5) * 2.7 + rng.range(-0.1, 0.1), ahead = Math.cos(a) ** 2;
+      return { a, far: 13 + 32 * ahead * rng.range(0.6, 1), size: rng.range(3.2, 5) + 3.5 * ahead * rng.range(0.4, 1), turn: rng.range(-0.5, 0.5), spin: rng.range(-2.5, 2.5), life: rng.range(0.42, 0.68) };
     });
-    const back = Array.from({ length: 7 }, (_, i) => ({ a: Math.PI + (i / 6 - 0.5) * 3 + rng.range(-0.15, 0.15), far: rng.range(13, 23), life: rng.range(0.2, 0.3) }));
-    const embers = Array.from({ length: 30 }, () => {
-      const a = rng.range(-1.5, 1.5), v = rng.range(50, 150);
-      return { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 18, life: rng.range(0.35, 0.68), wind: rng.range(0, 1) < 0.3 };
-    });
+    const back = Array.from({ length: 5 }, (_, i) => ({ a: Math.PI + (i / 4 - 0.5) * 1.9 + rng.range(-0.15, 0.15), far: rng.range(16, 30), life: rng.range(0.16, 0.26) }));
+    const chips = Array.from({ length: 22 }, () => ({ a: rng.range(-1.4, 1.4), far: rng.range(16, 46), life: rng.range(0.3, 0.66) }));
     let t = 0;
     return {
       update(dt) { t += dt; },
       draw(p) {
-        // Tongues of fire: from red outside to white inside, the inside gone first.
-        for (const [grow, late, color] of [[1.2, 0, F[1]], [0.2, 0.06, F[2]], [-0.9, 0.14, F[3]], [-1.9, 0.24, F[5]], [-2.8, 0.36, F[6]]]) {
-          for (const f of flames) {
-            const u = clamp(t / f.life);
-            if (u >= 1 - late) continue;
-            const far = f.far * ease.outCubic(clamp(u * 1.7)), near = far * ease.inQuad(u) * 0.9, size = f.size * (1 - u * u) + grow;
-            for (let i = 0; i <= 30; i++) {
-              const v = i / 30, r = size * (1 - v * 0.75), d = near + (far - near) * v;
-              const bend = f.a + Math.sin(v * 3 + f.far) * 0.07;
-              if (r > 0.6) p.circle(Math.cos(bend) * d, Math.sin(bend) * d - 5 * u * u, r, color);
-            }
-          }
+        // A pane seen almost edge-on, that the shot goes through.
+        const open = clamp(t / 0.3);
+        if (open < 1) {
+          const r = 9 + 17 * ease.outCubic(open), w = 3 * (1 - open);
+          pane(p, r + 1, 0, w + 2, C[0], 0.45);
+          pane(p, r, 0, w + 0.5, open < 0.4 ? C[4] : C[2], 0.45);
         }
-        // The wind that was around the shot opens into a ring.
-        const ring = clamp((t - 0.02) / 0.34);
-        if (ring > 0 && ring < 1) {
-          const r = 6 + 24 * ease.outCubic(ring), w = 1.7 * (1 - ring);
-          for (const [grow, color] of [[0.8, W[1]], [0, ring < 0.5 ? W[4] : W[3]]]) {
-            for (let i = 0; i < 160; i++) {
-              if (ring > 0.35 && (i * 11 + seed) % 40 < 48 * (ring - 0.3)) continue;
-              const a = i / 160 * TAU, x = Math.cos(a) * r * 0.62, y = Math.sin(a) * r;
-              if (w + grow > 0.6) p.circle(x, y, w + grow, color); else p.px(x, y, color);
-            }
-          }
+        for (const s of shards) {
+          const u = clamp(t / s.life);
+          if (u >= 1) continue;
+          const r = 5 + (s.far - 5) * ease.outCubic(clamp(u * 1.3)), size = s.size * (1 - u * u);
+          shard(p, Math.cos(s.a) * r, Math.sin(s.a) * r + 6 * u * u, s.a + s.turn + s.spin * u, size, u < 0.25 ? C[4] : u < 0.6 ? C[3] : C[2], u < 0.6 ? C[5] : C[3], C[0]);
         }
         for (const b of back) {
           const u = clamp(t / b.life);
-          if (u >= 1) continue;
-          const far = b.far * ease.outCubic(u), near = far * u, x = Math.cos(b.a), y = Math.sin(b.a);
-          blade(p, x * near, y * near, x * far, y * far, 1.5 * (1 - u) + 0.7, F[3], 0.6);
-          blade(p, x * near, y * near, x * far, y * far, 1.5 * (1 - u), F[6], 0.6);
+          if (u < 1) sliver(p, Math.cos(b.a) * b.far * 0.4, Math.sin(b.a) * b.far * 0.4, b.a, 5, b.far * 0.6 * (1 - u), 1.5 * (1 - u) + 0.5, C[4]);
         }
-        for (const e of embers) {
-          const u = clamp(t / e.life);
+        for (const c of chips) {
+          const u = clamp(t / c.life);
           if (u >= 1 || t < 0.04) continue;
-          const drag = (1 - Math.exp(-4.5 * t)) / 4.5, x = e.vx * drag, y = e.vy * drag + 45 * t * t;
-          p.px(x, y, e.wind ? W[u < 0.6 ? 4 : 2] : F[u < 0.3 ? 6 : u < 0.6 ? 4 : u < 0.85 ? 2 : 1]);
-          if (u < 0.35) p.px(x - 1, y, e.wind ? W[3] : F[4]);
+          const r = 5 + (c.far - 5) * ease.outCubic(u);
+          p.px(Math.cos(c.a) * r, Math.sin(c.a) * r + 7 * u * u, u < 0.4 ? C[5] : u < 0.75 ? C[3] : C[2]);
         }
-        // The cross of light, on the diagonals.
-        const cross = clamp(t / 0.24);
-        if (cross < 1) {
-          const long = 34 * (0.55 + 0.45 * ease.outCubic(clamp(t / 0.05))) * (1 - ease.inQuad(cross)), w = 4 * (1 - cross);
-          for (const [grow, color] of [[1.3, F[3]], [0, F[6]]]) {
-            for (const [x, y, k] of [[0.8, -0.6, 1], [-0.8, 0.6, 1], [0.8, 0.6, 0.72], [-0.8, -0.6, 0.72]]) {
-              blade(p, 0, 0, x * long * k, y * long * k, w * k + grow, color, 0.05);
-            }
+        // The cut: white with a dark edge, and at the end only a thin dark line.
+        const cut = clamp(t / 0.3);
+        if (cut < 1) {
+          const long = 31 * (0.6 + 0.4 * ease.outCubic(clamp(t / 0.05))), w = 4 * (1 - cut) ** 1.5;
+          for (const [grow, color] of [[2, C[0]], [0.9, C[3]], [-0.3, C[5]]]) if (w + grow > 0.4) sliver(p, 0, 0, CUT, long, long, w + grow, color);
+          // Across it, the way it flew.
+          for (const [grow, color] of [[1.2, C[0]], [0.3, C[3]], [-0.7, C[5]]]) {
+            const width = w * 0.6 + grow;
+            if (width > 0.2) sliver(p, 4, 0, 0, 22 * (1 - cut), 38 * (1 - cut * 0.4), width, color);
           }
-          p.circle(0, 0, 9 * (1 - cross) + 1.3, F[4]);
-          p.circle(0, 0, 9 * (1 - cross), F[6]);
         }
       },
     };

@@ -95,7 +95,7 @@ func draw_effects() -> CanvasLayer:
 	layer.add_child(WIND_GUST.instantiate())
 	# The images of the hero and of the enemies, so that the first use doesn't have to send them to the GPU.
 	for texture: Texture2D in Hero.TEXTURES + Goo.textures() + FOES + [WallDust.SHEET, WindSlam.SHEET,
-			Parry.BURST.sheet, Parry.BOLT.sheet, Parry.CRITICAL.sheet]:
+			Parry.BURST.sheet, Parry.MARK.sheet, Parry.CRITICAL.sheet]:
 		var part := Sprite2D.new()
 		part.texture = texture
 		layer.add_child(part)
