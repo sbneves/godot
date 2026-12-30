@@ -92,7 +92,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _drawn.is_empty():
+	# With no touchscreen the button itself hides texture_normal (visibility_mode), but not this.
+	if _drawn.is_empty() or not DisplayServer.is_touchscreen_available():
 		return
 	var lit: int = _drawn[2]
 	if lit > 0:
