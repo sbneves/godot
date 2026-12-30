@@ -5420,7 +5420,7 @@ func _room() -> Node2D:
 
 ## Until nothing more comes, killed at once.
 func _kill_waves() -> void:
-	for i in 60 * 12:
+	for i in 60 * 25:
 		for enemy in get_nodes_in_group("enemies"):
 			if not enemy.is_dead:
 				enemy.take_hit(99)
@@ -5507,24 +5507,26 @@ func _test_blocks() -> void:
 
 ## What to do in each block, in its tiles: walk to, hop with quick wind to, or leap with charged wind to.
 const MAIN_WAYS := {
-	degraus = [], baixada = [], tres = [], muro = [], costas = [], aqueduto = [],
-	capela = [["walk", 5], ["hop", 5], ["walk", 17.4], ["hop", 23]],
-	ponte = [["walk", 4.4], ["hop", 9], ["walk", 14.4], ["hop", 20.5], ["walk", 24.4], ["hop", 32]],
+	degraus = [], baixada = [], tres = [["walk", 16], ["walk", 18]], muro = [], costas = [], aqueduto = [],
+	capela = [["walk", 8], ["hop", 8], ["hop", 8], ["hop", 11.5]],
+	ponte = [["walk", 4.4], ["hop", 9], ["walk", 14.4], ["hop", 20.5]],
 	torre = [["walk", 20.6], ["hop", 17], ["walk", 15.6], ["hop", 14.2], ["walk", 14.5], ["hop", 18]],
 	plataforma = [["walk", 26.4], ["hop", 31]],
 	fosso = [["walk", 8.4], ["hop", 13], ["walk", 17.4], ["hop", 21]],
 	atalho = [["walk", 3], ["hop", 3], ["hop", 3], ["walk", 5.5], ["hop", 8.5]],
 	poco = [["walk", 7.4], ["hop", 13]],
-	barranco = [["walk", 6.4], ["hop", 10.5], ["walk", 14.6], ["hop", 17]],
+	barranco = [["walk", 8]],
 	jazigo = [["walk", 4], ["hop", 7.5], ["walk", 10.4], ["hop", 16]],
 }
 const OPTIONAL_WAYS := {
-	capela = [], plataforma = [], barranco = [],
-	ponte = [["walk", 20]],
+	plataforma = [],
+	capela = [["walk", 19], ["walk", 8], ["hop", 8], ["hop", 8], ["hop", 11.5]],
+	ponte = [["walk", 23]],
 	atalho = [["walk", 7.4], ["hop", 12], ["walk", 15.4], ["hop", 20], ["walk", 23.4], ["hop", 28]],
 	poco = [["walk", 10], ["walk", 13.4], ["hop", 18], ["walk", 21.4], ["walk", 17.6], ["hop", 13], ["walk", 10], ["leap", 13]],
 	muro = [["walk", 12.4], ["leap", 15], ["walk", 18.6], ["walk", 14.4]],
 	costas = [["walk", 8.8], ["leap", 6], ["walk", 1.6]],
+	barranco = [["walk", 6.4], ["hop", 10.5], ["walk", 19]],
 	aqueduto = [["walk", 8.4], ["hop", 12], ["walk", 15.4], ["hop", 21], ["walk", 24.4], ["hop", 30], ["walk", 33.6]],
 	jazigo = [["walk", 4], ["hop", 7.5], ["walk", 13], ["walk", 6.8], ["walk", 19], ["walk", 13], ["leap", 16.5]],
 }
@@ -5848,8 +5850,8 @@ func _test_upgrades() -> void:
 
 	# Landing from high up.
 	run.state.upgrades = ["landing"]
-	var below := _add_slime(Vector2(23 * 16, 32))
-	player.global_position = Vector2(21 * 16, 32 - 90)
+	var below := _add_slime(Vector2(20 * 16, 32))
+	player.global_position = Vector2(18.8 * 16, 32 - 90)
 	player.velocity = Vector2.ZERO
 	await _frames(5)
 	await _wait_until(func(): return player.is_on_floor())
@@ -5862,7 +5864,7 @@ func _test_upgrades() -> void:
 		run.state.upgrades = upgrades
 		await _frames(5)
 		await _wait_until(func(): return player.is_on_floor())
-		player.global_position = Vector2(21 * 16, 32 - 100)
+		player.global_position = Vector2(18.8 * 16, 32 - 100)
 		player.velocity = Vector2.ZERO
 		await _frames(20)
 		var pushes := 0

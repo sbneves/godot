@@ -7,7 +7,7 @@ extends RefCounted
 const ROOMS := 3
 const BLOCKS := 5
 ## The rooms go up and down with their blocks: never farther than this from where they begin, in tiles.
-const MAX_DRIFT := 5
+const MAX_DRIFT := 8
 ## Blocks with an optional way that each room has, at least.
 const MIN_OPTIONAL := 2
 const Moonlight := preload("res://run/blocks_moonlight.gd")
