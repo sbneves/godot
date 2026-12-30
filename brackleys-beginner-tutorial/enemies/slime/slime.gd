@@ -20,7 +20,7 @@ func _ready() -> void:
 
 func _move(delta: float) -> void:
 	var old_direction := direction
-	if ray_cast_right.is_colliding():
+	if ray_cast_right.is_colliding() or global_position.x >= end_x:
 		direction = -1
 	if ray_cast_left.is_colliding():
 		direction = 1

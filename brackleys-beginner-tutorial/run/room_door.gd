@@ -1,7 +1,7 @@
 class_name RoomDoor
 extends Node2D
-## One of the doors at the end of a room. It says what is behind it: the kind of room (its colour and the first
-## line) and the prize (the icon and the second line). Standing still in front of it for a moment goes in: there
+## One of the doors at the end of a room. It says what is behind it: the prize (the icon and the first line) and
+## whether the room is normal or risky (its colour and the second line). Standing still in front of it for a moment goes in: there
 ## is no button for it on the touch screen, and running past must not choose. Provisional drawing.
 
 const FONT := preload("res://assets/fonts/PixelOperator8.ttf")
@@ -10,6 +10,9 @@ const REACH := Vector2(14.0, 6.0)
 const STILL := 12.0  # px/s
 const HALF_WIDTH := 11.0
 const HEIGHT := 32.0
+const NORMAL := Color(0.45, 0.85, 0.95)
+const RISKY := Color(1.0, 0.36, 0.3)
+const FINALE := Color(1.0, 0.72, 0.3)
 
 var leads_to := {}
 var is_locked := true
@@ -21,8 +24,7 @@ var _color: Color
 
 
 func _ready() -> void:
-	var kind: Rooms.Kind = Rooms.ALL[leads_to.id].kind
-	_color = Rooms.KIND_COLORS[kind]
+	_color = FINALE if leads_to.prize == "" else RISKY if leads_to.risky else NORMAL
 	_label = Label.new()
 	_label.add_theme_font_override("font", FONT)
 	_label.add_theme_font_size_override("font_size", 16)
@@ -32,18 +34,25 @@ func _ready() -> void:
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	# Sharp at the zoom of the camera.
 	_label.scale = Vector2.ONE * 0.25
-	_label.size = Vector2(184.0, 48.0)
-	_label.position = Vector2(-23.0, -HEIGHT - 14.0)
+	_label.size = Vector2(224.0, 72.0)
+	_label.position = Vector2(-28.0, -HEIGHT - 20.0)
 	_label.modulate = _color.lightened(0.4)
-	_label.text = "Final" if leads_to.id == Rooms.FINAL else "%s\n%s" % [Rooms.KIND_NAMES[kind], Run.PRIZES[leads_to.prize]]
+	_label.text = _describe()
 	add_child(_label)
 	modulate.a = 0.45
+
+
+func _describe() -> String:
+	if leads_to.prize == "":
+		return "Desafio\nfinal"
+	var prize: String = Run.PRIZES[leads_to.prize]
+	return "%s\n+%d moedas\nArriscada" % [prize, Run.RISKY_COINS] if leads_to.risky else "%s\nNormal" % prize
 
 
 func unlock() -> void:
 	is_locked = false
 	modulate.a = 1.0
-	Debug.event("run", "door to %s opens" % leads_to.id)
+	Debug.event("run", "door to %s opens" % leads_to)
 	queue_redraw()
 
 
@@ -63,7 +72,7 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 	if _held >= HOLD_TIME:
 		_left = true
-		Debug.event("run", "through the door to %s" % leads_to.id)
+		Debug.event("run", "through the door to %s" % leads_to)
 		# Nothing can hurt him on the way out.
 		player.win()
 		Run.enter(leads_to, player.health)

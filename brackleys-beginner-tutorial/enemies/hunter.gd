@@ -32,6 +32,8 @@ const TURN_PAUSE := 0.4  # not back and forth when he is right above it
 ## How far it still sees him, px sideways and up or down, when the camera doesn't show it: it goes after him,
 ## but doesn't attack. On the screen it sees him from ATTACK_RANGE. Walls hide him.
 @export var sight := Vector2(130.0, 60.0)
+## Its attack goes to him without it.
+@export var attacks_from_afar := false
 @export var windup_time := 0.5
 @export var attack_time := 0.5
 @export var recover_time := 0.9
@@ -218,9 +220,9 @@ func _is_on_camera() -> bool:
 	return get_viewport_rect().has_point(get_canvas_transform() * (global_position + Spell.ENEMY_MIDDLE))
 
 
-## On the screen, and near enough.
+## On the screen, and near enough. Past `end_x` it can't get to him.
 func _can_attack(player: Player) -> bool:
-	return _is_on_camera() and _to(player).length() <= ATTACK_RANGE
+	return _is_on_camera() and _to(player).length() <= ATTACK_RANGE and (attacks_from_afar or player.global_position.x <= end_x + TOUCH)
 
 
 ## Whether something on this line hides him.
@@ -265,6 +267,8 @@ func _is_one_way(hit: Dictionary) -> bool:
 ## Whether the way ahead has ground and no wall.
 func _is_clear(side: int) -> bool:
 	var at := global_position
+	if side > 0 and at.x >= end_x:
+		return false
 	return not _hits_world(at + Vector2(0.0, -6.0), at + Vector2(side * WALL_DISTANCE, -6.0)) \
 		and _hits_world(at + Vector2(side * LEDGE_DISTANCE, -4.0), at + Vector2(side * LEDGE_DISTANCE, 4.0))
 

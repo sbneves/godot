@@ -15,7 +15,7 @@ const ALL := {
 	payback = {name = "Devolução", text = "Projétil rebatido causa o dobro de dano"},  # bone_shot.gd
 	landing = {name = "Aterrissagem", text = "Cair de alto empurra os inimigos próximos"},  # player.gd
 	heart = {name = "Coração extra", text = "Mais 20 de vida máxima"},  # player.gd
-	harvest = {name = "Colheita", text = "A cada 10 inimigos, recupera 20 de vida"},  # run.gd
+	harvest = {name = "Colheita", text = "A cada 30 inimigos, recupera 20 de vida"},  # run.gd
 }
 
 ## About health: not in the tab Upgrades of the Developer menu.
@@ -29,7 +29,7 @@ const TWIN_DELAY := 0.12  # seconds between the two shots
 const PAYBACK := 2
 const HEART_HEALTH := 20
 const HARVEST_HEALTH := 20
-const HARVEST_KILLS := 10
+const HARVEST_KILLS := 30
 const FLAME_DAMAGE := 25  # of "embers" and "wildfire", the same as a quick shot
 const EMBERS_TIME := 2.0
 const EMBERS_PERIOD := 0.9  # each enemy is burned once in this time, whatever the number of flames
