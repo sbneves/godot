@@ -20,6 +20,8 @@ const DEFLECT_PUSH := Vector2(150.0, -160.0)
 
 var velocity := Vector2.ZERO
 var gravity := 420.0
+## Who threw it. It may be gone.
+var shooter: Enemy
 var is_deflected := false
 ## Where it goes: an enemy hit by it is thrown that way.
 var direction := Vector2.RIGHT
@@ -48,6 +50,15 @@ func _ready() -> void:
 	add_child(_hitbox)
 	# After the HitBox's own handler, which hurts him.
 	_hitbox.body_entered.connect(func(_body): shatter())
+
+
+## Seconds until it gets to the knight, for the parry.
+func strike_in() -> float:
+	var player := get_tree().get_first_node_in_group("player") as Player
+	if player == null or is_deflected:
+		return INF
+	var offset := player.global_position + Player.BODY_MIDDLE - global_position
+	return maxf(offset.length() - RADIUS - Player.BODY_RADIUS, 0.0) / maxf(velocity.length(), 1.0) if velocity.dot(offset) > 0.0 else INF
 
 
 ## Called by the wind when its front gets here. `way`: a unit vector.

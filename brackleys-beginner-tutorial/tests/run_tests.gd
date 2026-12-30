@@ -161,6 +161,10 @@ func _run() -> void:
 	await _scenario("tar: leaps up to him and lands", _test_tar)
 	await _scenario("wraith: hovers, dives and rises again", _test_wraith)
 	await _scenario("new enemies: a hit breaks the attack, and they die for good", _test_foes_hit)
+	await _scenario("parry: wind just before the blow leaves the enemy helpless, in slow motion", _test_parry)
+	await _scenario("parry: the attack that follows needs no aim and kills, or is critical", _test_parry_attack)
+	await _scenario("parry: too early, too late or switched off it is the usual wind", _test_parry_timing)
+	await _scenario("parry: a bone sent back can parry who threw it (off by default)", _test_parry_bone)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
 	await _scenario("movement sandbox: tapping the wind climbs the walls without aiming", _test_wind_climb_taps)
@@ -592,6 +596,131 @@ func _test_foes_hit() -> void:
 		var id := foe.get_instance_id()
 		_check(await _wait_until(func(): return not is_instance_id_valid(id), 240), "%s: gone" % kind)
 		await _frames(20)
+
+
+## Waits until the blow of `foe` is `before` seconds away, and casts wind at it.
+func _parry(foe: Node2D, before := 0.1, charge := 0.0) -> bool:
+	var caster := _player().get_node("WindCaster")
+	if not await _wait_until(func(): return foe.strike_in() <= before, 500):
+		return false
+	caster.cast(caster.global_position.direction_to(foe.global_position + Vector2(0, -6)), charge)
+	return await _wait_until(func(): return foe.is_helpless(), 20)
+
+
+func _is_slow() -> bool:
+	return is_equal_approx(Engine.time_scale, 0.25)
+
+
+func _test_parry() -> void:
+	for kind: String in FOES:
+		var made: Array = await _foe(kind, 60, 0)
+		var foe: Node2D = made[0]
+		var hp: int = foe.health
+		# The one that keeps its distance is out of reach of quick wind.
+		_check(await _parry(foe, 0.1, 1.0 if kind == "bones" else 0.0), "%s: parried" % kind)
+		_check(_is_slow(), "%s: slow motion (%.2f)" % [kind, Engine.time_scale])
+		var at := foe.global_position
+		await _seconds(1.2)
+		_check(_is_slow() and foe.is_helpless(), "%s: for a while" % kind)
+		_check(absf(foe.global_position.x - at.x) < 1.0 and foe.health == hp, "%s: not thrown or hurt" % kind)
+		await _seconds(0.5)
+		_check(Engine.time_scale == 1.0 and not foe.is_helpless(), "%s: over" % kind)
+		_check(_player().health == 5, "%s: he isn't hurt" % kind)
+		_check(await _wait_event(kind, "RECOVER -> ROAM", 400), "%s: goes on" % kind)
+	# Hurt by something else, or out of the level: back to normal speed.
+	var maw: Node2D = (await _foe("maw", 60, 0))[0]
+	await _parry(maw)
+	_player().take_damage(1)
+	await _wait_until(func(): return Engine.time_scale == 1.0, 60)
+	_check(not maw.is_helpless() and Engine.time_scale == 1.0, "a hit ends it")
+	maw = (await _foe("maw", 60, 0))[0]
+	await _parry(maw)
+	await _load(GAME)
+	_check(Engine.time_scale == 1.0, "so does leaving")
+
+
+## Real seconds, whatever the speed of the game.
+func _seconds(time: float) -> void:
+	for i in roundi(time * 60.0):
+		await process_frame
+
+
+func _test_parry_attack() -> void:
+	var settings := root.get_node("Settings")
+	settings.set_fire_auto_aim(false)  # it doesn't matter
+	for kind: String in FOES:
+		var foe: Node2D = (await _foe(kind, 60, 0))[0]
+		var fire := _player().get_node("FireCaster")
+		fire._cooldown = 0.25
+		await _parry(foe, 0.1, 1.0 if kind == "bones" else 0.0)
+		# Another one in the way, and looking to the other side.
+		var other: Node2D = _add_slime(_player().global_position.lerp(foe.global_position, 0.5))
+		other.set_physics_process(false)
+		_player().animated_sprite.flip_h = foe.global_position.x > _player().global_position.x
+		fire.press()
+		await _seconds(0.1)
+		fire.release(Vector2.ZERO)
+		await process_frame
+		_check(Engine.time_scale == 1.0, "%s: normal speed again" % kind)
+		_check(await _wait_event(kind, "critical hit", 90), "%s: hit without aiming" % kind)
+		_check(not is_instance_valid(foe) or foe.is_dead, "%s: at once" % kind)
+		await _wait_until(func(): return Engine.time_scale == 1.0)
+	# Without the instant death.
+	settings.set_tuning("maw/parry_kills", 0.0)
+	var maw: Node2D = (await _foe("maw", 60, 0))[0]
+	await _parry(maw)
+	_player().get_node("FireCaster").release(Vector2.ZERO)
+	await _tap_action("attack")
+	_check(await _wait_event("maw", "hp 4 -> 1", 90), "a critical hit of 3 x 1")
+	_check(not maw.is_dead and not maw.is_helpless(), "and it goes on")
+	# Aimed somewhere else, it goes there.
+	maw = (await _foe("maw", 60, 0))[0]
+	await _parry(maw)
+	_player().get_node("FireCaster").cast(Vector2.UP)
+	await _seconds(0.5)
+	_check(maw.health == 4, "aiming wins")
+	settings.load_settings()
+
+
+func _test_parry_timing() -> void:
+	var settings := root.get_node("Settings")
+	for case: Array in [["early", 0.45, true], ["switched off", 0.1, false]]:
+		settings.set_tuning("wind/parry", float(case[2]))
+		var maw: Node2D = (await _foe("maw", 60, 0))[0]
+		var x := 0.0
+		_check(not await _parry(maw, case[1], 1.0), "%s: no parry" % case[0])
+		await _frames(20)
+		x = maw.global_position.x
+		_check(Engine.time_scale == 1.0 and x > 60.0, "%s: thrown as always (%.0f)" % [case[0], x])
+	settings.load_settings()
+	# A slime has no attack: walking into him isn't one.
+	await _load(GAME)
+	var top := _add_block(Vector2(0, -2000), Vector2(900, 16))
+	_player().global_position = top + Vector2(0, -1)
+	var slime := _add_slime(top + Vector2(20, 0))
+	_player().get_node("WindCaster").cast(Vector2.RIGHT)
+	await _frames(15)
+	_check(not slime.is_helpless() and slime.global_position.x > top.x + 40.0, "a slime is only thrown")
+
+
+func _test_parry_bone() -> void:
+	var settings := root.get_node("Settings")
+	for on in [false, true]:
+		settings.set_tuning("wind/parry_projectiles", float(on))
+		var bones: Node2D = (await _foe("bones", 110, 0))[0]
+		await _wait_event("bones", "throws a bone")
+		await process_frame
+		var shot: Node2D = get_nodes_in_group("enemy_projectiles")[0]
+		await _wait_until(func(): return shot.strike_in() < 0.12)
+		var caster := _player().get_node("WindCaster")
+		caster.cast(caster.global_position.direction_to(shot.global_position))
+		_check(await _wait_event("bone", "deflected"), "sent back")
+		_check(bones.is_helpless() == on, "the thrower is %s" % ("helpless" if on else "as before"))
+		if on:
+			await _tap_action("attack")
+			_check(await _wait_event("bones", "critical hit", 120), "and the fire goes to it")
+	settings.load_settings()
+	await _wait_until(func(): return Engine.time_scale == 1.0)
 
 
 func _test_infinite_health() -> void:

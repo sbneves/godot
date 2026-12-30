@@ -63,6 +63,8 @@ var off_floor_time := INF
 var can_air_push := false
 ## From where it starts to the hand that threw it (zero = no such hand), set by the caster. Only for the drawing.
 var from_hand := Vector2.ZERO
+## The enemy left helpless by a parry: it flies there, through anything. Set by the caster.
+var homes_on: Enemy
 var _age := 0.0
 var _done := false
 
@@ -81,6 +83,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
+	if is_instance_valid(homes_on) and homes_on.is_helpless():
+		_fly_home(speed * delta)
+		_age += delta
+		return
 	var path := trace(get_world_2d(), global_position, direction, speed * delta, hit_radius)
 	global_position = path.position
 	if path.hit:
@@ -91,6 +97,17 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	if _age >= lifetime:
 		_fizzle("out of range")
+
+
+func _fly_home(step: float) -> void:
+	var offset := homes_on.global_position + ENEMY_MIDDLE - global_position
+	if offset.length() > step + hit_radius:
+		direction = offset.normalized()
+		global_position += direction * step
+		return
+	global_position += offset.limit_length(step)
+	_burst_at(global_position, homes_on)
+	_fizzle("hit %s, parried" % homes_on.name, false)
 
 
 func _process(_delta: float) -> void:
@@ -302,6 +319,11 @@ func _fizzle(reason: String, sparks := true) -> void:
 
 
 # --- for subclasses ----------------------------------------------------------
+
+## Whether it hurts: only then it can be the attack that follows a parry (parry.gd).
+func is_attack() -> bool:
+	return true
+
 
 ## Draws the projectile around the origin, pointing right. Called every frame.
 func _draw_bolt() -> void:

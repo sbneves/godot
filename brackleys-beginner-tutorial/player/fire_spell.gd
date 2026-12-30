@@ -30,6 +30,9 @@ const CORE := Color(1.0, 0.96, 0.75)
 
 func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
 	var dealt := damage + int((charged_damage - damage) * charge)
+	if enemy.is_helpless():
+		enemy.take_critical(dealt, self, side)
+		return
 	enemy.take_light_hit(dealt, self, side, lerpf(1.0, charged_knockback, charge), breaks_attacks)
 	if Run.has(&"wildfire"):
 		enemy.ignite()

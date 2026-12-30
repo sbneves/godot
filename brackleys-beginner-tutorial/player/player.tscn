@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://player/wind_spell.tscn" id="5_wind"]
 [ext_resource type="AudioStream" path="res://assets/sounds/wind_charge.wav" id="6_charge"]
 [ext_resource type="AudioStream" path="res://assets/sounds/fire_charge.wav" id="7_charge"]
+[ext_resource type="Script" path="res://player/parry.gd" id="9_parry"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_li2ur"]
 radius = 6.0
@@ -57,3 +58,6 @@ default_direction = Vector2(0, 1)
 line_color = Color(0.7, 0.95, 1, 0.9)
 mouse_button = 1
 charge_sound = ExtResource("6_charge")
+
+[node name="Parry" type="Node" parent="."]
+script = ExtResource("9_parry")

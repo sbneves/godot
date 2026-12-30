@@ -100,6 +100,12 @@ func _attack(delta: float) -> void:
 		set_phase(Phase.RECOVER)
 
 
+func _blow_in(player: Player) -> float:
+	if phase == Phase.ATTACK and _dive.dot(_to(player)) < 0.0 and _to(player).length() > TOUCH:
+		return INF  # it went past him
+	return _time_to(player, dive_speed)
+
+
 ## Slows down and rises again.
 func _recover(delta: float) -> void:
 	_age += delta
