@@ -16,6 +16,8 @@ const COIN_HEIGHT := 10.0
 ## He has to be this far into the block that locks, in tiles, for it to close at GATE_IN from each end.
 const LOCK_AT := 3.6
 const GATE_IN := 1.5
+const INSIDE := 14.0  # px from the bars
+const COUNTS := &"counts"
 const GROW_TIME := 0.4
 const WAVE_PAUSE := 0.9
 const AMBUSH_PAUSE := 0.7
@@ -216,6 +218,8 @@ func _put_coin(floor_spot: Vector2) -> void:
 # --- the fight ---------------------------------------------------------------
 
 func _physics_process(_delta: float) -> void:
+	if is_locked and not is_clear and _gates:
+		_keep_in()
 	if _gates.is_empty() or is_locked or is_clear:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Player
@@ -225,31 +229,39 @@ func _physics_process(_delta: float) -> void:
 			_lock()
 
 
+## The bars only open when all of them are dead, so none may get past the bars.
+func _keep_in() -> void:
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy.has_meta(COUNTS) and not enemy.is_dead:
+			enemy.global_position.x = clampf(enemy.global_position.x, _gates[0].global_position.x + INSIDE, _gates[1].global_position.x - INSIDE)
+
+
 func _lock() -> void:
 	is_locked = true
 	Debug.event("run", "locked in %s" % trap().id)
 	for gate in _gates:
 		gate.close()
 	get_tree().call_group("run_hud", "announce", "Emboscada!")
-	var foes: Array = trap().data.ambush.filter(func(foe): return foe[3] <= _plan.difficulty)
+	for wave: Array in trap().data.ambush:
+		_waves.append(wave.filter(func(foe): return foe[3] <= _plan.difficulty))
 	await get_tree().create_timer(AMBUSH_PAUSE, false).timeout
-	for foe: Array in foes:
-		_alive += 1
-	for foe: Array in foes:
-		_put_foe(foe, place(trap(), foe[1], foe[2]), true, true)
+	_next_wave(true)
 
 
 func _next_wave(growing: bool) -> void:
 	var wave: Array = _waves.pop_front()
+	var piece: Dictionary = pieces[0] if _plan.is_finale else trap()
 	_alive += wave.size()
 	for foe: Array in wave:
-		_put_foe(foe, place(pieces[0], foe[1], foe[2]), growing, true)
+		_put_foe(foe, place(piece, foe[1], foe[2]), growing, true)
 
 
 ## `counts`: the way out waits for it to die.
 func _put_foe(foe: Array, at: Vector2, growing: bool, counts := false) -> void:
 	var enemy: Enemy = FOES[foe[0]].instantiate()
 	enemy.position = at
+	if counts:
+		enemy.set_meta(COUNTS, true)
 	enemy.died.connect(_on_enemy_died.bind(counts))
 	if growing:
 		_grow(enemy)

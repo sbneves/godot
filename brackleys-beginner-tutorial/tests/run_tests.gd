@@ -218,6 +218,7 @@ func _run() -> void:
 	await _scenario("roguelite: the optional ways pay and lead back", _test_block_extras)
 	await _scenario("roguelite: rooms of five blocks can be crossed", _test_dealt_rooms)
 	await _scenario("roguelite: the deals of blocks and the doors", _test_deals)
+	await _scenario("roguelite: as many coins as the shop costs", _test_economy)
 	await _scenario("roguelite: the last block locks him in", _test_ambush)
 	await _scenario("roguelite: a run goes from room to room to the final challenge", _test_run_flow)
 	await _scenario("roguelite: leaving, going on and dying", _test_run_death)
@@ -5316,17 +5317,34 @@ func _block(id: String) -> Dictionary:
 	return biomes.ALL[0].blocks[id]
 
 
+## Every enemy of its waves.
+func _ambush(id: String) -> Array:
+	return _block(id).get("ambush", []).reduce(func(all, wave): return all + wave, [])
+
+
+## All that a biome can give is about what its shop costs.
+func _test_economy() -> void:
+	var floor_coins := 0
+	for id: String in biomes.deck(0):
+		var data := _block(id)
+		floor_coins += data.get("coins", []).size() + data.get("extra", []).size() + int(data.has("treasure"))
+	var most: int = floor_coins + run.COINS_PRIZE + run.RISKY_COINS
+	var shop: int = 2 * run.PRICE_UPGRADE + run.PRICE_HEAL
+	print("  coins: %d in the blocks, %d at most, the shop costs %d" % [floor_coins, most, shop])
+	_check(most >= shop * 0.9 and most <= shop * 1.15, "%d coins for a shop of %d" % [most, shop])
+
+
 ## Every block on its own: its ends fit any other, what is in it stands on something, and nothing comes after the doors.
 func _test_blocks() -> void:
 	var up := Vector2(0, -40)
 	for id: String in biomes.deck(0):
-		await _go_to_room([id], {difficulty = 2})
+		await _go_to_room([id], {difficulty = 3})
 		var data := _block(id)
 		var piece: Dictionary = _room().pieces[1]
 		_check(_player().is_on_floor(), "%s: he starts on the floor" % id)
 		_check(data.ground[0][2] == 0 and data.ground[0][1] >= 3 and data.ground[-1][1] - data.ground[-1][0] >= 3, "%s: flat ends" % id)
 		var things := {coin = data.get("coins", []) + data.get("extra", []) + ([data.treasure] if data.has("treasure") else []),
-			foe = data.get("foes", []).map(func(foe): return foe.slice(1)), ambush = data.get("ambush", []).map(func(foe): return foe.slice(1))}
+			foe = data.get("foes", []).map(func(foe): return foe.slice(1)), ambush = _ambush(id).map(func(foe): return foe.slice(1))}
 		for kind: String in things:
 			for thing: Array in things[kind]:
 				var at: Vector2 = _room().place(piece, thing[0], thing[1])
@@ -5334,7 +5352,9 @@ func _test_blocks() -> void:
 					"%s: %s at %s stands on something" % [id, kind, thing])
 				if kind != "coin":
 					_check(thing[0] >= 6.0, "%s: %s at %s is seen before he gets there" % [id, kind, thing])
-		_check(data.has("coins"), "%s: a coin on the main way" % id)
+		_check(_ambush(id).all(func(foe): return foe[1] > 3.0 and foe[1] < data.width - 2.5), "%s: the ambush is inside the bars" % id)
+		var kinds := [0, 1, 2, 3].map(func(level): return data.foes.filter(func(foe): return foe[3] <= level).size())
+		_check(kinds[0] >= 3 and kinds[1] > kinds[0] and kinds[2] > kinds[1] and kinds[3] > kinds[2], "%s: more and more enemies %s" % [id, kinds])
 		_check(get_nodes_in_group("enemies").size() == data.get("foes", []).size(), "%s: its enemies" % id)
 		_check(_level().get_node("Room").get_children().filter(func(node): return node.scene_file_path.ends_with("coin.tscn")).size() == things.coin.size(), "%s: its coins" % id)
 		# The doors are the last thing: past them, only the wall.
@@ -5413,7 +5433,7 @@ func _test_block_extras() -> void:
 	_check(biomes.deck(0).filter(func(id): return _block(id).has("extra")).size() == OPTIONAL_WAYS.size(), "a try at every optional way")
 	for id: String in OPTIONAL_WAYS:
 		var data := _block(id)
-		_check(data.extra.size() + int(data.has("treasure")) * 3 >= 3 * data.coins.size(), "%s: the risk pays about 3 times more" % id)
+		_check(data.extra.size() + int(data.has("treasure")) == 2 and not data.has("coins"), "%s: the risk pays, the main way doesn't" % id)
 		await _go_to_room([id], {treasure = {block = id, prize = "heart"}} if data.has("treasure") else {})
 		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
 		_player().take_damage(2)
@@ -5440,6 +5460,7 @@ func _test_deals() -> void:
 	_check(firsts.size() > 5, "the runs are different (%d)" % firsts.size())
 	var kinds := {}
 	var locked := [0, 0]
+	var hearts := 0
 	run.start()
 	await _wait_event("scene", "game.tscn")
 	for i in 300:
@@ -5447,19 +5468,21 @@ func _test_deals() -> void:
 		var doors: Array = run._pick_doors()
 		var risky := doors.filter(func(door): return door.risky).size()
 		kinds[risky] = kinds.get(risky, 0) + 1
-		_check(doors.size() == 3 and doors.all(func(door): return doors.filter(func(other): return other.prize == door.prize).size() == 1), "3 doors, 3 prizes")
+		_check(doors.size() == 3 and doors.any(func(door): return door.prize != doors[0].prize), "3 doors, not all with the same")
+		hearts += doors.filter(func(door): return door.prize == "heart").size()
 		_check(run.state.number == 1 or doors.any(func(door): return door.prize == "shop" and not door.risky), "a shop on the way to the third room")
 		locked[0] += int(run._make_plan(false).locked)
 		locked[1] += int(run._make_plan(true).locked)
 	_check(kinds.size() == 2 and kinds.has(0) and kinds.has(1), "3 normal ones, or 2 and a risky one %s" % kinds)
-	_check(locked[0] > 30 and locked[0] < 150 and locked[1] > 210 and locked[1] < 300, "the risky ones lock more often %s" % [locked])
+	_check(hearts > 10 and hearts < 75, "health is rare behind the doors (%d in 300)" % hearts)
+	_check(locked[0] > 90 and locked[0] < 180 and locked[1] > 210 and locked[1] < 300, "the risky ones lock more often %s" % [locked])
 	await _back_to_test_level()
 
 
 ## The last block closes on both sides once he is in, and only then its enemies come.
 func _test_ambush() -> void:
 	for id: String in biomes.deck(0).filter(func(id): return _block(id).has("ambush")):
-		await _go_to_room(["degraus", id], {locked = true, risky = true, difficulty = 2})
+		await _go_to_room(["degraus", id], {locked = true, risky = true, difficulty = 3})
 		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
 		await process_frame
 		var room := _room()
@@ -5472,8 +5495,12 @@ func _test_ambush() -> void:
 		_player().global_position = room.place(trap, 4.0 if id != "tres" else 3.8, 0) - Vector2(0, 1)
 		await _frames(5)
 		_check(room.is_locked and get_nodes_in_group("enemies").is_empty(), "%s: it closes first" % id)
-		await _wait_until(func(): return get_nodes_in_group("enemies").size() == _block(id).ambush.size(), 300)
-		_check(get_nodes_in_group("enemies").size() == _block(id).ambush.size(), "%s: all of them come" % id)
+		await _wait_until(func(): return get_nodes_in_group("enemies").size() == _block(id).ambush[0].size(), 300)
+		_check(get_nodes_in_group("enemies").size() == _block(id).ambush[0].size(), "%s: all of the first wave come" % id)
+		var stray: Node2D = get_nodes_in_group("enemies")[0]
+		stray.global_position.x = gates[1].global_position.x + 60.0
+		await _frames(3)
+		_check(stray.global_position.x < gates[1].global_position.x, "%s: none gets out" % id)
 		await _frames(30)
 		for side in 2:
 			var at: Vector2 = gates[side].global_position
@@ -5482,6 +5509,7 @@ func _test_ambush() -> void:
 		await _kill_waves()
 		await _frames(60)
 		_check(room.is_clear and not room._prize.is_locked, "%s: open again" % id)
+		_check(run.state.kills == _ambush(id).size(), "%s: both waves came (%d)" % [id, run.state.kills])
 		for gate: Node2D in gates:
 			var at := gate.global_position
 			_check(_ray(at + Vector2(-14, -10), at + Vector2(14, -10)).is_empty(), "%s: the bars are gone" % id)
@@ -5545,7 +5573,7 @@ func _test_run_flow() -> void:
 	var kills: int = run.state.kills
 	await _kill_waves()
 	await _frames(3)
-	_check(run.state.kills - kills == 8, "8 enemies in waves (%d)" % (run.state.kills - kills))
+	_check(run.state.kills - kills == 30, "30 enemies in waves (%d)" % (run.state.kills - kills))
 	var goals := _room().get_children().filter(func(node): return node.scene_file_path.ends_with("goal.tscn"))
 	_check(goals.size() == 1, "the flag comes")
 	_stand_at("goal")
@@ -5603,6 +5631,7 @@ func _test_run_shop() -> void:
 	var offers: Array = _panel()._offers.duplicate()
 	await _press_panel("heal")
 	_check(_player().health == 4 and game_state.score == 60 - run.PRICE_HEAL, "bought health (%d)" % _player().health)
+	_check(_panel().find_children("heal", "Button", true, false).is_empty(), "health is sold once")
 	await _press_panel("Trocar")
 	_check(game_state.score == 60 - run.PRICE_HEAL - run.PRICE_REROLL and not _panel()._offers[0] in offers, "other upgrades")
 	var bought: String = _panel()._offers[0]
@@ -5633,9 +5662,9 @@ func _test_upgrades() -> void:
 	run.add_upgrade("heart")
 	_check(player.stats.max_health == 6 and player.health == 4, "one more heart, full")
 	run.add_upgrade("harvest")
-	for i in 10:
+	for i in 30:
 		run.count_kill()
-	_check(player.health == 5, "10 kills give one back")
+	_check(player.health == 5 and game_state.score == 0, "30 kills give one back, and no coins")
 	await _wait_until(func(): return not player.is_invulnerable() and player.can_act(), 300)
 
 	# Fire: two shots, and flames on the ground.

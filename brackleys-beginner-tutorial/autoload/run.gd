@@ -17,29 +17,31 @@ const PATH := "user://biomes_run.cfg"
 ## Settings.tuning[TEST_KEY + id]: an upgrade switched on in the Developer menu.
 const TEST_KEY := "upgrade/"
 const GAME := "res://game/game.tscn"
-const COINS_PER_KILL := 1
-const COINS_PRIZE := 12
+## All the coins that a run can give before the shop of a biome (those of its 15 blocks, this prize and RISKY_COINS)
+## are just enough for everything in it: see _test_economy(). Enemies give none.
+const COINS_PRIZE := 8
 const HEART_PRIZE := 2
 const CHOICES := 3
 const PRICE_HEAL := 8
 const PRICE_UPGRADE := 15
 const PRICE_REROLL := 4
 const PRIZES := {upgrade = "Upgrade", coins = "Moedas", heart = "Vida", shop = "Loja"}
-## How often each prize comes.
-const PRIZE_ODDS := {upgrade = 5.0, coins = 2.0, heart = 2.0, shop = 1.5}
+## How often one of the three doors has health. It is rare, so that every blow counts until the end.
+const HEART_DOOR := 0.12
 ## On the way to this room of each biome (from 0), one of the doors has a shop.
 const SHOP_ROOM := 2
 const DOORS := 3
 ## How often one of the three doors leads to a risky room; the others are always normal.
 const RISKY_DOOR := 0.65
 ## How often the last block locks him in until its enemies are dead.
-const LOCKED := 0.3
+const LOCKED := 0.45
 const LOCKED_RISKY := 0.85
 ## A risky room gives these coins besides its prize.
-const RISKY_COINS := 12
+const RISKY_COINS := 5
 ## How often a room has health or an upgrade on one of its hard optional ways, instead of a coin.
-const TREASURE := 0.6
-const TREASURE_ODDS := {heart = 3.0, upgrade = 2.0}
+const TREASURE := 0.35
+const TREASURE_RISKY := 0.7
+const TREASURE_ODDS := {heart = 1.0, upgrade = 3.0}
 
 var active := false
 ## What is saved on arriving at a room: `number` (from 1), `rooms` (the blocks of each room of this biome), `plan` (what
@@ -155,11 +157,11 @@ func _make_plan(risky: bool) -> Dictionary:
 	var blocks: Array = state.rooms[index()]
 	var hard := blocks.filter(func(id): return Biomes.ALL[biome()].blocks[id].has("treasure"))
 	var treasure := {}
-	if hard and (risky or randf() < TREASURE):
+	if hard and randf() < (TREASURE_RISKY if risky else TREASURE):
 		treasure = {block = hard.pick_random(), prize = _pick(TREASURE_ODDS)}
 	return {biome = biome(), is_finale = false, blocks = blocks, risky = risky, treasure = treasure,
 		locked = randf() < (LOCKED_RISKY if risky else LOCKED),
-		difficulty = mini(index(), 1) + int(risky)}
+		difficulty = index() + int(risky)}
 
 
 func _pick_doors() -> Array:
@@ -167,19 +169,18 @@ func _pick_doors() -> Array:
 		return []
 	if index() == Biomes.ROOMS - 1:
 		return [{prize = "", risky = false}]
-	var odds := PRIZE_ODDS.duplicate()
-	var prizes := []
-	if index() + 1 == SHOP_ROOM:
-		prizes.append("shop")
-	odds.erase("shop")
-	while prizes.size() < DOORS:
-		prizes.append(_pick(odds))
-		odds.erase(prizes[-1])
+	# With so few kinds of prize, two of the doors may have the same one.
+	var prizes := ["shop", "upgrade"] if index() + 1 == SHOP_ROOM else ["upgrade", "coins"]
+	if randf() < HEART_DOOR:
+		prizes.append("heart")
+	else:  # after the shop, coins are of no use in this biome
+		prizes.append("upgrade" if "shop" in prizes else ["upgrade", "coins"].pick_random())
 	var doors := prizes.map(func(prize): return {prize = prize, risky = false})
 	doors.shuffle()
 	if randf() < RISKY_DOOR:
-		# A shop has nothing to double.
-		doors.filter(func(door): return door.prize != "shop").pick_random().risky = true
+		# One of the two alike, so that they differ. A shop has nothing to double.
+		var twins := doors.filter(func(door): return prizes.count(door.prize) > 1)
+		(twins if twins else doors.filter(func(door): return door.prize != "shop")).pick_random().risky = true
 	return doors
 
 
@@ -240,7 +241,6 @@ func spend(coins: int) -> bool:
 
 func count_kill() -> void:
 	state.kills += 1
-	earn(COINS_PER_KILL)
 	if has(&"harvest") and state.kills % Upgrades.HARVEST_KILLS == 0:
 		healed.emit(1)
 

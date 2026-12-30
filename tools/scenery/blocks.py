@@ -15,7 +15,8 @@ class Block:
     ledges: jumped through from below: from tile, height, how many (30 px each). thorns: from tile, how many, height.
     coins: on the main way; extra: on the optional ones: tile, height.
     treasure: where the health or upgrade of a room may be, on a hard optional way.
-    foes: kind, tile, height, from which difficulty on (0 always). ambush: the same, where the block may lock him in.
+    foes: kind, tile, height, from which difficulty on (0 always; see Run). ambush: waves of the same, where the block may
+    lock him in.
     late: not in the first room. paint: draws what is behind the path."""
 
     def __init__(s, name, ground, paint=None, slabs=(), ledges=(), thorns=(), coins=(), extra=(), treasure=None, foes=(), ambush=(), late=False, **more):
