@@ -13,7 +13,13 @@ const FPS := 30.0
 
 var sheet: Texture2D
 var radius := 40.0
+## Seconds before it is seen.
+var wait := 0.0
 var _age := 0.0
+
+
+func _ready() -> void:
+	_age = -wait
 
 
 func _process(delta: float) -> void:
@@ -24,7 +30,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if frame() >= frame_count():
+	if _age < 0.0 or frame() >= frame_count():
 		return
 	var row := nearest_row()
 	var size := Vector2.ONE * _cell(RADII[row])

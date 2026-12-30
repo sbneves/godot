@@ -40,7 +40,8 @@ const BUMP_LIFT := -140.0
 const NUDGE_SPEED := 40.0
 ## The numbers that the Developer menu can change, as "<debug_category>/<property>".
 const TUNABLE: Array[StringName] = [&"wind_push", &"slam_damage", &"charged_slam_damage", &"bump_damage",
-	&"fire_nudge", &"fire_stagger"]
+	&"fire_nudge", &"fire_stagger", &"parry_kills", &"parry_critical"]
+const HELPLESS_BLINK := 0.4  # real seconds, one white cycle
 const FLAMES := preload("res://player/fire_spell.tscn")
 const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 
@@ -68,6 +69,9 @@ const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 ## seconds, before coming again. It never leaves its platform because of it.
 @export var fire_nudge := 2.0
 @export var fire_stagger := 0.12
+## The attack that follows a parry (player/parry.gd) kills it or, if not, does its damage this many times.
+@export var parry_kills := true
+@export var parry_critical := 3.0
 @export_group("")
 ## Where the health bar floats, above the enemy's origin (its feet).
 @export var health_bar_height := 17.0
@@ -81,6 +85,8 @@ var health: int
 var is_dead := false
 var health_bar: HealthBar
 var _stunned := false
+var _helpless := false  # parried
+var _recovering := false  # from that, for a moment: touching it doesn't hurt yet, so he can step away
 var _hit_left := 0.0
 var _flash_left := 0.0
 var _flash_material: ShaderMaterial
@@ -144,10 +150,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_slide_back(delta)
 	if _stunned:
+		if _helpless:
+			return
 		_hit_left = maxf(_hit_left - delta, 0.0)
 		# Never walks in the air: the stun lasts at least until it lands.
 		if _hit_left <= 0.0 and not _knocked:
 			_stunned = false
+			_recovering = false
 			_on_hit_recovered()
 		return
 	_move(delta)
@@ -212,7 +221,44 @@ func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks
 ## Asked by its HitBox. Blown away by the wind it can't hurt the knight until it
 ## lands: it would throw him back just as he pushes it off.
 func can_hurt() -> bool:
-	return not _blown
+	return not _blown and not _helpless and not _recovering
+
+
+## Seconds until the blow of its attack reaches the knight: 0 = now, INF = it isn't attacking him.
+## For the parry.
+func strike_in() -> float:
+	return INF
+
+
+## Its attack was met by the wind just in time (parry.gd): it stops where it is, or drops to the
+## ground, and can't do anything until recover_from_parry() or take_critical().
+func be_parried() -> void:
+	_nudge_left = 0.0
+	_stunned = true
+	_helpless = true
+	if _knocked:
+		_knock_velocity = Vector2(0.0, maxf(_knock_velocity.y, 0.0))
+	_on_hit()
+
+
+func is_helpless() -> bool:
+	return _helpless and not is_dead
+
+
+func recover_from_parry() -> void:
+	_helpless = false
+	_recovering = true
+	_hit_left = hit_time
+	_show_flash(0.0)
+
+
+## The attack that follows the parry, or its own projectile sent back by one, which would do `dmg`.
+func take_critical(dmg: int, source: Node, side: float) -> void:
+	if _helpless:
+		recover_from_parry()
+	var dealt := health if parry_kills else roundi(dmg * parry_critical)
+	Debug.event(debug_category, "%s critical hit" % name)
+	take_hit(dealt, source, Vector2(knockback.x * side, knockback.y))
 
 
 ## Makes the flight it is in dangerous for it and for the others: hitting a wall or a
@@ -281,6 +327,10 @@ func _add_body() -> void:
 
 
 func _update_flash(delta: float) -> void:
+	if is_helpless():
+		var time := Time.get_ticks_msec() / 1000.0
+		_show_flash(FLASH_AMOUNT if fmod(time, HELPLESS_BLINK) < HELPLESS_BLINK / 2.0 else 0.0, DEATH_FLASH_COLOR)
+		return
 	if _flash_left <= 0.0 or _flash_material == null:
 		return
 	_flash_left = maxf(_flash_left - delta, 0.0)
@@ -288,6 +338,12 @@ func _update_flash(delta: float) -> void:
 	var is_red := fmod(FLASH_TIME - _flash_left, FLASH_PERIOD) < FLASH_PERIOD / 2.0
 	_flash_material.set_shader_parameter(
 		"amount", FLASH_AMOUNT if is_red and _flash_left > 0.0 else 0.0)
+
+
+func _show_flash(amount: float, color := Color(1.0, 0.15, 0.15)) -> void:
+	if _flash_material:
+		_flash_material.set_shader_parameter("flash_color", color)
+		_flash_material.set_shader_parameter("amount", amount)
 
 
 ## Pushes the enemy up and away from what hit it, or exactly by `push` if given.
@@ -553,7 +609,7 @@ func _slide_back(delta: float) -> void:
 
 func _apply_tuning() -> void:
 	for property in TUNABLE:
-		set(property, Settings.tuning.get("%s/%s" % [debug_category, property], _untuned[property]))
+		set(property, type_convert(Settings.tuning.get("%s/%s" % [debug_category, property], _untuned[property]), typeof(_untuned[property])))
 
 
 func _is_ground_at(x: float) -> bool:

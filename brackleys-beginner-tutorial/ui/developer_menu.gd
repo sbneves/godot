@@ -83,6 +83,11 @@ const COMBAT_ROWS := [
 	["wind/wall_aim", "Aims at walls", "Not aimed, in the air by a wall", 0.0, 1.0, 1.0, ON_OFF],
 	["wind/wall_aim_angle", "Wall aim angle", "How far down it goes", 0.0, 65.0, 1.0, "deg"],
 	["wind/air_recoil", "Knight push in the air", "Once until he lands: 0 = none", 0.0, 1.0, 0.05, "x"],
+	"Parry",
+	["wind/parry", "Parry", "Test: wind just before the blow", 0.0, 1.0, 1.0, ON_OFF],
+	["wind/parry_window", "Parry window", "How long before the blow", 0.05, 1.0, 0.01, "s"],
+	["wind/slow_time", "Slow motion time", "To attack, in real seconds", 0.2, 5.0, 0.1, "s"],
+	["wind/slow_speed", "Slow motion speed", "1 = normal speed", 0.05, 1.0, 0.05, "x"],
 ]
 
 ## The tab Enemies: the same rows for every kind, as "<debug_category>/<property>" (Enemy.TUNABLE).
@@ -100,6 +105,8 @@ const ENEMY_ROWS := [
 	["bump_damage", "Bump damage", "Bumping into another enemy", 0.0, 10.0, 1.0, "hp"],
 	["fire_nudge", "Fire push", "Slides back, never off a ledge", 0.0, 40.0, 1.0, "px"],
 	["fire_stagger", "Fire delay", "Stops before coming again", 0.0, 1.0, 0.01, "s"],
+	["parry_kills", "Dies after a parry", "Off: takes a critical hit", 0.0, 1.0, 1.0, ON_OFF],
+	["parry_critical", "Critical hit", "Times the damage of the spell", 1.0, 10.0, 0.5, "x"],
 ]
 
 enum Tab { MOVEMENT, COMBAT, ENEMIES, UPGRADES }

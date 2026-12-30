@@ -74,6 +74,17 @@ func _begin_attack() -> void:
 	Debug.event(debug_category, "%s leaps %s" % [name, leap.round()])
 
 
+## Until it comes down on him.
+func _blow_in(player: Player) -> float:
+	var speed := _knock_velocity if phase == Phase.ATTACK else _leap_to(player)
+	if speed == Vector2.ZERO:
+		return INF
+	var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+	var fall := speed.y * speed.y + 2.0 * gravity * _to(player).y
+	var lands := (speed.y * -1.0 + sqrt(maxf(fall, 0.0))) / gravity
+	return minf(lands, _time_to(player, speed.length()))
+
+
 func _on_landed() -> void:
 	super()
 	if is_dead or phase != Phase.ATTACK:

@@ -54,9 +54,15 @@ func _begin_attack() -> void:
 	shot.gravity = shot_gravity
 	shot.velocity = throw
 	shot.name = &"Bone"
+	shot.shooter = self
 	get_parent().add_child(shot, true)
 	shot.global_position = hand
 	Debug.event(debug_category, "%s throws a bone %s" % [name, shot.velocity.round()])
+
+
+## Its own body strikes no blow: what is parried is the bone (BoneShot.parried()).
+func _blow_in(_player: Player) -> float:
+	return INF
 
 
 ## Up to a little before the end, which is the knight.

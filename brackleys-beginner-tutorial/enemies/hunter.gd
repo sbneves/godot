@@ -16,6 +16,7 @@ const ROWS: Array[StringName] = [&"default", &"windup", &"attack", &"hit"]
 const EYES := Vector2(0.0, -9.0)  # where it looks from
 const PLAYER_MIDDLE := Vector2(0.0, -6.0)
 const PLAYER_HEAD := Vector2(0.0, -16.0)
+const TOUCH := 14.0  # their bodies touch when they are this near
 const WALL_DISTANCE := 11.0
 const LEDGE_DISTANCE := 9.0
 const TURN_PAUSE := 0.4  # not back and forth when he is right above it
@@ -111,6 +112,24 @@ func set_phase(new_phase: Phase) -> void:
 ## A whole row in `time` seconds.
 func _play(anim: StringName, time: float) -> void:
 	animated_sprite.play(anim, COLUMNS / time / animated_sprite.sprite_frames.get_animation_speed(anim))
+
+
+## While it warns, the time left and then what the attack takes to get to him.
+func strike_in() -> float:
+	var player := _knight()
+	if player == null or _stunned:
+		return INF
+	match phase:
+		Phase.WINDUP:
+			return windup_time - phase_time + _blow_in(player)
+		Phase.ATTACK:
+			return _blow_in(player)
+	return INF
+
+
+## Seconds to cover the distance between their bodies at this speed.
+func _time_to(player: Player, pace: float) -> float:
+	return maxf(_to(player).length() - TOUCH, 0.0) / pace
 
 
 func _on_hit() -> void:
@@ -266,6 +285,12 @@ func _begin_attack() -> void:
 
 func _attack(_delta: float) -> void:
 	pass
+
+
+## From the start of the attack or, when it has started, from now: seconds until it can hurt him
+## (INF = not anymore).
+func _blow_in(_player: Player) -> float:
+	return 0.0
 
 
 ## It is over, or was broken by a hit.
