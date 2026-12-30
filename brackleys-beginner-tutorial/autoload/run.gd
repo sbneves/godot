@@ -1,9 +1,10 @@
 extends Node
-## The roguelite run (autoload `Run`), a prototype beside the levels: rooms cut out of them (run/rooms.gd) in a
-## random order, a choice between two doors, upgrades that last for the run, and coins to spend.
-## - start() or resume() → game.gd loads the level of the room and run/room.gd cuts it out.
-## - The room gives its prize and opens two doors; enter() goes through one of them.
-## - He dies, or gets to the flag of the last room: finish(), and run_panel.gd shows how it went.
+## The roguelite run (autoload `Run`): the biomes (run/biomes.gd) in order, each with three rooms made of blocks dealt
+## at random and a final challenge. Between rooms he chooses one of three doors, and one of them may lead to a risky room.
+## Upgrades last for the run, and there are coins to spend.
+## - start() or resume() → game.gd loads the scene of the biome and run/room.gd builds the room in it.
+## - The room gives its prize and opens its doors; enter() goes through one of them.
+## - He dies, or gets to the flag of the last challenge: finish(), and run_panel.gd shows how it went.
 ## The run is saved on arriving at each room, so closing the game loses at most that room.
 ## The coins are the score of GameState. Outside a run, `active` is false and nothing of this has any effect,
 ## but for the upgrades switched on in the Developer menu.
@@ -12,14 +13,10 @@ signal upgrades_changed
 ## The knight gets health back.
 signal healed(amount: int)
 
-const PATH := "user://run.cfg"
+const PATH := "user://biomes_run.cfg"
 ## Settings.tuning[TEST_KEY + id]: an upgrade switched on in the Developer menu.
 const TEST_KEY := "upgrade/"
 const GAME := "res://game/game.tscn"
-## With the last one, which is always Rooms.FINAL.
-const ROOMS := 9
-## The number of the first room of each stage: later stages have harder groups of enemies.
-const STAGES: Array[int] = [1, 4, 7]
 const COINS_PER_KILL := 1
 const COINS_PRIZE := 12
 const HEART_PRIZE := 2
@@ -30,13 +27,24 @@ const PRICE_REROLL := 4
 const PRIZES := {upgrade = "Upgrade", coins = "Moedas", heart = "Vida", shop = "Loja"}
 ## How often each prize comes.
 const PRIZE_ODDS := {upgrade = 5.0, coins = 2.0, heart = 2.0, shop = 1.5}
-## On the way to these rooms, one of the doors has a shop.
-const SHOP_ROOMS: Array[int] = [4, 7]
-const KIND_ODDS := {Rooms.Kind.COMBAT: 5.0, Rooms.Kind.MIXED: 3.0, Rooms.Kind.MOVEMENT: 2.0}
+## On the way to this room of each biome (from 0), one of the doors has a shop.
+const SHOP_ROOM := 2
+const DOORS := 3
+## How often one of the three doors leads to a risky room; the others are always normal.
+const RISKY_DOOR := 0.65
+## How often the last block locks him in until its enemies are dead.
+const LOCKED := 0.3
+const LOCKED_RISKY := 0.85
+## A risky room gives these coins besides its prize.
+const RISKY_COINS := 12
+## How often a room has health or an upgrade on one of its hard optional ways, instead of a coin.
+const TREASURE := 0.6
+const TREASURE_ODDS := {heart = 3.0, upgrade = 2.0}
 
 var active := false
-## What is saved on arriving at a room: `number` (from 1), `id`, `foes` (index of the group), `prize`, `doors`
-## ({id, prize} each: two, one on the way to the last room and none there), `used` (rooms), `upgrades`,
+## What is saved on arriving at a room: `number` (from 1), `rooms` (the blocks of each room of this biome), `plan` (what
+## Room.build() needs: `biome`, `blocks`, `is_finale`, `risky`, `locked`, `difficulty`, `treasure` {block, prize}),
+## `prize`, `doors` ({prize, risky} each: three, one on the way to the final challenge and none there), `upgrades`,
 ## `health` (0 = full), `kills`, `time`, `coins`.
 var state := {}
 var health := 0
@@ -55,12 +63,11 @@ func _process(delta: float) -> void:
 
 
 func start() -> void:
-	state = {number = 0, used = [], upgrades = [], kills = 0, time = 0.0, coins = 0, health = 0}
+	state = {number = 0, upgrades = [], kills = 0, time = 0.0, coins = 0, health = 0}
 	health = 0  # as many as he has
 	history.runs += 1
 	Debug.event("run", "start %d" % history.runs)
-	var first := _pick_rooms(1)[0]
-	_arrive(first, "upgrade")
+	_arrive({prize = "upgrade", risky = false})
 	_go(false)
 
 
@@ -80,7 +87,7 @@ func resume() -> void:
 func enter(door: Dictionary, knight_health: int) -> void:
 	health = knight_health
 	state.coins = GameState.score
-	_arrive(door.id, door.prize)
+	_arrive(door)
 	_go(true)
 
 
@@ -105,94 +112,75 @@ func finish(won: bool) -> bool:
 
 # --- the way through ---------------------------------------------------------
 
-func _arrive(id: String, prize: String) -> void:
+func _arrive(door: Dictionary) -> void:
 	state.number += 1
-	state.id = id
-	state.prize = prize
-	state.used.append(id)
-	state.foes = _pick_foes(id)
+	if index() == 0:
+		state.rooms = Biomes.deal(biome())
+	state.prize = door.prize
+	state.plan = _make_plan(door.risky)
 	state.doors = _pick_doors()
 	state.health = health
 	saved = state.duplicate(true)
 	save_file()
-	Debug.event("run", "room %d: %s, group %d, prize %s" % [state.number, id, state.foes, prize])
+	Debug.event("run", "room %d: %s, prize %s, %s" % [state.number, state.plan.blocks, state.prize,
+		"risky" if door.risky else "locked" if state.plan.locked else "open"])
 
 
 func _go(fade: bool) -> void:
 	active = true
-	GameState.start_room(Rooms.level_path(state.id), state.coins, fade)
+	GameState.start_room(Biomes.ALL[biome()].scene, state.coins, fade)
 
 
-func room() -> Dictionary:
-	return Rooms.ALL[state.id]
+func biome() -> int:
+	return (state.number - 1) / Biomes.rooms_in_biome()
 
 
-func is_last_room() -> bool:
-	return state.id == Rooms.FINAL
+## Of the room in its biome, from 0.
+func index() -> int:
+	return (state.number - 1) % Biomes.rooms_in_biome()
 
 
-func stage(number: int) -> int:
-	var found := 0
-	for i in STAGES.size():
-		if number >= STAGES[i]:
-			found = i
-	return found
+func is_finale() -> bool:
+	return index() == Biomes.ROOMS
 
 
-## One of the two hardest groups that already come.
-func _pick_foes(id: String) -> int:
-	var groups: Array = Rooms.ALL[id].get("foes", [])
-	var now := stage(state.number)
-	var fitting := range(groups.size()).filter(func(i: int): return groups[i][0] <= now)
-	return fitting.slice(-2).pick_random() if fitting else -1
+## For the top of the screen.
+func room_name() -> String:
+	return "%s  %s" % [Biomes.ALL[biome()].name, "Desafio final" if is_finale() else "%d/%d" % [index() + 1, Biomes.rooms_in_biome()]]
+
+
+func _make_plan(risky: bool) -> Dictionary:
+	if is_finale():
+		return {biome = biome(), is_finale = true, blocks = [], risky = false, locked = false, difficulty = 0, treasure = {}}
+	var blocks: Array = state.rooms[index()]
+	var hard := blocks.filter(func(id): return Biomes.ALL[biome()].blocks[id].has("treasure"))
+	var treasure := {}
+	if hard and (risky or randf() < TREASURE):
+		treasure = {block = hard.pick_random(), prize = _pick(TREASURE_ODDS)}
+	return {biome = biome(), is_finale = false, blocks = blocks, risky = risky, treasure = treasure,
+		locked = randf() < (LOCKED_RISKY if risky else LOCKED),
+		difficulty = mini(index(), 1) + int(risky)}
 
 
 func _pick_doors() -> Array:
-	var next: int = state.number + 1
-	if next > ROOMS:
+	if is_finale():
 		return []
-	if next == ROOMS:
-		return [{id = Rooms.FINAL, prize = ""}]
-	var ids := _pick_rooms(next)
-	var prizes := _pick_prizes(next)
-	return [{id = ids[0], prize = prizes[0]}, {id = ids[1], prize = prizes[1]}]
-
-
-## Two rooms that he hasn't been to, of different kinds, for that place in the run.
-func _pick_rooms(number: int) -> Array[String]:
-	var odds := {}
-	for id: String in Rooms.ALL:
-		var kind: Rooms.Kind = Rooms.ALL[id].kind
-		if id in state.used or Rooms.stage(id) > stage(number):
-			continue
-		# He begins with something to fight, and two rooms without a fight don't come in a row.
-		if kind == Rooms.Kind.MOVEMENT and (number == 1 or room().kind == kind):
-			continue
-		if not kind in odds:
-			odds[kind] = []
-		odds[kind].append(id)
-	var picked: Array[String] = []
-	while picked.size() < 2:
-		var kinds := {}
-		for kind: Rooms.Kind in odds:
-			if odds[kind]:
-				kinds[kind] = KIND_ODDS[kind]
-		var kind: Rooms.Kind = _pick(kinds)
-		picked.append(odds[kind].pick_random())
-		odds[kind].erase(picked[0])
-		if odds.keys().any(func(other): return other != kind and odds[other]):
-			odds.erase(kind)
-	return picked
-
-
-func _pick_prizes(number: int) -> Array:
+	if index() == Biomes.ROOMS - 1:
+		return [{prize = "", risky = false}]
 	var odds := PRIZE_ODDS.duplicate()
-	var first: String = "shop" if number in SHOP_ROOMS else _pick(odds)
-	odds.erase(first)
+	var prizes := []
+	if index() + 1 == SHOP_ROOM:
+		prizes.append("shop")
 	odds.erase("shop")
-	var both := [first, _pick(odds)]
-	both.shuffle()
-	return both
+	while prizes.size() < DOORS:
+		prizes.append(_pick(odds))
+		odds.erase(prizes[-1])
+	var doors := prizes.map(func(prize): return {prize = prize, risky = false})
+	doors.shuffle()
+	if randf() < RISKY_DOOR:
+		# A shop has nothing to double.
+		doors.filter(func(door): return door.prize != "shop").pick_random().risky = true
+	return doors
 
 
 ## A key, by its share of the total.
@@ -286,6 +274,12 @@ func load_file() -> void:
 		return
 	history.merge(cfg.get_value("run", "history", {}), true)
 	var run: Dictionary = cfg.get_value("run", "saved", {})
-	# A room that isn't there anymore, after an update: the run is lost.
-	var rooms: Array = [run.get("id", "")] + run.get("doors", []).map(func(door): return door.id)
-	saved = run if rooms.all(func(id): return id in Rooms.ALL) else {}
+	saved = run if _fits(run) else {}
+
+
+## False if an update took away something that the saved run needs: it is lost.
+func _fits(run: Dictionary) -> bool:
+	if not run.has_all(["number", "plan", "rooms", "doors", "prize"]) or run.number > Biomes.total_rooms():
+		return false
+	var blocks: Dictionary = Biomes.ALL[run.plan.biome].blocks
+	return run.rooms.all(func(ids): return ids.all(func(id): return blocks.has(id)))

@@ -6,7 +6,7 @@ extends Node2D
 ## when his death animation is over the level restarts, from the last
 ## checkpoint he touched. When he reaches the
 ## goal he celebrates and the "Level complete" screen opens.
-## In a run (autoload Run) the level is cut down to one of its rooms (run/room.gd), and both ends
+## In a run (autoload Run) the level is the scene of a biome, and run/room.gd builds the room in it, and both ends
 ## lead to run/run_panel.gd.
 
 ## Time to enjoy the confetti before the "Level complete" screen.
@@ -28,13 +28,11 @@ func _ready() -> void:
 	level = load(GameState.current_level_path()).instantiate()
 	level.name = "Level"
 	if Run.active:
-		Room.cut(level, Run.state.id)
+		Room.build(level, Run.state.plan)
 	add_child(level)
 	# Draw the level behind the knight and the overlays.
 	move_child(level, 0)
 	player.global_position = _start_position()
-	if Run.active and Run.room().get("mirrored", false):
-		player.animated_sprite.flip_h = true
 	level.apply_camera_limits(camera)
 	player.set_light(level.light)
 	camera.reset_smoothing()

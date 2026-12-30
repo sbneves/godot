@@ -125,9 +125,9 @@ func open_end(won: bool) -> void:
 	var run: Dictionary = Run.state
 	_open()
 	_clear()
-	_add_label("Você venceu!" if won else "Fim da partida", BOLD, 48, GOLD)
+	_add_label("Você venceu o Luar!" if won else "Fim da partida", BOLD, 48, GOLD)
 	var cleared: int = run.number if won else run.number - 1
-	_add_label("Salas vencidas: %d de %d%s" % [cleared, Run.ROOMS, "  (recorde!)" if is_best else ""], FONT, 24, Color.WHITE)
+	_add_label("Salas vencidas: %d de %d%s" % [cleared, Biomes.total_rooms(), "  (recorde!)" if is_best else ""], FONT, 24, Color.WHITE)
 	_add_label("Inimigos: %d     Moedas: %d     Tempo: %d:%02d" % [run.kills, run.coins, int(run.time) / 60, int(run.time) % 60], FONT, 24, Color.WHITE)
 	if run.upgrades:
 		var label := _add_label(", ".join(run.upgrades.map(func(id): return Upgrades.ALL[id].name)), FONT, 24, SOFT)

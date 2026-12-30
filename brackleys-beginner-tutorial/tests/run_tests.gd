@@ -32,7 +32,7 @@ const DEFAULT_TIMEOUT := 180
 
 var debug: Node
 var run: Node
-var rooms: GDScript  # run/rooms.gd
+var biomes: GDScript  # run/biomes.gd
 var game_state: Node  # autoload names are not in scope in a -s script
 var events: Array = []  # [category, message]
 var cursor := 0  # events before this index were already matched
@@ -49,7 +49,7 @@ func _run() -> void:
 	debug = root.get_node("Debug")
 	game_state = root.get_node("GameState")
 	run = root.get_node("Run")
-	rooms = load("res://run/rooms.gd")
+	biomes = load("res://run/biomes.gd")
 	debug.enabled = true
 	debug.echo = "--verbose-events" in OS.get_cmdline_user_args()
 	debug.logged.connect(_on_logged)
@@ -208,9 +208,13 @@ func _run() -> void:
 	await _scenario("level 5: late on the walls, he still gets through", _test_level_5.bind(20, false))
 	await _scenario("level 5: its pits have a way out, and its mechanics are needed", _test_level_5_falls)
 	await _scenario("level 4: slow taps climb its shafts, and its pits have a way out", _test_shafts)
-	await _scenario("roguelite: every room is closed and its enemies, prize and doors fit", _test_rooms)
-	await _scenario("roguelite: every room can be crossed with the wind", _test_room_routes)
-	await _scenario("roguelite: a run goes from room to room to the throne", _test_run_flow)
+	await _scenario("roguelite: every block fits, and the doors are the last thing", _test_blocks)
+	await _scenario("roguelite: quick wind is enough for the main way of every block", _test_block_ways)
+	await _scenario("roguelite: the optional ways pay and lead back", _test_block_extras)
+	await _scenario("roguelite: rooms of five blocks can be crossed", _test_dealt_rooms)
+	await _scenario("roguelite: the deals of blocks and the doors", _test_deals)
+	await _scenario("roguelite: the last block locks him in", _test_ambush)
+	await _scenario("roguelite: a run goes from room to room to the final challenge", _test_run_flow)
 	await _scenario("roguelite: leaving, going on and dying", _test_run_death)
 	await _scenario("roguelite: the shop", _test_run_shop)
 	await _scenario("roguelite: every upgrade has its effect", _test_upgrades)
@@ -5021,13 +5025,15 @@ class ScriptErrors extends Logger:
 
 # --- the roguelite (autoload Run, run/) ------------------------------------------
 
-## Goes to a room as if he had come through its door.
-func _go_to_room(id: String, group := 0, prize := "coins", number := 2) -> void:
+## Goes to a room made of these blocks. `plan` and `more` are put over its plan and the state of the run.
+func _go_to_room(blocks: Array, plan := {}, more := {}) -> void:
 	paused = false
 	run.start()
 	await _wait_event("scene", "game.tscn")
-	run.state.merge({number = number, id = id, foes = group, prize = prize,
-		doors = [{id = "capela", prize = "heart"}, {id = "ponte", prize = "shop"}]}, true)
+	run.state.merge({prize = "coins", doors = [{prize = "heart", risky = false}, {prize = "shop", risky = false}, {prize = "upgrade", risky = true}]}, true)
+	run.state.merge(more, true)
+	run.state.plan = {biome = 0, blocks = blocks, is_finale = false, risky = false, locked = false, difficulty = 0, treasure = {}}
+	run.state.plan.merge(plan, true)
 	run._go(false)
 	await _wait_event("scene", "game.tscn")
 	await _frames(20)
@@ -5037,7 +5043,7 @@ func _room() -> Node2D:
 	return _level().get_node("Room")
 
 
-## Until the last wave: all that come, killed at once.
+## Until nothing more comes, killed at once.
 func _kill_waves() -> void:
 	for i in 60 * 12:
 		for enemy in get_nodes_in_group("enemies"):
@@ -5048,9 +5054,9 @@ func _kill_waves() -> void:
 		await physics_frame
 
 
-## Puts him on the prize or in front of a door (1 or 2).
-func _stand_at(spot: int) -> void:
-	_player().global_position = rooms.exit_spots(run.state.id)[spot] - Vector2(0, 1)
+## Puts him on a place of the room (see Room.spots()).
+func _stand_at(key: String, index := 0) -> void:
+	_player().global_position = _room().spots(key)[index] - Vector2(0, 1)
 	_player().velocity = Vector2.ZERO
 
 
@@ -5069,100 +5075,179 @@ func _press_panel(what: String) -> void:
 	_check(false, "there is a button %s" % what)
 
 
-func _test_rooms() -> void:
-	for id: String in rooms.ALL:
-		var room: Dictionary = rooms.ALL[id]
-		var groups: Array = room.get("foes", [])
-		for group in maxi(groups.size(), 1):
-			await _go_to_room(id, group if groups else -1)
-			var player := _player()
-			var place := "%s/%d" % [id, group]
-			_check(player.is_on_floor() and absf(player.global_position.y - room.start[1] * 16.0) < 2.0, "%s: starts on the floor" % place)
-			var foes := get_nodes_in_group("enemies")
-			_check(foes.size() == (groups[group][1].size() if groups else 0), "%s: only its enemies (%d)" % [place, foes.size()])
-			for wave: Array in groups[group].slice(1) if groups else []:
-				for foe: Array in wave:
-					var at := Vector2(foe[1], foe[2]) * 16.0
-					var is_flying: bool = foe[0] == "w"
-					_check(_ray(at + Vector2(0, -18), at + Vector2(0, -2)).is_empty(), "%s: room for %s" % [place, foe])
-					_check(is_flying or not _ray(at + Vector2(0, -4), at + Vector2(0, 4)).is_empty(), "%s: floor under %s" % [place, foe])
-					_check(absf(foe[1] - room.start[0]) >= 6.0, "%s: %s isn't on top of him" % [place, foe])
-			if group > 0:
-				continue
-			for spot: Vector2 in rooms.exit_spots(id):
-				for side: float in [-10.0, 0.0, 10.0]:
-					var at := spot + Vector2(side, 0)
-					_check(_ray(at + Vector2(0, -40), at + Vector2(0, -2)).is_empty() and not _ray(at + Vector2(0, -4), at + Vector2(0, 4)).is_empty(),
-						"%s: a door fits at %s" % [id, spot / 16.0])
-				_check(spot.x > room.from * 16.0 + 8.0 and spot.x < room.to * 16.0 - 8.0, "%s: door inside" % id)
-			for end: Array in [[room.from, -1.0], [room.to, 1.0]]:
-				var y: float = room.start[1] * 16.0 - 200.0
-				_check(not _ray(Vector2(end[0] * 16.0 - end[1] * 2.0, y), Vector2(end[0] * 16.0 + end[1] * 8.0, y)).is_empty(), "%s: closed at %d" % [id, end[0]])
-			for coin: Node2D in _level().get_node("Coins").get_children():
-				_check(coin.position.x > room.from * 16.0 and coin.position.x < room.to * 16.0, "%s: coin inside" % id)
+func _block(id: String) -> Dictionary:
+	return biomes.ALL[0].blocks[id]
+
+
+## Every block on its own: its ends fit any other, what is in it stands on something, and nothing comes after the doors.
+func _test_blocks() -> void:
+	var up := Vector2(0, -40)
+	for id: String in biomes.deck(0):
+		await _go_to_room([id], {difficulty = 2})
+		var data := _block(id)
+		var piece: Dictionary = _room().pieces[1]
+		_check(_player().is_on_floor(), "%s: he starts on the floor" % id)
+		_check(data.ground[0][2] == 0 and data.ground[0][1] >= 3 and data.ground[-1][1] - data.ground[-1][0] >= 3, "%s: flat ends" % id)
+		var things := {coin = data.get("coins", []) + data.get("extra", []) + ([data.treasure] if data.has("treasure") else []),
+			foe = data.get("foes", []).map(func(foe): return foe.slice(1)), ambush = data.get("ambush", []).map(func(foe): return foe.slice(1))}
+		for kind: String in things:
+			for thing: Array in things[kind]:
+				var at: Vector2 = _room().place(piece, thing[0], thing[1])
+				_check(not _ray(at + Vector2(0, -3), at + Vector2(0, 4)).is_empty() and _ray(at + Vector2(0, -20), at + Vector2(0, -3)).is_empty(),
+					"%s: %s at %s stands on something" % [id, kind, thing])
+				if kind != "coin":
+					_check(thing[0] >= 6.0, "%s: %s at %s is seen before he gets there" % [id, kind, thing])
+		_check(data.has("coins"), "%s: a coin on the main way" % id)
+		_check(get_nodes_in_group("enemies").size() == data.get("foes", []).size(), "%s: its enemies" % id)
+		_check(_level().get_node("Room").get_children().filter(func(node): return node.scene_file_path.ends_with("coin.tscn")).size() == things.coin.size(), "%s: its coins" % id)
+		# The doors are the last thing: past them, only the wall.
+		var doors: Array = _room().spots("doors")
+		for thing: Node2D in get_nodes_in_group("enemies") + get_nodes_in_group("coins"):
+			_check(thing.global_position.x < _room().spots("prize")[0].x - 32.0, "%s: %s is before the prize and the doors" % [id, thing.name])
+		_check(_room().spots("prize")[0].x < doors[0].x, "the prize is before the doors")
+		_check(not _ray(doors[-1] + Vector2(0, -10), doors[-1] + Vector2(80, -10)).is_empty() and not _ray(doors[-1] + Vector2(0, -190), doors[-1] + Vector2(80, -190)).is_empty(), "only rock after the doors")
+		for spot: Vector2 in doors:
+			_check(_ray(spot + up, spot + Vector2(0, -2)).is_empty() and not _ray(spot + Vector2(0, -4), spot + Vector2(0, 4)).is_empty(), "a door fits")
 	await _back_to_test_level()
 
 
-## From where he arrives to the last door, without enemies: nothing in the way but what the wind gets over.
-func _test_room_routes() -> void:
-	for id: String in rooms.ALL:
-		await _go_to_room(id, 0 if rooms.ALL[id].has("foes") else -1)
+## What to do in each block, in its tiles: walk to, hop with quick wind to, or leap with charged wind to.
+const MAIN_WAYS := {
+	degraus = [], baixada = [], tres = [], muro = [], costas = [], aqueduto = [],
+	capela = [["walk", 5], ["hop", 5], ["walk", 17.4], ["hop", 23]],
+	ponte = [["walk", 4.4], ["hop", 9], ["walk", 14.4], ["hop", 20.5], ["walk", 24.4], ["hop", 32]],
+	torre = [["walk", 20.6], ["hop", 17], ["walk", 15.6], ["hop", 14.2], ["walk", 14.5], ["hop", 18]],
+	plataforma = [["walk", 26.4], ["hop", 31]],
+	fosso = [["walk", 8.4], ["hop", 13], ["walk", 17.4], ["hop", 21]],
+	atalho = [["walk", 3], ["hop", 3], ["hop", 3], ["walk", 5.5], ["hop", 8.5]],
+	poco = [["walk", 7.4], ["hop", 13]],
+	barranco = [["walk", 6.4], ["hop", 10.5], ["walk", 14.6], ["hop", 17]],
+	jazigo = [["walk", 4], ["hop", 7.5], ["walk", 10.4], ["hop", 16]],
+}
+const OPTIONAL_WAYS := {
+	capela = [], plataforma = [], barranco = [],
+	ponte = [["walk", 20]],
+	atalho = [["walk", 7.4], ["hop", 12], ["walk", 15.4], ["hop", 20], ["walk", 23.4], ["hop", 28]],
+	poco = [["walk", 10], ["walk", 13.4], ["hop", 18], ["walk", 21.4], ["walk", 17.6], ["hop", 13], ["walk", 10], ["leap", 13]],
+	muro = [["walk", 12.4], ["leap", 15], ["walk", 18.6], ["walk", 14.4]],
+	costas = [["walk", 8.8], ["leap", 6], ["walk", 1.6]],
+	aqueduto = [["walk", 8.4], ["hop", 12], ["walk", 15.4], ["hop", 21], ["walk", 24.4], ["hop", 30], ["walk", 33.6]],
+	jazigo = [["walk", 4], ["hop", 7.5], ["walk", 13], ["walk", 6.8], ["walk", 19], ["walk", 13], ["leap", 16.5]],
+}
+
+
+func _follow(way: Array, block := 0, to_doors := true) -> void:
+	var from: float = _room().pieces[1 + block].x
+	for step: Array in way:
+		match step[0]:
+			"walk": await _bot_walk(from + step[1])
+			"hop": await _bot_hop(true, (from + step[1]) * 16.0)
+			"leap": await _bot_leap_to((from + step[1]) * 16.0)
+	if to_doors:
+		await _bot_walk(_room().spots("doors")[2].x / 16.0)
+
+
+## Whole rooms, as they are dealt: he gets from the first block to the doors.
+func _test_dealt_rooms() -> void:
+	for ids: Array in biomes.deal(0):
+		await _go_to_room(ids)
 		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
-		var spots: Array = rooms.exit_spots(id)
-		var health: int = _player().health
-		match id:
-			"nave":
-				await _bot_walk(32.5)
-				await _bot_leap(-1.0)
-				await _bot_land()
-			"capela_fechada":
-				await _bot_walk(157.5)
-				await _bot_leap(1.0)
-				await _bot_land()
-			"campo":
-				await _bot_walk(111.4)
-				await _bot_leap(1.0)
-				await _bot_land()
-			"quintal":
-				await _bot_walk(40.5)
-				await _bot_kick(-1.0)
-				await _bot_walk(53.4)
-				await _bot_leap(1.0)
-				await _bot_land()
-			"torre":
-				for hop: Array in [[126.5, 123.0], [121.6, 120.2], [120.5, 124.0]]:
-					await _bot_walk(hop[0])
-					await _bot_hop(true, hop[1] * 16.0)
-			"sino":
-				await _bot_walk(111.0)
-				await _bot_leap(0.0)
-				await _bot_land()
-				await _bot_walk(114.0)
-				await _bot_leap(1.0)
-				await _bot_land()
-			"moinho":
-				await _bot_walk(103.5)
-				await _bot_kick(1.0)
-				await _bot_walk(96.5)
-				await _bot_kick(-1.0)
-			"escalada":
-				await _bot_walk(55.5)
-				await _bot_climb()
-			"abismo":
-				await _bot_walk(157.0)
-				await _bot_leap(1.0)
-				await _frames(29)
-				_player().get_node("WindCaster").press()
-				_player().get_node("WindCaster").release(Vector2.ZERO)
-				await _bot_land()
-				await _bot_walk(170.2)
-				await _bot_jump(true)
-				_bot_move(1.0)
-				await _bot_land()
-		await _bot_walk(spots[2].x / 16.0)
-		_check(absf(_player().global_position.y - spots[2].y) < 3.0 and absf(_player().global_position.x - spots[2].x) < 14.0,
-			"%s: gets to the last door (%s)" % [id, _tile()])
-		_check(_player().health == health, "%s: unhurt" % id)
+		for i in ids.size():
+			await _bot_walk(_room().pieces[1 + i].x + 1.0)
+			await _follow(MAIN_WAYS[ids[i]], i, i == ids.size() - 1)
+		_check(_player().global_position.distance_to(_room().spots("doors")[2]) < 16.0 and _player().health == 5, "%s: gets to the last door unhurt (%s)" % [ids, _tile()])
+	await _back_to_test_level()
+
+
+## The main way of every block takes nothing but quick wind, and hurts nobody.
+func _test_block_ways() -> void:
+	_check(biomes.deck(0).all(func(id): return MAIN_WAYS.has(id)), "a way through every block")
+	for id: String in MAIN_WAYS:
+		await _go_to_room([id])
+		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+		await _follow(MAIN_WAYS[id])
+		_check(_player().global_position.distance_to(_room().spots("doors")[2]) < 16.0, "%s: gets to the last door (%s)" % [id, _tile()])
+		_check(_player().health == 5, "%s: unhurt" % id)
+	await _back_to_test_level()
+
+
+## The optional ways can be done, give all that they promise, and come back to the main one.
+func _test_block_extras() -> void:
+	_check(biomes.deck(0).filter(func(id): return _block(id).has("extra")).size() == OPTIONAL_WAYS.size(), "a try at every optional way")
+	for id: String in OPTIONAL_WAYS:
+		var data := _block(id)
+		_check(data.extra.size() + int(data.has("treasure")) * 3 >= 3 * data.coins.size(), "%s: the risk pays about 3 times more" % id)
+		await _go_to_room([id], {treasure = {block = id, prize = "heart"}} if data.has("treasure") else {})
+		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+		_player().take_damage(2)
+		await _frames(140)
+		_player().health = 3
+		var coins: int = game_state.score
+		await _follow(OPTIONAL_WAYS[id])
+		_check(game_state.score - coins >= data.extra.size(), "%s: %d of the %d coins" % [id, game_state.score - coins, data.extra.size()])
+		_check(_player().health == (5 if data.has("treasure") else 3), "%s: its treasure, and no harm (health %d)" % [id, _player().health])
+		_check(_player().global_position.distance_to(_room().spots("doors")[2]) < 16.0, "%s: and to the last door (%s)" % [id, _tile()])
+	await _back_to_test_level()
+
+
+## Hundreds of deals: every rule of the rooms holds.
+func _test_deals() -> void:
+	var firsts := {}
+	for i in 200:
+		var deal: Array = biomes.deal(0)
+		var all: Array = deal[0] + deal[1] + deal[2]
+		firsts[deal[0][0]] = true
+		_check(all.size() == 15 and all.all(func(id): return all.count(id) == 1), "15 blocks, none twice")
+		for index in 3:
+			_check(deal[index].size() == 5 and biomes.is_good_room(0, deal[index], index), "a good room")
+	_check(firsts.size() > 5, "the runs are different (%d)" % firsts.size())
+	var kinds := {}
+	var locked := [0, 0]
+	run.start()
+	await _wait_event("scene", "game.tscn")
+	for i in 300:
+		run.state.number = 1 + i % 2
+		var doors: Array = run._pick_doors()
+		var risky := doors.filter(func(door): return door.risky).size()
+		kinds[risky] = kinds.get(risky, 0) + 1
+		_check(doors.size() == 3 and doors.all(func(door): return doors.filter(func(other): return other.prize == door.prize).size() == 1), "3 doors, 3 prizes")
+		_check(run.state.number == 1 or doors.any(func(door): return door.prize == "shop" and not door.risky), "a shop on the way to the third room")
+		locked[0] += int(run._make_plan(false).locked)
+		locked[1] += int(run._make_plan(true).locked)
+	_check(kinds.size() == 2 and kinds.has(0) and kinds.has(1), "3 normal ones, or 2 and a risky one %s" % kinds)
+	_check(locked[0] > 30 and locked[0] < 150 and locked[1] > 210 and locked[1] < 300, "the risky ones lock more often %s" % [locked])
+	await _back_to_test_level()
+
+
+## The last block closes on both sides once he is in, and only then its enemies come.
+func _test_ambush() -> void:
+	for id: String in biomes.deck(0).filter(func(id): return _block(id).has("ambush")):
+		await _go_to_room(["degraus", id], {locked = true, risky = true, difficulty = 2})
+		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+		await process_frame
+		var room := _room()
+		var trap: Dictionary = room.trap()
+		var gates: Array = room._gates
+		_check(trap.id == id and gates.size() == 2 and not room.is_clear, "%s: the last block has the gates" % id)
+		_player().global_position = room.place(trap, 0.5, 0) - Vector2(0, 1)
+		await _frames(30)
+		_check(not room.is_locked and get_nodes_in_group("enemies").is_empty(), "%s: nobody before he goes in" % id)
+		_player().global_position = room.place(trap, 4.0 if id != "tres" else 3.8, 0) - Vector2(0, 1)
+		await _frames(5)
+		_check(room.is_locked and get_nodes_in_group("enemies").is_empty(), "%s: it closes first" % id)
+		await _wait_until(func(): return get_nodes_in_group("enemies").size() == _block(id).ambush.size(), 300)
+		_check(get_nodes_in_group("enemies").size() == _block(id).ambush.size(), "%s: all of them come" % id)
+		await _frames(30)
+		for side in 2:
+			var at: Vector2 = gates[side].global_position
+			_check(not _ray(at + Vector2(-30, -10), at + Vector2(30, -10)).is_empty() and not _ray(at + Vector2(-30, -300), at + Vector2(30, -300)).is_empty(), "%s: closed at the end %d" % [id, side])
+		_check(room._prize.is_locked, "%s: the prize waits" % id)
+		await _kill_waves()
+		await _frames(60)
+		_check(room.is_clear and not room._prize.is_locked, "%s: open again" % id)
+		for gate: Node2D in gates:
+			var at := gate.global_position
+			_check(_ray(at + Vector2(-14, -10), at + Vector2(14, -10)).is_empty(), "%s: the bars are gone" % id)
 	await _back_to_test_level()
 
 
@@ -5174,34 +5259,29 @@ func _test_run_flow() -> void:
 	await _frames(5)
 	_check(run.history.runs == runs + 1 and run.state.number == 1, "a new run")
 	_check(run.state.prize == "upgrade", "an upgrade first")
-	var seen: Array[String] = []
-	for number in range(1, run.ROOMS):
+	var seen := []
+	for number in range(1, biomes.total_rooms()):
 		var state: Dictionary = run.state
-		_check(state.number == number and not state.id in seen, "room %d is new (%s)" % [number, state.id])
-		seen.append(state.id)
-		_check(rooms.stage(state.id) <= run.stage(number), "%s isn't too early" % state.id)
-		_check(state.doors.size() == (1 if number == run.ROOMS - 1 else 2), "doors in room %d" % number)
-		if state.doors.size() == 2:
-			_check(state.doors[0].id != state.doors[1].id and state.doors[0].prize != state.doors[1].prize, "a real choice")
-			if number + 1 in run.SHOP_ROOMS:
-				_check(state.doors.any(func(door): return door.prize == "shop"), "a shop behind a door of room %d" % number)
-		var fight: bool = run.room().kind == 0
-		if fight:
-			_stand_at(0)
+		var last: bool = number == biomes.total_rooms() - 1
+		_check(state.number == number and state.plan.blocks.size() == 5 and not state.plan.blocks.any(func(id): return id in seen), "room %d has 5 new blocks" % number)
+		seen += state.plan.blocks
+		_check(_room().pieces.size() == 7 and _room()._doors.size() == (1 if last else 3), "the doors of room %d" % number)
+		if state.plan.locked:
+			_stand_at("prize")
 			await _frames(10)
-			_check(not _room()._prize._taken, "the prize is locked during the fight")
-			var coins: int = game_state.score
+			_check(not _room()._prize._taken, "the prize is locked until the ambush is over")
+			_player().global_position = _room().place(_room().trap(), 4.0, 0) - Vector2(0, 1)
+			await _frames(4)
 			await _kill_waves()
-			_check(game_state.score > coins, "kills give coins")
+		else:
+			_check(_room().is_clear, "an open room can be run through")
 		get_nodes_in_group("enemies").map(func(enemy): enemy.queue_free())
-		var coins_before: int = game_state.score
-		_stand_at(1)
+		_stand_at("doors", 0)
 		await _frames(70)
 		_check(run.state.number == number, "the doors open after the prize")
-		for i in 12:  # A bone still in the air may have thrown him off.
-			if not _room()._prize._taken:
-				_stand_at(0)
-				await _frames(10)
+		var coins: int = game_state.score
+		_stand_at("prize")
+		await _frames(10)
 		match state.prize:
 			"upgrade":
 				_check(paused, "the choice pauses the game")
@@ -5209,37 +5289,41 @@ func _test_run_flow() -> void:
 			"shop":
 				await _press_panel("Sair")
 			"coins":
-				_check(game_state.score >= coins_before + run.COINS_PRIZE, "coins")
+				_check(game_state.score >= coins + run.COINS_PRIZE, "coins")
+		if state.plan.risky:
+			_check(game_state.score >= coins + run.RISKY_COINS, "more coins for the risk")
 		await _frames(3)
 		_check(not paused, "back to the room")
 		var health: int = _player().health
 		var wallet: int = game_state.score
-		_stand_at(2 if state.doors.size() == 2 else 1)
-		var next: String = state.doors[-1].id
+		_stand_at("doors", 1)
+		var door: Dictionary = state.doors[0 if last else 1]
 		_check(await _wait_event("scene", "game.tscn", 300), "through the door")
 		await _frames(5)
-		_check(run.state.id == next, "to the room of that door")
+		_check(run.state.prize == door.prize and run.state.plan.risky == door.risky, "to the room of that door")
 		_check(_player().health == health and game_state.score >= wallet, "with the same health and coins")
 		await _wait_until(func(): return not root.get_node("Transition")._busy)
-	_check(run.state.id == rooms.FINAL, "the throne at the end")
+	_check(run.is_finale() and _room().pieces.size() == 1, "the final challenge at the end")
 	_check(run.state.upgrades.size() > 0, "upgrades kept")
+	var kills: int = run.state.kills
 	await _kill_waves()
 	await _frames(3)
+	_check(run.state.kills - kills == 8, "8 enemies in waves (%d)" % (run.state.kills - kills))
 	var goals := _room().get_children().filter(func(node): return node.scene_file_path.ends_with("goal.tscn"))
 	_check(goals.size() == 1, "the flag comes")
-	_stand_at(1)
+	_stand_at("goal")
 	_check(await _wait_until(func(): return _panel().visible, 300), "the end screen")
-	_check(not run.active and run.history.best == run.ROOMS and not run.can_resume(), "won, and nothing left to go on with")
+	_check(not run.active and run.history.best == biomes.total_rooms() and not run.can_resume(), "won, and nothing left to go on with")
 	await _press_panel("Menu")
 	await _wait_event("scene", "main_menu.tscn")
 	await _back_to_test_level()
 
 
 func _test_run_death() -> void:
-	await _go_to_room("capela", 0, "upgrade", 3)
+	await _go_to_room(["capela"])
 	run.add_upgrade("gale")
 	run.state.coins = 7
-	run._arrive("nave", "coins")
+	run._arrive({prize = "coins", risky = true})
 	run._go(false)
 	await _wait_event("scene", "game.tscn")
 	await _frames(5)
@@ -5252,8 +5336,11 @@ func _test_run_death() -> void:
 	button.pressed.emit()
 	await _wait_event("scene", "game.tscn")
 	await _frames(5)
-	_check(run.state.id == "nave" and run.state.doors == saved.doors and run.has("gale"), "the run goes on in its room")
+	_check(run.state.plan == saved.plan and run.state.doors == saved.doors and run.has("gale"), "the run goes on in its room")
 	_check(game_state.score == 7 and _player().health == 5, "with the coins and health he came in with")
+	_check(run._fits(saved), "a good save")
+	saved.rooms[0][0] = "gone"
+	_check(not run._fits(saved) and not run._fits({number = 3, id = "capela"}), "a save with what isn't there anymore")
 	_check(not current_scene.get_node("PauseMenu").get_node("%RestartButton").visible, "no restart in a run")
 	_player().take_damage(99)
 	_check(await _wait_until(func(): return _panel().visible, 400), "death ends the run")
@@ -5270,11 +5357,11 @@ func _test_run_death() -> void:
 
 
 func _test_run_shop() -> void:
-	await _go_to_room("ponte", -1, "shop")
+	await _go_to_room(["ponte"], {}, {prize = "shop"})
 	game_state.add_coins(60 - game_state.score)
 	_player().take_damage(3)
 	await _frames(140)
-	_stand_at(0)
+	_stand_at("prize")
 	await _frames(4)
 	var offers: Array = _panel()._offers.duplicate()
 	await _press_panel("heal")
@@ -5289,9 +5376,9 @@ func _test_run_shop() -> void:
 	await _back_to_test_level()
 
 
-## Each upgrade does what it says, in the battlefield.
+## Each upgrade does what it says, in the yard of the castle.
 func _test_upgrades() -> void:
-	await _go_to_room("campo", 0)
+	await _go_to_room([], {is_finale = true})
 	get_nodes_in_group("enemies").map(func(enemy): enemy.free())
 	var player := _player()
 	var fire: Node2D = player.get_node("FireCaster")
@@ -5315,10 +5402,10 @@ func _test_upgrades() -> void:
 	await _wait_until(func(): return not player.is_invulnerable() and player.can_act(), 300)
 
 	# Fire: two shots, and flames on the ground.
-	player.global_position = Vector2(120 * 16, 15)
+	player.global_position = Vector2(21 * 16, 31)
 	await _frames(20)
 	run.add_upgrade("twin_fire")
-	var slime := _add_slime(Vector2(125 * 16, 16))
+	var slime := _add_slime(Vector2(26 * 16, 32))
 	slime.max_health = 9
 	slime.health = 9
 	fire.cast(Vector2.RIGHT)
@@ -5332,8 +5419,8 @@ func _test_upgrades() -> void:
 
 	# Wind takes the fire to the others.
 	run.state.upgrades = ["wildfire"]
-	var burning := _add_slime(Vector2(122 * 16, 16))
-	var near := _add_slime(Vector2(124.5 * 16, 16))
+	var burning := _add_slime(Vector2(23 * 16, 32))
+	var near := _add_slime(Vector2(25.5 * 16, 32))
 	fire.cast(Vector2.RIGHT)
 	await _frames(30)
 	_check(burning.health == 2 and near.health == 3, "only the first is hit")
@@ -5345,8 +5432,8 @@ func _test_upgrades() -> void:
 
 	# Slams that shake those around.
 	run.state.upgrades = ["impact"]
-	var thrown := _add_slime(Vector2(135 * 16, 16))
-	var bystander := _add_slime(Vector2(134 * 16, 16))
+	var thrown := _add_slime(Vector2(41 * 16, 32))
+	var bystander := _add_slime(Vector2(40 * 16, 32))
 	thrown.max_health = 9
 	thrown.health = 9
 	thrown.take_hit(0, player, Vector2(300, -60))
@@ -5358,8 +5445,8 @@ func _test_upgrades() -> void:
 
 	# Landing from high up.
 	run.state.upgrades = ["landing"]
-	var below := _add_slime(Vector2(122 * 16, 16))
-	player.global_position = Vector2(120 * 16, 16 - 90)
+	var below := _add_slime(Vector2(23 * 16, 32))
+	player.global_position = Vector2(21 * 16, 32 - 90)
 	player.velocity = Vector2.ZERO
 	await _frames(5)
 	await _wait_until(func(): return player.is_on_floor())
@@ -5372,7 +5459,7 @@ func _test_upgrades() -> void:
 		run.state.upgrades = upgrades
 		await _frames(5)
 		await _wait_until(func(): return player.is_on_floor())
-		player.global_position = Vector2(120 * 16, 16 - 100)
+		player.global_position = Vector2(21 * 16, 32 - 100)
 		player.velocity = Vector2.ZERO
 		await _frames(20)
 		var pushes := 0
@@ -5608,6 +5695,26 @@ func _bot_charge(gap := false) -> Dictionary:
 			break
 		await physics_frame
 	return landing
+
+
+## A full charge at the ground, steered to `x` until he lands.
+func _bot_leap_to(x: float) -> void:
+	var player := _player()
+	_bot_move(0.0)
+	await _frames(12)
+	player.get_node("WindCaster").press()
+	await _frames(90)
+	player.get_node("WindCaster").release(Vector2.ZERO)
+	await _wait_until(func(): return not player.is_on_floor(), 20)
+	# Straight up first: he may be under the edge of where he goes.
+	for i in 180:
+		var dx := x - player.global_position.x
+		_bot_move(signf(dx) if absf(dx) > 3.0 and i > 14 else 0.0)
+		await physics_frame
+		if player.is_on_floor():
+			break
+	_bot_move(0.0)
+	await _frames(4)
 
 
 ## A jump, or quick wind at the ground, steered to `x` until he lands.

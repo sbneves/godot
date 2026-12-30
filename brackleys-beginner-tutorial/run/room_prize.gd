@@ -1,7 +1,7 @@
 class_name RoomPrize
 extends Node2D
-## What the room gives (Run.PRIZES), floating before the doors. Pale until the room is clear; then touching it
-## gives coins or health, or opens the choice of an upgrade or the shop (run_panel.gd). Provisional drawing.
+## What the room gives (Run.PRIZES), floating before the doors; also the treasure of an optional way, somewhere in
+## the room. Pale until the room is clear; then touching it gives coins or health, or opens the choice of an upgrade or the shop (run_panel.gd). Provisional drawing.
 
 signal taken
 
@@ -10,6 +10,8 @@ const LOCKED_ALPHA := 0.35
 const SOUND := preload("res://assets/sounds/power_up.wav")
 
 var kind := "upgrade"
+## Coins besides the prize.
+var is_risky := false
 var is_locked := true
 var _taken := false
 var _age := 0.0
@@ -46,10 +48,12 @@ func _take(player: Player) -> void:
 	sound.volume_db = -6.0
 	add_child(sound)
 	sound.play()
+	if is_risky:
+		Run.earn(Run.RISKY_COINS)
 	match kind:
 		"coins":
 			Run.earn(Run.COINS_PRIZE)
-			get_tree().call_group("run_hud", "announce", "+%d moedas" % Run.COINS_PRIZE)
+			get_tree().call_group("run_hud", "announce", "+%d moedas" % (Run.COINS_PRIZE + (Run.RISKY_COINS if is_risky else 0)))
 		"heart":
 			player.heal(Run.HEART_PRIZE)
 			get_tree().call_group("run_hud", "announce", "+%d de vida" % Run.HEART_PRIZE)
@@ -92,7 +96,7 @@ static func draw_icon(on: CanvasItem, what: String, at: Vector2) -> void:
 			for row in 5:
 				on.draw_rect(Rect2(at + Vector2(-1 - row, -6 + row), Vector2(2 + 2 * row, 1)), gold)
 			on.draw_rect(Rect2(at + Vector2(-2, -1), Vector2(4, 7)), gold)
-		_:  # the last room: a crown
+		_:  # the final challenge: a crown
 			var gold := Color(1.0, 0.85, 0.35)
 			on.draw_rect(Rect2(at + Vector2(-6, 1), Vector2(12, 4)), gold)
 			for x: float in [-6, -1, 4]:

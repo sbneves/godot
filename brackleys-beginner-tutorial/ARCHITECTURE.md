@@ -65,11 +65,14 @@ player/      o cavaleiro (hoje desenhado como um personagem encapuzado)
   spell_blast.gd   a explosão do fogo (só o visual): toca os quadros de assets/sprites/fire_burst.png
   wind_cone.gd, wind_splash.gd   o cone do vento e o ar que se espalha no chão ou na parede (só o visual)
 ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
-run/         protótipo roguelite: salas recortadas das fases
-  rooms.gd         Rooms: a lista de salas (trecho da fase, inimigos, entrada e saída)
+run/         protótipo roguelite: salas feitas de blocos sorteados
+  biomes.gd        Biomes: a lista de biomas e o sorteio dos blocos das salas
+  blocks_*.gd      os blocos de cada bioma (gerados por tools/scenery/*_blocks.py)
+  moonlight.tscn   o fundo e a luz do Luar, sem chão: a sala o põe
   upgrades.gd      Upgrades: a lista de upgrades e todos os números deles
-  room.gd          Room: recorta a fase, fecha as pontas, cria inimigos, prêmio e portas
+  room.gd          Room: emenda os blocos, cria inimigos, prêmio e portas, tranca o último bloco
   room_prize.gd, room_door.gd   o prêmio e a porta (desenhos provisórios)
+  room_gate.gd     as grades que trancam o último bloco
   run_hud.gd, run_panel.gd      moedas e número da sala; telas de upgrade, loja e fim
   embers.gd        Embers: as chamas no chão do upgrade "Brasa viva"
 tests/       testes headless (fora da exportação)
@@ -117,19 +120,19 @@ tests/       testes headless (fora da exportação)
   perguntam `player.can_act()` antes de agir.
 
 - **Partida (roguelite)**: `Run` escolhe a sala e chama `GameState.start_room()`,
-  que carrega a fase de onde ela vem. Antes de a fase entrar na árvore, o
-  `game.gd` chama `Room.cut()`, que tira o que está fora do trecho. Upgrades são
+  que carrega a cena do bioma. Antes de ela entrar na árvore, o `game.gd`
+  chama `Room.build()`, que monta a sala com os blocos de `Run.state.plan`. Upgrades são
   perguntas `Run.has(&"id")` no lugar onde agem. Fora de uma partida
   `Run.has()` é falso, então as fases não mudam, a não ser que o upgrade esteja
   ligado na aba Upgrades do menu Developer.
 
 ## Receitas
 
-### Nova sala do roguelite
-Uma linha em `Rooms.ALL` (`run/rooms.gd`): fase, colunas `from` e `to`, tipo,
-nome, entrada (`start`), saída (`exit`) e, se tiver luta, os grupos de inimigos
-em ondas. Precisa caber entre duas paredes e poder ser atravessada só com o
-vento. Os testes "roguelite: every room..." conferem.
+### Novo bloco do roguelite
+Uma entrada em `BLOCKS` de `tools/scenery/moonlight_blocks.py` e a função que
+desenha as ruínas dele; rode o script. O bloco começa na altura 0 e tem pelo
+menos 3 tiles planos em cada ponta. Ponha o roteiro do robô em `MAIN_WAYS` (e
+`OPTIONAL_WAYS`) e rode os testes "roguelite: ...".
 
 ### Novo upgrade
 Uma linha em `Upgrades.ALL` e os números logo abaixo dela; o efeito fica onde a

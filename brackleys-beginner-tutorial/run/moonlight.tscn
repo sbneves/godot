@@ -1,0 +1,64 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://levels/level.gd" id="level"]
+[ext_resource type="Script" path="res://levels/backdrop.gd" id="backdrop"]
+[ext_resource type="Script" path="res://levels/level_light.gd" id="light"]
+[ext_resource type="TileSet" path="res://levels/world_tiles.tres" id="tiles"]
+[ext_resource type="Texture2D" path="res://assets/scenery/moonlight/sky.png" id="sky"]
+[ext_resource type="Texture2D" path="res://assets/scenery/moonlight/far.png" id="far"]
+[ext_resource type="Texture2D" path="res://assets/scenery/moonlight/mid.png" id="mid"]
+[ext_resource type="Texture2D" path="res://assets/scenery/moonlight/near.png" id="near"]
+[ext_resource type="Texture2D" path="res://assets/scenery/moonlight/platform.png" id="platform"]
+[ext_resource type="PackedScene" path="res://objects/killzone.tscn" id="killzone"]
+
+[sub_resource type="Resource" id="Moonlight"]
+script = ExtResource("light")
+shades = PackedColorArray(0.012, 0.024, 0.031, 1, 0.043, 0.102, 0.133, 1, 0.102, 0.212, 0.243, 1, 0.235, 0.384, 0.392, 1, 0.525, 0.671, 0.627, 1, 0.902, 0.937, 0.839, 1)
+shade_amount = 0.45
+brightness = 0.95
+moon_color = Color(0.776, 0.863, 0.769, 1)
+moon_strength = 0.75
+
+[sub_resource type="WorldBoundaryShape2D" id="Bottom"]
+
+[node name="Moonlight" type="Node2D"]
+script = ExtResource("level")
+light = SubResource("Moonlight")
+platform_skin = ExtResource("platform")
+
+[node name="Background" type="Node2D" parent="."]
+editor_description = "The night, in strips that loop sideways and move slower the farther they are. All the pictures come from tools/scenery/moonlight.py."
+
+[node name="Sky" type="Sprite2D" parent="Background"]
+texture = ExtResource("sky")
+script = ExtResource("backdrop")
+scroll = Vector2(0.02, 0)
+is_sky = true
+
+[node name="Far" type="Sprite2D" parent="Background"]
+texture = ExtResource("far")
+script = ExtResource("backdrop")
+scroll = Vector2(0.1, 0.04)
+
+[node name="Mid" type="Sprite2D" parent="Background"]
+texture = ExtResource("mid")
+script = ExtResource("backdrop")
+scroll = Vector2(0.25, 0.1)
+
+[node name="Near" type="Sprite2D" parent="Background"]
+texture = ExtResource("near")
+script = ExtResource("backdrop")
+scroll = Vector2(0.55, 0.3)
+
+[node name="Ground" type="TileMapLayer" parent="."]
+editor_description = "Only the collision. Filled by run/room.gd with the blocks of the room."
+visible = false
+tile_set = ExtResource("tiles")
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
+
+[node name="Killzone" parent="." instance=ExtResource("killzone")]
+position = Vector2(0, 700)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Killzone"]
+shape = SubResource("Bottom")

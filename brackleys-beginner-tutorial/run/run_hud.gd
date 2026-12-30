@@ -36,7 +36,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	if Run.active:
-		announce("%d/%d  %s" % [Run.state.number, Run.ROOMS, Run.room().name])
+		announce(Run.room_name())
 
 
 func _layout() -> void:
@@ -76,7 +76,7 @@ func _draw_bar() -> void:
 	var y := 0.0
 	if Run.active:
 		_bar.draw_texture_rect_region(preload("res://assets/sprites/coin.png"), Rect2(0, 0, COIN, COIN), Rect2(0, 0, 16, 16))
-		var text := "%d     Sala %d/%d" % [GameState.score, Run.state.number, Run.ROOMS]
+		var text := "%d     %s" % [GameState.score, Run.room_name()]
 		_bar.draw_string_outline(FONT, Vector2(COIN + 8.0, 33.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 8, Color.BLACK)
 		_bar.draw_string(FONT, Vector2(COIN + 8.0, 33.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
 		y = COIN + 16.0
