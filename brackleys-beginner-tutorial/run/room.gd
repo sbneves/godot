@@ -128,6 +128,9 @@ func _fill(ground: TileMapLayer, from: int, to: int, top: int, bottom: int) -> v
 
 func _ready() -> void:
 	add_to_group("room")
+	var last: Dictionary = pieces[-1]
+	_add_end(0.0, Vector2.RIGHT)
+	_add_end((last.x + last.data.width) * TILE, Vector2.LEFT)
 	for piece in pieces:
 		_furnish(piece)
 	if _plan.is_finale:
@@ -185,6 +188,18 @@ func _furnish(piece: Dictionary) -> void:
 	for foe: Array in data.get("foes", []):
 		if foe[3] <= _plan.difficulty:
 			_put_foe(foe, place(piece, foe[1], foe[2]), false)
+
+
+## Nobody gets out of the room over the rock at its ends.
+func _add_end(x: float, inwards: Vector2) -> void:
+	var end := StaticBody2D.new()
+	var line := WorldBoundaryShape2D.new()
+	line.normal = inwards
+	var shape := CollisionShape2D.new()
+	shape.shape = line
+	end.position.x = x
+	end.add_child(shape)
+	add_child(end)
 
 
 func _put(scene: PackedScene, at: Vector2) -> Node2D:
