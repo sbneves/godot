@@ -3,10 +3,10 @@ extends Spell
 ## Fire: hurts every enemy in the burst. The knight isn't affected by his own fire,
 ## unless `self_damage` is set.
 
-## Damage to enemies: `damage` on a quick cast, one more for each part of the
-## charge, up to `charged_damage` when full.
-@export var damage := 1
-@export var charged_damage := 3
+## Damage to enemies: `damage` on a quick cast, half a point more for each
+## part of the charge, up to `charged_damage` when full.
+@export var damage := 0.5
+@export var charged_damage := 1.5
 ## How much stronger a full charge is felt by the enemies. The fire barely moves them, only
 ## its killing blow throws them: gaining room is up to the wind (Enemy.take_light_hit()).
 @export var charged_knockback := 1.6
@@ -23,13 +23,14 @@ extends Spell
 @export var max_charges := 3
 @export var hits_per_charge := 4
 
+const DAMAGE_STEP := 0.5
 const OUTER := Color(1.0, 0.3, 0.08)
 const MIDDLE := Color(1.0, 0.66, 0.15)
 const CORE := Color(1.0, 0.96, 0.75)
 
 
 func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
-	var dealt := damage + int((charged_damage - damage) * charge)
+	var dealt := damage + floorf((charged_damage - damage) * charge / DAMAGE_STEP) * DAMAGE_STEP
 	if enemy.is_helpless():
 		Parry.show_critical(enemy, direction)
 		enemy.take_critical(dealt, self, side)

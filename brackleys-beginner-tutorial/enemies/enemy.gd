@@ -81,7 +81,7 @@ const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 ## Debug event category; the scene name in lowercase by default ("slime").
 @export var debug_category := ""
 
-var health: int
+var health: float  # in halves: a quick shot of fire takes 0.5
 var is_dead := false
 var health_bar: HealthBar
 var _stunned := false
@@ -169,12 +169,12 @@ func is_stunned() -> bool:
 ## `push` replaces the enemy's own `knockback` and is used as it is, without
 ## looking at where `source` is. With no damage, it is only pushed: no hurt
 ## reaction, red flash or health bar.
-func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
+func take_hit(dmg: float, source: Node = null, push := Vector2.ZERO) -> void:
 	if is_dead:
 		return
-	var new_health: int = max(health - dmg, 0)
-	Debug.event(debug_category, "%s took %d damage from %s hp %d -> %d" % [
-		name, dmg, source.name if source else "?", health, new_health])
+	var new_health := maxf(health - dmg, 0.0)
+	Debug.event(debug_category, "%s took %s damage from %s hp %s -> %s" % [
+		name, _points(dmg), source.name if source else "?", _points(health), _points(new_health)])
 	if dmg > 0:
 		health = new_health
 		health_bar.set_health(health, max_health)
@@ -195,15 +195,15 @@ func take_hit(dmg: int, source: Node = null, push := Vector2.ZERO) -> void:
 ## The fire: hurts, but barely moves it. `side`: the way it slides (-1, 0 or 1); `strength`: of
 ## the slide. The killing blow still throws the body, as any other. An attack goes on as if
 ## nothing had happened, unless it `breaks` attacks.
-func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks := false) -> void:
+func take_light_hit(dmg: float, source: Node, side: float, strength := 1.0, breaks := false) -> void:
 	if is_dead:
 		return
 	if dmg >= health:
 		take_hit(dmg, source, Vector2(knockback.x * side, knockback.y) * strength)
 		return
 	health -= dmg
-	Debug.event(debug_category, "%s took %d damage from %s hp %d -> %d" % [
-		name, dmg, source.name, health + dmg, health])
+	Debug.event(debug_category, "%s took %s damage from %s hp %s -> %s" % [
+		name, _points(dmg), source.name, _points(health + dmg), _points(health)])
 	health_bar.set_health(health, max_health)
 	_flash_left = FLASH_TIME
 	if _is_attacking() and not breaks:
@@ -253,10 +253,10 @@ func recover_from_parry() -> void:
 
 
 ## The attack that follows the parry, or its own projectile sent back by one, which would do `dmg`.
-func take_critical(dmg: int, source: Node, side: float) -> void:
+func take_critical(dmg: float, source: Node, side: float) -> void:
 	if _helpless:
 		recover_from_parry()
-	var dealt := health if parry_kills else roundi(dmg * parry_critical)
+	var dealt := health if parry_kills else dmg * parry_critical
 	Debug.event(debug_category, "%s critical hit" % name)
 	take_hit(dealt, source, Vector2(knockback.x * side, knockback.y))
 
@@ -281,6 +281,11 @@ func arm_slam(slam: Dictionary) -> void:
 ## A push of the wind, as strong as this enemy feels it. A heavy one also hops lower.
 func pushed(push: Vector2) -> Vector2:
 	return Vector2(push.x * wind_push, push.y * minf(wind_push, 1.0))
+
+
+## For the log: 3, 0.5.
+static func _points(amount: float) -> String:
+	return String.num(amount, 2).trim_suffix(".0")
 
 
 func die() -> void:
@@ -524,7 +529,7 @@ func spread_fire() -> void:
 		blast.radius = 18.0
 		blast.position = enemy.global_position + _body_middle()
 		enemy.get_parent().add_child(blast)
-		enemy.take_light_hit(1, self, 0.0)
+		enemy.take_light_hit(Upgrades.FLAME_DAMAGE, self, 0.0)
 		enemy.ignite()
 
 

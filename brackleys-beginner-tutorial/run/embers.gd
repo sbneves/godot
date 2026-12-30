@@ -52,4 +52,4 @@ func _physics_process(delta: float) -> void:
 				or _burned.get(enemy.get_instance_id(), 0) > now:
 			continue
 		_burned[enemy.get_instance_id()] = now + int(Upgrades.EMBERS_PERIOD * Engine.physics_ticks_per_second)
-		enemy.take_light_hit(1, self, 0.0)
+		enemy.take_light_hit(Upgrades.FLAME_DAMAGE, self, 0.0)

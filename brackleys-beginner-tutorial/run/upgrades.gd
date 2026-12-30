@@ -28,6 +28,7 @@ const AIR_PUSHES := 2
 const TWIN_DELAY := 0.12  # seconds between the two shots
 const PAYBACK := 2
 const HARVEST_KILLS := 10
+const FLAME_DAMAGE := 0.5  # of "embers" and "wildfire", the same as a quick shot
 const EMBERS_TIME := 2.0
 const EMBERS_PERIOD := 0.9  # each enemy is burned once in this time, whatever the number of flames
 const IMPACT_RADIUS := 44.0
