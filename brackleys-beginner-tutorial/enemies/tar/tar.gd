@@ -2,9 +2,11 @@ extends Hunter
 ## Leaps at the knight: flattens on the ground and jumps in an arc to where he is, also up
 ## and down to other platforms, if they are not too high.
 
-## How far it leaps, and how much higher than its target the arc goes.
-@export var leap_range := 115.0
+## How far it leaps, and how much higher than its target the arc goes, at least.
+@export var leap_range := ATTACK_RANGE
 @export var leap_clearance := 26.0
+## A long leap goes higher instead of faster than this, if there is room above.
+@export var leap_speed := 250.0
 ## The top of the highest leap, px above the ground it leaves: it climbs one shelf at a time.
 @export var leap_height := 60.0
 const LANDING_ROOM := 10.0  # a platform nearer the top of the leap than this is out of reach
@@ -21,7 +23,7 @@ func _roam(delta: float) -> void:
 		_patrol(delta)
 		return
 	_face(_to(player).x)
-	if phase_time > 0.25 and _reaches(player) and _leap_to(player) != Vector2.ZERO:
+	if phase_time > 0.25 and _can_attack(player) and _reaches(player) and _leap_to(player) != Vector2.ZERO:
 		set_phase(Phase.WINDUP)
 	elif absf(_to(player).x) > 12.0:
 		_walk(direction, chase_speed, delta)
@@ -47,10 +49,24 @@ func _leap_to(player: Player) -> Vector2:
 	if not _hits_world(at + Vector2(0.0, -4.0), at + Vector2(0.0, MAX_DROP)):
 		return Vector2.ZERO
 	var rise := minf(maxf(-offset.y, 0.0) + leap_clearance, leap_height)
+	var long_time := absf(offset.x) / leap_speed
+	var long_rise := minf(gravity * long_time * long_time / 8.0, leap_height)
+	if long_rise > rise and _has_room_above(offset.x / 2.0, long_rise):
+		rise = long_rise
 	var up := sqrt(2.0 * gravity * rise)
 	var time := (up + sqrt(maxf(up * up + 2.0 * gravity * offset.y, 0.0))) / gravity
 	# The flight of an enemy loses speed on the way.
 	return Vector2(offset.x / time + signf(offset.x) * knockback_drag * time / 2.0, -up)
+
+
+## Whether it can go this high, here and `middle` px to the side, without hitting a ceiling.
+func _has_room_above(middle: float, height: float) -> bool:
+	var top := Vector2(0.0, -height - BODY_SIZE.y)
+	for x: float in [0.0, middle]:
+		var from := global_position + Vector2(x, -BODY_SIZE.y)
+		if _hits_solid(from, global_position + Vector2(x, 0.0) + top):
+			return false
+	return true
 
 
 func _windup(_delta: float) -> void:

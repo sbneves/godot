@@ -103,7 +103,7 @@ position = Vector2(2328, -16)
 position = Vector2(2472, -176)
 
 [node name="Checkpoint7" parent="Checkpoints" instance=ExtResource("checkpoint")]
-position = Vector2(2824, -144)
+position = Vector2(2800, -144)
 
 [node name="Goal" parent="." instance=ExtResource("goal")]
 position = Vector2(3392, -128)
@@ -147,7 +147,7 @@ position = Vector2(1976, -80)
 position = Vector2(2088, -96)
 
 [node name="Wraith7" parent="Enemies" instance=ExtResource("wraith")]
-position = Vector2(3064, -176)
+position = Vector2(3096, -176)
 
 [node name="Wraith8" parent="Enemies" instance=ExtResource("wraith")]
 position = Vector2(3176, -192)
