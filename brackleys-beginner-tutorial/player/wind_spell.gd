@@ -68,12 +68,10 @@ extends Spell
 ## Parry, a test (parry.gd): an enemy whose blow would land this many seconds after the wind was cast, or
 ## sooner, is left helpless instead of thrown.
 @export var parry := true
-@export var parry_window := 0.25
+@export var parry_window := 0.15
 ## The slow motion that follows: how long it lasts, in real seconds, and the speed of the game.
 @export var slow_time := 1.5
 @export var slow_speed := 0.25
-## Whether sending back a projectile in time also parries the enemy that shot it.
-@export var parry_projectiles := false
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
 ## the ground or wall that throws him (see wind_splash.gd).
 @export var cone_sheet: Texture2D
@@ -275,7 +273,8 @@ func will_catch(enemy: Enemy) -> bool:
 
 ## Sends back what the enemies shoot: the way he aimed or, blowing down at the ground, to
 ## the side it is on. A projectile is in the group "enemy_projectiles" and has
-## deflect(way), which turns it against the enemies.
+## deflect(way), which turns it against the enemies. Just before it gets to him it is a parry:
+## parried(), which sends it to who shot it.
 func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary) -> void:
 	for shot: Node2D in get_tree().get_nodes_in_group("enemy_projectiles"):
 		if shot.get_instance_id() in _caught:
@@ -289,9 +288,10 @@ func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary
 		if direction.y > 0.5:
 			way = Vector2(-1.0 if offset.x < 0.0 else 1.0, -0.2).normalized()
 		Debug.event("spell", "wind deflected %s to %s" % [shot.name, way.snapped(Vector2.ONE * 0.01)])
-		if parry_projectiles and shot is BoneShot and is_instance_valid(shot.shooter) and _is_parry(shot.strike_in()):
-			_parry(shot.shooter)
-		shot.deflect(way)
+		if shot.has_method("parried") and _is_parry(shot.strike_in()) and shot.parried():
+			Parry.show_return(shot)
+		else:
+			shot.deflect(way)
 		_play_burst()
 
 

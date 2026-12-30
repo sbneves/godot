@@ -252,9 +252,10 @@ func recover_from_parry() -> void:
 	_show_flash(0.0)
 
 
-## The attack that follows the parry, which would do `dmg`.
+## The attack that follows the parry, or its own projectile sent back by one, which would do `dmg`.
 func take_critical(dmg: int, source: Node, side: float) -> void:
-	recover_from_parry()
+	if _helpless:
+		recover_from_parry()
 	var dealt := health if parry_kills else roundi(dmg * parry_critical)
 	Debug.event(debug_category, "%s critical hit" % name)
 	take_hit(dealt, source, Vector2(knockback.x * side, knockback.y))

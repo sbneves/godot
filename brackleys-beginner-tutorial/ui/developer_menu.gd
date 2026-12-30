@@ -88,7 +88,6 @@ const COMBAT_ROWS := [
 	["wind/parry_window", "Parry window", "How long before the blow", 0.05, 1.0, 0.01, "s"],
 	["wind/slow_time", "Slow motion time", "To attack, in real seconds", 0.2, 5.0, 0.1, "s"],
 	["wind/slow_speed", "Slow motion speed", "1 = normal speed", 0.05, 1.0, 0.05, "x"],
-	["wind/parry_projectiles", "Parry with projectiles", "Sent back in time, parries who shot", 0.0, 1.0, 1.0, ON_OFF],
 ]
 
 ## The tab Enemies: the same rows for every kind, as "<debug_category>/<property>" (Enemy.TUNABLE).

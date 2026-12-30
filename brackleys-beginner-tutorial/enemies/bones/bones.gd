@@ -4,7 +4,6 @@ extends Hunter
 
 const BoneShot := preload("res://enemies/bones/bone_shot.gd")
 const HURRIES: Array[float] = [1.0, 0.8, 0.65, 0.5]
-const THROW_TIME := 0.12  # the arm is still moving
 const ARC_STEPS := 8
 const HAND := Vector2(9.0, -17.0)  # where the bone leaves from
 
@@ -61,9 +60,9 @@ func _begin_attack() -> void:
 	Debug.event(debug_category, "%s throws a bone %s" % [name, shot.velocity.round()])
 
 
-## Its own blow is the throw; the bone is the wind's business (WindSpell.parry_projectiles).
+## Its own body strikes no blow: what is parried is the bone (BoneShot.parried()).
 func _blow_in(_player: Player) -> float:
-	return 0.0 if phase == Phase.WINDUP or phase_time < THROW_TIME else INF
+	return INF
 
 
 ## Up to a little before the end, which is the knight.

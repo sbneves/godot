@@ -6,6 +6,8 @@ extends Node
 ## that enemy whatever is in between, and is a critical hit (Enemy.take_critical()).
 ## Several parried at once: he gets an attack for each one. The slow motion stays, its time starting over,
 ## and each attack goes to one that has none on its way yet (asked for by the owner).
+## A projectile parried goes back to who threw it, a critical hit, and there is no slow motion (asked for
+## by the owner): BoneShot.parried().
 ## Child of the Player. The numbers are in WindSpell and Enemy, all in Pause > Developer.
 
 const SHAKE := 1.5
@@ -57,6 +59,13 @@ func start(enemy: Enemy, wind: WindSpell) -> void:
 	_ready_casters()
 
 
+## A projectile was sent back to who threw it.
+static func show_return(shot: Node2D) -> void:
+	Debug.event("parry", "%s parried" % shot.name)
+	_show(BURST, shot, shot.global_position)
+	Impact.shake(SHAKE)
+
+
 ## In slow motion the wait for the next shot would be a long one.
 func _ready_casters() -> void:
 	for caster in get_tree().get_nodes_in_group("spell_caster"):
@@ -70,8 +79,8 @@ static func show_critical(enemy: Enemy, way: Vector2) -> void:
 	Impact.shake(CRITICAL_SHAKE)
 
 
-static func _show(kind: Dictionary, enemy: Enemy, place: Vector2) -> FoeEffect:
-	var effect := FoeEffect.play(kind, enemy.get_parent(), Vector2.ZERO)
+static func _show(kind: Dictionary, beside: Node2D, place: Vector2) -> FoeEffect:
+	var effect := FoeEffect.play(kind, beside.get_parent(), Vector2.ZERO)
 	effect.global_position = place
 	effect.z_index = EFFECT_Z
 	# In the level: the sound outlives the drawing.
@@ -82,7 +91,7 @@ static func _show(kind: Dictionary, enemy: Enemy, place: Vector2) -> FoeEffect:
 	sound.position = effect.position
 	sound.autoplay = true
 	sound.finished.connect(sound.queue_free)
-	enemy.get_parent().add_child.call_deferred(sound)
+	beside.get_parent().add_child.call_deferred(sound)
 	return effect
 
 

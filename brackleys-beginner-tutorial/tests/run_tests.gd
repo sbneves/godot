@@ -165,7 +165,7 @@ func _run() -> void:
 	await _scenario("parry: the attack that follows needs no aim and kills, or is critical", _test_parry_attack)
 	await _scenario("parry: several at once, and there is time for a critical hit on each", _test_parry_group)
 	await _scenario("parry: too early, too late or switched off it is the usual wind", _test_parry_timing)
-	await _scenario("parry: a bone sent back can parry who threw it (off by default)", _test_parry_bone)
+	await _scenario("parry: a bone goes back to who threw it, critical, without slow motion", _test_parry_bone)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
 	await _scenario("movement sandbox: tapping the wind climbs the walls without aiming", _test_wind_climb_taps)
@@ -348,6 +348,7 @@ func _test_enemy_choice() -> void:
 
 
 const FOES := ["maw", "bones", "tar", "wraith"]
+const MELEE := ["maw", "tar", "wraith"]
 
 
 ## A floor far from the level, the knight on it and one enemy that looks at him.
@@ -613,12 +614,11 @@ func _is_slow() -> bool:
 
 
 func _test_parry() -> void:
-	for kind: String in FOES:
+	for kind: String in MELEE:
 		var made: Array = await _foe(kind, 60, 0)
 		var foe: Node2D = made[0]
 		var hp: int = foe.health
-		# The one that keeps its distance is out of reach of quick wind.
-		_check(await _parry(foe, 0.1, 1.0 if kind == "bones" else 0.0), "%s: parried" % kind)
+		_check(await _parry(foe, 0.1), "%s: parried" % kind)
 		_check(_is_slow(), "%s: slow motion (%.2f)" % [kind, Engine.time_scale])
 		_check(_effects("parry_burst") == 1, "%s: the burst of the parry" % kind)
 		_check(_plays("parry"), "%s: and its sound" % kind)
@@ -664,11 +664,11 @@ func _seconds(time: float) -> void:
 func _test_parry_attack() -> void:
 	var settings := root.get_node("Settings")
 	settings.set_fire_auto_aim(false)  # it doesn't matter
-	for kind: String in FOES:
+	for kind: String in MELEE:
 		var foe: Node2D = (await _foe(kind, 60, 0))[0]
 		var fire := _player().get_node("FireCaster")
 		fire._cooldown = 0.25
-		await _parry(foe, 0.1, 1.0 if kind == "bones" else 0.0)
+		await _parry(foe, 0.1)
 		# Another one in the way, and looking to the other side.
 		var other: Node2D = _add_slime(_player().global_position.lerp(foe.global_position, 0.5))
 		other.set_physics_process(false)
@@ -705,7 +705,7 @@ func _test_parry_attack() -> void:
 
 func _test_parry_timing() -> void:
 	var settings := root.get_node("Settings")
-	for case: Array in [["early", 0.45, true], ["switched off", 0.1, false]]:
+	for case: Array in [["early", 0.25, true], ["switched off", 0.1, false]]:
 		settings.set_tuning("wind/parry", float(case[2]))
 		var maw: Node2D = (await _foe("maw", 60, 0))[0]
 		var x := 0.0
@@ -774,24 +774,59 @@ func _test_parry_group() -> void:
 	await _back_to_test_level()
 
 
+## The bone of `bones` once it is `before` seconds away from him.
+func _bone_near(before: float) -> Node2D:
+	await _wait_event("bones", "throws a bone")
+	await process_frame
+	var shot: Node2D = get_nodes_in_group("enemy_projectiles")[0]
+	await _wait_until(func(): return shot.strike_in() < before)
+	return shot
+
+
 func _test_parry_bone() -> void:
 	var settings := root.get_node("Settings")
-	for on in [false, true]:
-		settings.set_tuning("wind/parry_projectiles", float(on))
+	var caster: Node2D
+	for kills in [true, false]:
+		settings.set_tuning("bones/parry_kills", float(kills))
+		settings.set_tuning("bones/parry_critical", 1.0)
 		var bones: Node2D = (await _foe("bones", 110, 0))[0]
-		await _wait_event("bones", "throws a bone")
-		await process_frame
-		var shot: Node2D = get_nodes_in_group("enemy_projectiles")[0]
-		await _wait_until(func(): return shot.strike_in() < 0.12)
-		var caster := _player().get_node("WindCaster")
+		var shot := await _bone_near(0.12)
+		# A wall and another enemy in the way, and aimed at nothing.
+		_add_block(_player().global_position + Vector2(50, -30), Vector2(8, 60))
+		var slime := _add_slime(_player().global_position + Vector2(75, 0))
+		slime.set_physics_process(false)
+		caster = _player().get_node("WindCaster")
+		var from := events.size()
 		caster.cast(caster.global_position.direction_to(shot.global_position))
-		_check(await _wait_event("bone", "deflected"), "sent back")
-		_check(bones.is_helpless() == on, "the thrower is %s" % ("helpless" if on else "as before"))
-		if on:
-			await _tap_action("attack")
-			_check(await _wait_event("bones", "critical hit", 120), "and the fire goes to it")
+		_check(await _wait_event("parry", "Bone parried", 20), "parried")
+		_check(_effects("parry_burst") == 1 and _plays("parry"), "seen and heard")
+		_check(Engine.time_scale == 1.0 and not bones.is_helpless(), "no slow motion")
+		_check(await _wait_event("bones", "critical hit", 60), "critical for who threw it")
+		_check(_effects("parry_critical") == 1, "with its burst")
+		if kills:
+			_check(not is_instance_valid(bones) or bones.is_dead, "it dies")
+		else:
+			_check(bones.health == 1, "or takes the damage of the bone (%d)" % bones.health)
+			_check(await _wait_event("bones", "RECOVER -> ROAM", 400), "and goes on")
+		_check(not slime.is_dead and slime.health == slime.max_health, "nobody else is hit")
+		_check(_player().health == 5, "nor him")
+		await _wait_until(func(): return Engine.time_scale == 1.0)
+		_check(not events.slice(from).any(func(e): return "helpless" in e[1]), "never helpless")
 	settings.load_settings()
-	await _wait_until(func(): return Engine.time_scale == 1.0)
+	# Too early, or switched off: sent where the wind goes, as always.
+	for case: Array in [["early", 0.4, true], ["switched off", 0.1, false]]:
+		settings.set_tuning("wind/parry", float(case[2]))
+		await _foe("bones", 110, 0)
+		var shot := await _bone_near(case[1])
+		caster = _player().get_node("WindCaster")
+		var from := events.size()
+		caster.cast(caster.global_position.direction_to(shot.global_position), 1.0)
+		_check(await _wait_event("bone", "deflected"), "%s: sent back" % case[0])
+		_check(not events.slice(from).any(func(e): return e[0] == "parry"), "%s: no parry" % case[0])
+	settings.load_settings()
+	# Its thrower stopped by the wind just before the throw is only thrown.
+	var near: Node2D = (await _foe("bones", 60, 0))[0]
+	_check(not await _parry(near, 0.1, 1.0), "the thrower itself isn't parried")
 
 
 func _test_infinite_health() -> void:

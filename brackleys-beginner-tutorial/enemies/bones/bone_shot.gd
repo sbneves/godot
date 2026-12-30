@@ -2,7 +2,8 @@ class_name BoneShot
 extends Node2D
 ## A bone thrown by enemies/bones/bones.gd. It flies in an arc and breaks on the knight, whom it
 ## hurts, or on the level. The wind sends it back (deflect()): then it flies straight, no longer
-## hurts him and hurts the first enemy it meets.
+## hurts him and hurts the first enemy it meets. Sent back just in time, a parry (parried()): it goes
+## to who threw it, through anything, and is a critical hit.
 ## The sheet comes from tools/spell_fx/render.mjs: one column per turn.
 
 const SHEET := preload("res://assets/sprites/bone_shot.png")
@@ -25,6 +26,7 @@ var shooter: Enemy
 var is_deflected := false
 ## Where it goes: an enemy hit by it is thrown that way.
 var direction := Vector2.RIGHT
+var _home: Enemy  # after a parry
 var _age := 0.0
 var _hitbox: HitBox
 
@@ -71,6 +73,15 @@ func deflect(way: Vector2) -> void:
 	Debug.event("bone", "deflected to %s" % way)
 
 
+## Called by the wind instead of deflect() when it met it just in time. False if who threw it is gone.
+func parried() -> bool:
+	if not is_instance_valid(shooter) or shooter.is_dead:
+		return false
+	_home = shooter
+	deflect(global_position.direction_to(_home.global_position + Spell.ENEMY_MIDDLE))
+	return true
+
+
 ## Asked by its HitBox.
 func can_hurt() -> bool:
 	return not is_deflected and not is_queued_for_deletion()
@@ -84,12 +95,14 @@ func _physics_process(delta: float) -> void:
 	velocity.y += gravity * delta
 	direction = velocity.normalized()
 	var step := velocity.length() * delta
-	if is_deflected:
+	if is_instance_valid(_home) and not _home.is_dead:
+		_fly_home(step)
+	elif is_deflected:
 		var path := Spell.trace(get_world_2d(), global_position, direction, step, RADIUS)
 		global_position = path.position
 		if path.target:
 			var side := signf(direction.x) if absf(direction.x) > 0.1 else 0.0
-			path.target.take_hit(DEFLECT_DAMAGE * (Upgrades.PAYBACK if Run.has(&"payback") else 1), self, Vector2(DEFLECT_PUSH.x * side, DEFLECT_PUSH.y))
+			path.target.take_hit(_deflect_damage(), self, Vector2(DEFLECT_PUSH.x * side, DEFLECT_PUSH.y))
 		if path.hit:
 			shatter()
 	else:
@@ -102,6 +115,21 @@ func _physics_process(delta: float) -> void:
 	if Level.current_light:
 		Lamp.light(self, material)
 	queue_redraw()
+
+
+func _deflect_damage() -> int:
+	return DEFLECT_DAMAGE * (Upgrades.PAYBACK if Run.has(&"payback") else 1)
+
+
+func _fly_home(step: float) -> void:
+	var offset := _home.global_position + Spell.ENEMY_MIDDLE - global_position
+	global_position += offset.limit_length(step)
+	if offset.length() > step + RADIUS:
+		velocity = offset.normalized() * DEFLECT_SPEED
+		return
+	Parry.show_critical(_home, direction)
+	_home.take_critical(_deflect_damage(), self, -1.0 if direction.x < 0.0 else 1.0)
+	shatter()
 
 
 func shatter() -> void:
