@@ -84,6 +84,9 @@ const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 ## Debug event category; the scene name in lowercase by default ("slime").
 @export var debug_category := ""
 
+## No enemy goes past this, whether it walks, leaps, flies or is thrown: the doors of a room of the roguelite are there.
+var end_x := INF
+
 var health: int
 var is_dead := false
 var health_bar: HealthBar
@@ -142,6 +145,13 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_act(delta)
+	if global_position.x > end_x:
+		global_position.x = end_x
+		_knock_velocity.x = minf(_knock_velocity.x, 0.0)
+
+
+func _act(delta: float) -> void:
 	_update_flash(delta)
 	if Level.current_light and _flash_material:
 		Lamp.light($AnimatedSprite2D, _flash_material)

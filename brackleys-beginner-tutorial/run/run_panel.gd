@@ -16,6 +16,7 @@ const INPUT_DELAY := 0.5
 var _box: VBoxContainer
 var _offers: Array[String] = []
 var _is_shop := false
+var _sold_health := false  # once in each shop
 
 
 func _ready() -> void:
@@ -55,6 +56,7 @@ func open_upgrades() -> void:
 
 func open_shop() -> void:
 	_is_shop = true
+	_sold_health = false
 	_offers = Run.pick_upgrades(Run.CHOICES - 1)
 	_open()
 	_show_offers()
@@ -72,7 +74,7 @@ func _show_offers() -> void:
 	for id in _offers:
 		var price := Run.PRICE_UPGRADE if _is_shop else 0
 		_add_card(row, id, Upgrades.ALL[id].name, Upgrades.ALL[id].text, price, _take_upgrade.bind(id, price))
-	if _is_shop:
+	if _is_shop and not _sold_health:
 		var player := _player()
 		var card := _add_card(row, "heal", "Vida", "Recupera %d de vida (%d/%d)" % [Run.HEART_PRIZE, player.health, player.stats.max_health],
 			Run.PRICE_HEAL, _buy_health)
@@ -102,6 +104,7 @@ func _take_upgrade(id: String, price: int) -> void:
 
 func _buy_health() -> void:
 	if Run.spend(Run.PRICE_HEAL):
+		_sold_health = true
 		_player().heal(Run.HEART_PRIZE)
 		_show_offers()
 
@@ -125,9 +128,9 @@ func open_end(won: bool) -> void:
 	var run: Dictionary = Run.state
 	_open()
 	_clear()
-	_add_label("Você venceu!" if won else "Fim da partida", BOLD, 48, GOLD)
+	_add_label("Você venceu o Luar!" if won else "Fim da partida", BOLD, 48, GOLD)
 	var cleared: int = run.number if won else run.number - 1
-	_add_label("Salas vencidas: %d de %d%s" % [cleared, Run.ROOMS, "  (recorde!)" if is_best else ""], FONT, 24, Color.WHITE)
+	_add_label("Salas vencidas: %d de %d%s" % [cleared, Biomes.total_rooms(), "  (recorde!)" if is_best else ""], FONT, 24, Color.WHITE)
 	_add_label("Inimigos: %d     Moedas: %d     Tempo: %d:%02d" % [run.kills, run.coins, int(run.time) / 60, int(run.time) % 60], FONT, 24, Color.WHITE)
 	if run.upgrades:
 		var label := _add_label(", ".join(run.upgrades.map(func(id): return Upgrades.ALL[id].name)), FONT, 24, SOFT)

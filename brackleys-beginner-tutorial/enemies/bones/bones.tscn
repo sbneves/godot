@@ -18,6 +18,7 @@ speed = 22.0
 chase_speed = 40.0
 sight = Vector2(140, 90)
 windup_time = 0.7
+attacks_from_afar = true
 attack_time = 0.5
 recover_time = 1.1
 health_bar_height = 22.0
