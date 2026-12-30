@@ -41,6 +41,11 @@ const FROM_HAND_TIME := 0.1
 @export var charged_radius := 52.0
 ## Seconds to charge it in full (after SpellCaster's CHARGE_DELAY).
 @export var charge_time := 0.8
+## Seconds from one cast to the next.
+@export var cooldown := 0.25
+## Whether holding the button only starts to charge it after the cooldown, so a charged cast
+## waits for it too. The button shows the wait (ui/magic_button.gd).
+@export var charge_waits := false
 ## Its name in the Developer menu's changes ("fire" -> "fire/radius"...).
 @export var tuning_name := ""
 ## The frames of the burst (see spell_blast.gd).

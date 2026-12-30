@@ -10,6 +10,7 @@ extends TouchScreenButton
 ##   there. Dragging back onto the button goes back to casting without aim.
 ##   Meanwhile a see-through disc shows around the button, with a small
 ##   crosshair where the finger points (kept inside the disc).
+## - After a cast, a shade over the button drains away until it can cast again (fire).
 ## The charge, the line and the cast are in spell_caster.gd.
 ## The touch is tracked here because TouchScreenButton doesn't report drags.
 
@@ -30,6 +31,8 @@ const CROSSHAIR_RADIUS := 17.0
 ## The arc that fills up with the charge, just inside the button's border.
 const CHARGE_RADIUS := 64.0
 const CHARGE_WIDTH := 8.0
+## The shade of the cooldown.
+const COOLDOWN_COLOR := Color(0.0, 0.0, 0.0, 0.55)
 const CHARGES_RADIUS := 92.0
 ## The button fades a little while aiming, so the disc stands out.
 const AIMING_ALPHA := 0.6
@@ -40,6 +43,7 @@ const AIMING_ALPHA := 0.6
 var _finger := -1
 ## Charges left and the part of the next one, as last drawn (-1 = not used).
 var _charges_drawn := -1.0
+var _cooldown_drawn := 0.0
 var _aiming := false
 var _direction := Vector2.ZERO
 ## Distance from the center at which the finger counts as out of the button.
@@ -62,12 +66,16 @@ func _exit_tree() -> void:
 func _process(_delta: float) -> void:
 	var caster := _caster()
 	var charges: float = caster.charges + caster.charge_progress() if caster and caster.uses_charges() else -1.0
-	if _finger != -1 or charges != _charges_drawn:
+	var cooldown: float = caster.cooldown_left() if caster else 0.0
+	if _finger != -1 or charges != _charges_drawn or cooldown != _cooldown_drawn:
+		_cooldown_drawn = cooldown
 		_charges_drawn = charges
 		queue_redraw()
 
 
 func _draw() -> void:
+	if _cooldown_drawn > 0.0:
+		_draw_cooldown()
 	if _charges_drawn >= 0.0:
 		_draw_charges(_caster())
 	var caster := _caster() if _finger != -1 else null
@@ -76,6 +84,14 @@ func _draw() -> void:
 	var amount: float = caster.charge()
 	draw_arc(texture_normal.get_size() / 2.0, CHARGE_RADIUS, -PI / 2.0, -PI / 2.0 + TAU * amount, 64,
 		Color.WHITE if amount == 1.0 else aim_color, CHARGE_WIDTH, true)
+
+
+## The part still to wait, like the hand of a clock.
+func _draw_cooldown() -> void:
+	var radius := texture_normal.get_width() / 2.0
+	# An arc as thick as the radius: a slice of the disc.
+	draw_arc(texture_normal.get_size() / 2.0, radius / 2.0, -PI / 2.0 - TAU * _cooldown_drawn, -PI / 2.0, 48,
+		COOLDOWN_COLOR, radius)
 
 
 ## A dot for each charge, over the button; the next one to come back fills up.

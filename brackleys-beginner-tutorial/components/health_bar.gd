@@ -33,8 +33,8 @@ func _ready() -> void:
 	set_process(false)
 
 
-func set_health(health: int, max_health: int) -> void:
-	var new_ratio := clampf(float(health) / max_health, 0.0, 1.0) if max_health > 0 else 0.0
+func set_health(health: float, max_health: float) -> void:
+	var new_ratio := clampf(health / max_health, 0.0, 1.0) if max_health > 0 else 0.0
 	if new_ratio == ratio:
 		return
 	var old_ratio := ratio
