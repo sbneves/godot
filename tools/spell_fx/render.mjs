@@ -44,10 +44,10 @@ const FOE_FX = {
   maw_bite: [foeFx.bite, { width: 24, height: 24, x: 2, y: 12, rows: [0] }],
   wraith_fade: [foeFx.fade, { width: 48, height: 48, x: 24, y: 28, rows: [2, 7] }], // seeds
 };
-// The parry, what goes around the shot that follows (a loop) and where it lands. In player/parry.gd too.
+// The parry, the shot that follows (a loop) and where it lands. In player/parry.gd too.
 const PARRY_FX = {
   parry_burst: [parryFx.parry, { width: 72, height: 72, x: 36, y: 36, rows: [3, 9] }], // seeds
-  parry_mark: [parryFx.mark, { width: 36, height: 22, x: 26, y: 11, rows: [0] }],
+  parry_bolt: [parryFx.bolt, { width: 36, height: 18, x: 29, y: 9, rows: [0] }],
   parry_critical: [parryFx.critical, { width: 96, height: 80, x: 40, y: 40, rows: [4, 12] }], // seeds
 };
 // Cell and origin of each part of the death of a slime (or another enemy made of goo), and what

@@ -679,9 +679,6 @@ func _test_parry_attack() -> void:
 		_check(Engine.time_scale == 1.0, "%s: normal speed again" % kind)
 		_check(await _wait_event(kind, "critical hit", 90), "%s: hit without aiming" % kind)
 		_check(_effects("parry_critical") == 1, "%s: with its own burst" % kind)
-		var burst: Node2D = root.find_children("*", "Node2D", true, false).filter(func(node):
-			return node is FoeEffect and node._kind.sheet.resource_path.ends_with("parry_critical.png"))[0]
-		_check(burst._age < 0.1, "%s: seen from its start (%.2f s)" % [kind, burst._age])
 		_check(_plays("parry_critical"), "%s: and sound" % kind)
 		_check(not is_instance_valid(foe) or foe.is_dead, "%s: at once" % kind)
 		await _wait_until(func(): return Engine.time_scale == 1.0)

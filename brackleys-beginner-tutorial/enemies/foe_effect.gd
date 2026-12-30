@@ -12,7 +12,6 @@ const WRAITH_FADE := {sheet = preload("res://assets/sprites/wraith_fade.png"), c
 
 var _kind: Dictionary
 var _age := 0.0
-var _started := false
 var _variation := 0
 
 
@@ -29,13 +28,7 @@ static func play(kind: Dictionary, parent: Node, at: Vector2, mirrored := false)
 
 
 func _process(delta: float) -> void:
-	if _kind.get("real_time"):
-		# In the frame after the speed changes, `delta` is still at the old one: divided by the new one
-		# it would skip the best of the effect.
-		_age += minf(delta / Engine.time_scale, 1.0 / FPS) if _started else 0.0
-	else:
-		_age += delta
-	_started = true
+	_age += delta / Engine.time_scale if _kind.get("real_time") else delta
 	if int(_age * FPS) >= _kind.sheet.get_width() / _kind.cell.x:
 		queue_free()
 	queue_redraw()

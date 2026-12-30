@@ -30,7 +30,9 @@ const CORE := Color(1.0, 0.96, 0.75)
 
 func _affect_enemy(enemy: Enemy, side: float, _distance: float) -> void:
 	var dealt := damage + int((charged_damage - damage) * charge)
-	if _is_critical(enemy, dealt, side):
+	if enemy.is_helpless():
+		Parry.show_critical(enemy, direction)
+		enemy.take_critical(dealt, self, side)
 		return
 	enemy.take_light_hit(dealt, self, side, lerpf(1.0, charged_knockback, charge), breaks_attacks)
 	if Run.has(&"wildfire"):
@@ -49,10 +51,21 @@ func _affect_player(player: Player, _away: Vector2) -> void:
 
 
 func _draw_bolt() -> void:
+	if is_instance_valid(homes_on):
+		_draw_parry_bolt()
+		return
 	draw_circle(Vector2.ZERO, 7.0 + 0.6 * sin(_age * 40.0), Color(OUTER, 0.2))
 	_draw_flame(4.2, 11.0, OUTER, 0.0)
 	_draw_flame(3.0, 7.0, MIDDLE, 1.3)
 	_draw_flame(1.7, 3.5, CORE, 2.6)
+
+
+## The shot that follows a parry, its pixels the size of the others whatever the charge.
+func _draw_parry_bolt() -> void:
+	var cell: Vector2 = Parry.BOLT.cell
+	var frame := int(_age * FoeEffect.FPS) % int(Parry.BOLT.sheet.get_width() / cell.x)
+	draw_texture_rect_region(Parry.BOLT.sheet, Rect2(-Parry.BOLT.origin / scale, cell / scale),
+		Rect2(Vector2(frame * cell.x, 0.0), cell))
 
 
 ## A round head with a pointed tail that waves behind it.

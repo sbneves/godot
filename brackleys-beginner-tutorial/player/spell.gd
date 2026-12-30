@@ -131,16 +131,6 @@ func _draw() -> void:
 	# Drawn as if flying to the right.
 	draw_set_transform(_drawn_at(), direction.angle())
 	_draw_bolt()
-	if is_instance_valid(homes_on):
-		_draw_parry_mark()
-
-
-## Around the shot that follows a parry, of any element; its pixels don't grow with the charge.
-func _draw_parry_mark() -> void:
-	var cell: Vector2 = Parry.MARK.cell
-	var frame := int(_age * FoeEffect.FPS) % int(Parry.MARK.sheet.get_width() / cell.x)
-	draw_texture_rect_region(Parry.MARK.sheet, Rect2(-Parry.MARK.origin / scale, cell / scale),
-		Rect2(Vector2(frame * cell.x, 0.0), cell))
 
 
 ## Slides a circle of `size` along the way of a spell and stops it at the first
@@ -340,16 +330,6 @@ func is_attack() -> bool:
 ## Draws the projectile around the origin, pointing right. Called every frame.
 func _draw_bolt() -> void:
 	pass
-
-
-## For every spell that hurts, before its usual damage: true if `enemy` was left helpless by a parry, and
-## then this was a critical hit.
-func _is_critical(enemy: Enemy, dealt: int, side: float) -> bool:
-	if not enemy.is_helpless():
-		return false
-	Parry.show_critical(enemy, direction)
-	enemy.take_critical(dealt, self, side)
-	return true
 
 
 ## An enemy caught in the burst. `side`: -1/1, the way it is thrown (0 =

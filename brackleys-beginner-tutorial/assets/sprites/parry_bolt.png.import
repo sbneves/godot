@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dqt2fjxbwso8k"
-path="res://.godot/imported/parry_mark.png-236dcdcc5a0cc81a8214851e28e55578.ctex"
+uid="uid://bfl2lund7y62v"
+path="res://.godot/imported/parry_bolt.png-cfbc3b59961ba7fbece760a9f6c31877.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/parry_mark.png"
-dest_files=["res://.godot/imported/parry_mark.png-236dcdcc5a0cc81a8214851e28e55578.ctex"]
+source_file="res://assets/sprites/parry_bolt.png"
+dest_files=["res://.godot/imported/parry_bolt.png-cfbc3b59961ba7fbece760a9f6c31877.ctex"]
 
 [params]
 
