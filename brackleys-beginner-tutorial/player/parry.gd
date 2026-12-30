@@ -4,6 +4,8 @@ extends Node
 ## (WindSpell.parry_window, Enemy.strike_in()) doesn't throw the enemy. It leaves it helpless, and the
 ## game goes into slow motion for a while, for him to attack: any spell that hurts, not aimed, flies at
 ## that enemy whatever is in between, and is a critical hit (Enemy.take_critical()).
+## Several parried at once: he gets an attack for each one. The slow motion stays, its time starting over,
+## and each attack goes to one that has none on its way yet (asked for by the owner).
 ## Child of the Player. The numbers are in WindSpell and Enemy, all in Pause > Developer.
 
 const SHAKE := 1.5
@@ -29,6 +31,9 @@ const HIT_TIME := 1.0
 var _enemies: Array[Enemy] = []
 var _slow_left := 0.0  # real seconds
 var _hit_left := 0.0
+var _slow_time := 0.0
+var _attacks_left := 0
+var _attacked := {}  # instance ids of the ones an attack is flying to
 
 @onready var player: Player = get_parent()
 
@@ -43,11 +48,17 @@ func start(enemy: Enemy, wind: WindSpell) -> void:
 	var place := enemy.global_position + Spell.ENEMY_MIDDLE
 	place = place.move_toward(player.global_position + Player.BODY_MIDDLE, MEETING)
 	_show(BURST, enemy, place)
-	_slow_left = wind.slow_time
+	_slow_time = wind.slow_time
+	_slow_left = _slow_time
+	_attacks_left += 1
 	_hit_left = 0.0
 	Impact.shake(SHAKE)
 	Impact.slow_motion(wind.slow_speed)
-	# In slow motion the wait for the next shot would be a long one.
+	_ready_casters()
+
+
+## In slow motion the wait for the next shot would be a long one.
+func _ready_casters() -> void:
 	for caster in get_tree().get_nodes_in_group("spell_caster"):
 		caster.on_parry()
 
@@ -75,18 +86,25 @@ static func _show(kind: Dictionary, enemy: Enemy, place: Vector2) -> FoeEffect:
 	return effect
 
 
-## The enemy that his attack goes to, the nearest one, or null.
+## The enemy that his attack goes to, the nearest one with none on its way, or null.
 func target() -> Enemy:
 	var best: Enemy = null
-	for enemy in _helpless():
+	for enemy in _waiting():
 		if best == null or _distance(enemy) < _distance(best):
 			best = enemy
 	return best
 
 
-## He attacked: back to normal speed.
-func on_attack() -> void:
+## He attacked, `enemy` if it was a parried one. Back to normal speed, unless there are others to attack.
+func on_attack(enemy: Enemy) -> void:
+	if enemy:
+		_attacked[enemy.get_instance_id()] = true
 	if _slow_left > 0.0:
+		_attacks_left -= 1
+		if _attacks_left > 0 and _waiting():
+			_slow_left = _slow_time
+			_ready_casters()
+			return
 		_slow_left = 0.0
 		_hit_left = HIT_TIME
 		Impact.slow_motion(1.0)
@@ -96,7 +114,9 @@ func _process(delta: float) -> void:
 	if _enemies.is_empty():
 		return
 	if _slow_left > 0.0:
-		_slow_left -= delta / Engine.time_scale
+		# The time to choose the next one, so not while an attack is on its way.
+		if _helpless().size() == _waiting().size():
+			_slow_left -= delta / Engine.time_scale
 	else:
 		_hit_left -= delta
 	if _slow_left <= 0.0 and _hit_left <= 0.0 or not player.can_act() or _helpless().is_empty():
@@ -113,6 +133,8 @@ func _end() -> void:
 	for enemy in _helpless():
 		enemy.recover_from_parry()
 	_enemies.clear()
+	_attacked.clear()
+	_attacks_left = 0
 	_slow_left = 0.0
 	_hit_left = 0.0
 	Impact.slow_motion(1.0)
@@ -121,6 +143,10 @@ func _end() -> void:
 
 func _helpless() -> Array:
 	return _enemies.filter(func(enemy): return is_instance_valid(enemy) and enemy.is_helpless())
+
+
+func _waiting() -> Array:
+	return _helpless().filter(func(enemy): return not _attacked.has(enemy.get_instance_id()))
 
 
 func _distance(enemy: Enemy) -> float:

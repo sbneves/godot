@@ -83,9 +83,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if _done:
 		return
-	if is_instance_valid(homes_on) and homes_on.is_helpless():
-		_fly_home(speed * delta)
-		_age += delta
+	if _is_homing():
 		return
 	var path := trace(get_world_2d(), global_position, direction, speed * delta, hit_radius)
 	global_position = path.position
@@ -99,6 +97,10 @@ func _physics_process(delta: float) -> void:
 		_fizzle("out of range")
 
 
+func _is_homing() -> bool:
+	return is_instance_valid(homes_on) and homes_on.is_helpless()
+
+
 func _fly_home(step: float) -> void:
 	var offset := homes_on.global_position + ENEMY_MIDDLE - global_position
 	if offset.length() > step + hit_radius:
@@ -110,7 +112,13 @@ func _fly_home(step: float) -> void:
 	_fizzle("hit %s, parried" % homes_on.name, false)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not _done and _is_homing():
+		# As fast as ever if it is still slow motion, with others to attack; here, because then
+		# there are few physics frames.
+		delta /= Impact.speed()
+		_age += delta
+		_fly_home(speed * delta)
 	_place_drawing()
 	queue_redraw()
 

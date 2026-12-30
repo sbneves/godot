@@ -29,6 +29,10 @@ func slow_motion(speed: float) -> void:
 		Engine.time_scale = speed
 
 
+func speed() -> float:
+	return _speed
+
+
 ## Shakes the camera. `strength` in world pixels.
 func shake(strength: float) -> void:
 	_shake = maxf(_shake, strength)

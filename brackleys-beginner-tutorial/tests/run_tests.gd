@@ -163,6 +163,7 @@ func _run() -> void:
 	await _scenario("new enemies: a hit breaks the attack, and they die for good", _test_foes_hit)
 	await _scenario("parry: wind just before the blow leaves the enemy helpless, in slow motion", _test_parry)
 	await _scenario("parry: the attack that follows needs no aim and kills, or is critical", _test_parry_attack)
+	await _scenario("parry: several at once, and there is time for a critical hit on each", _test_parry_group)
 	await _scenario("parry: too early, too late or switched off it is the usual wind", _test_parry_timing)
 	await _scenario("parry: a bone sent back can parry who threw it (off by default)", _test_parry_bone)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
@@ -721,6 +722,56 @@ func _test_parry_timing() -> void:
 	_player().get_node("WindCaster").cast(Vector2.RIGHT)
 	await _frames(15)
 	_check(not slime.is_helpless() and slime.global_position.x > top.x + 40.0, "a slime is only thrown")
+
+
+## Maws at these distances from him, all parried by the same wind.
+func _parried_group(places: Array) -> Array:
+	var made: Array = await _foe("maw", places[0], 0)
+	var foes := [made[0]]
+	for x: float in places.slice(1):
+		var foe: Node2D = load("res://enemies/maw/maw.tscn").instantiate()
+		foe.position = made[1] + Vector2(x, 0)
+		_level().add_child(foe)
+		foes.append(foe)
+	await _frames(3)
+	for foe in foes:
+		_player().parry.start(foe, _player().get_node("WindCaster").current_spell())
+	return foes
+
+
+func _test_parry_group() -> void:
+	var foes: Array = await _parried_group([50, -90, 130, 210])
+	for i in foes.size():
+		await _seconds(1.3)
+		_check(_is_slow(), "still slow for number %d" % (i + 1))
+		var seen := events.size()
+		await _tap_action("attack")
+		var last := i == foes.size() - 1
+		_check(Engine.time_scale == 1.0 if last else _is_slow(), "%s after attack %d" % ["over" if last else "slow", i + 1])
+		_check(await _wait_until(func(): return events.slice(seen).any(func(e): return "critical hit" in e[1]), 70), "attack %d is critical, in about a second at most" % (i + 1))
+		_check(events.slice(seen).filter(func(e): return "critical hit" in e[1]).size() == 1, "and only for one")
+	_check(foes.all(func(foe): return not is_instance_valid(foe) or foe.is_dead), "all of them")
+	# As fast as he can: each shot goes to another one, even before the first lands.
+	foes = await _parried_group([70, -100, 160])
+	var from := events.size()
+	for i in 3:
+		await _tap_action("attack")
+	_check(Engine.time_scale == 1.0 or root.get_node("Impact")._freezes > 0, "three quick attacks, over")
+	await _seconds(1.5)
+	_check(events.slice(from).filter(func(e): return "critical hit" in e[1]).size() == 3, "one each")
+	# He stops halfway: the others recover.
+	foes = await _parried_group([60, -90])
+	await _tap_action("attack")
+	await _seconds(2.2)
+	_check(Engine.time_scale == 1.0 and not foes[1].is_helpless() and not foes[1].is_dead, "it doesn't last forever")
+	# Aiming elsewhere, as many attacks as enemies.
+	foes = await _parried_group([60, -90])
+	var fire := _player().get_node("FireCaster")
+	fire.cast(Vector2.UP)
+	_check(_is_slow(), "one missed, still slow")
+	fire.cast(Vector2.UP)
+	_check(Engine.time_scale == 1.0, "two missed, over")
+	await _back_to_test_level()
 
 
 func _test_parry_bone() -> void:

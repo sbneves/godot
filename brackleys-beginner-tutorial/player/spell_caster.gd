@@ -316,9 +316,10 @@ func cast(direction: Vector2, with_charge := 0.0) -> bool:
 	_face(direction)
 	casted.emit(direction, with_charge)
 	var parried := _parry_dir()
-	_throw(direction, with_charge, player.parry.target() if parried and direction.is_equal_approx(parried) else null)
+	var homes_on := player.parry.target() if parried and direction.is_equal_approx(parried) else null
+	_throw(direction, with_charge, homes_on)
 	if _probe.is_attack():
-		player.parry.on_attack()
+		player.parry.on_attack(homes_on)
 	if with_charge == 0.0 and _probe is FireSpell and Run.has(&"twin_fire"):
 		_twin_left = Upgrades.TWIN_DELAY
 		_twin_dir = direction
