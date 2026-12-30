@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## Pause > Developer: a slider for every movement value of the knight
-## (PlayerStats, tab Movement) and for the main values of each spell (Spell, tab
+## (PlayerStats, tab Movement; his health is in the tab Combat) and for the main values of each spell (Spell, tab
 ## Combat) and of each kind of enemy (Enemy, tab Enemies), applied at once. The tab Upgrades
 ## switches on the upgrades of the roguelite, one by one. Changes live in `Settings.tuning` on top of
 ## player/knight.tres and of the scenes of the spells and enemies, and are saved with the other
@@ -60,13 +60,18 @@ const ROWS := [
 
 ## The tab Combat. "Min" is a quick tap and "max" a full charge.
 const COMBAT_ROWS := [
+	"Knight",
+	["max_health", "Health", "The whole bar", 20.0, 300.0, 5.0, "hp"],
+	["last_stand_health", "Last stand", "A fatal blow leaves this, 0 = off", 0.0, 50.0, 1.0, "hp"],
+	["last_stand_from", "Last stand from", "Only if he had at least this", 1.0, 100.0, 1.0, "hp"],
 	"Fire",
 	["fire/radius", "Min blast radius", "Quick tap", 4.0, 120.0, 1.0, "px"],
 	["fire/charged_radius", "Max blast radius", "Full charge", 4.0, 120.0, 1.0, "px"],
 	["fire/max_distance", "Max distance", "How far the shot goes", 60.0, 500.0, 5.0, "px"],
 	["fire/charge_time", "Charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
-	["fire/damage", "Min damage", "Quick tap", 1.0, 10.0, 1.0, "hp"],
-	["fire/charged_damage", "Max damage", "Full charge", 1.0, 10.0, 1.0, "hp"],
+	["fire/cooldown", "Cooldown", "From one shot to the next", 0.0, 3.0, 0.05, "s"],
+	["fire/damage", "Min damage", "Quick tap", 1.0, 300.0, 1.0, "hp"],
+	["fire/charged_damage", "Max damage", "Full charge", 1.0, 300.0, 1.0, "hp"],
 	["fire/breaks_attacks", "Breaks attacks", "Off: only the wind does", 0.0, 1.0, 1.0, ON_OFF],
 	["fire/uses_charges", "Charges", "Test: a charged cast uses one", 0.0, 1.0, 1.0, ON_OFF],
 	["fire/max_charges", "How many charges", "Only with Charges on", 1.0, 6.0, 1.0, ""],
@@ -107,10 +112,12 @@ const ENEMIES := {
 	Wraith = "res://enemies/wraith/wraith.tscn",
 }
 const ENEMY_ROWS := [
+	["max_health", "Health", "The whole bar", 5.0, 500.0, 5.0, "hp"],
+	["attack_damage", "Damage", "What a touch or an attack takes", 0.0, 100.0, 1.0, "hp"],
 	["wind_push", "Wind push", "How far the wind throws it", 0.0, 3.0, 0.05, "x"],
-	["slam_damage", "Min wall damage", "Thrown at a wall, quick tap", 0.0, 10.0, 1.0, "hp"],
-	["charged_slam_damage", "Max wall damage", "Thrown at a wall, full charge", 0.0, 10.0, 1.0, "hp"],
-	["bump_damage", "Bump damage", "Bumping into another enemy", 0.0, 10.0, 1.0, "hp"],
+	["slam_damage", "Min wall damage", "Thrown at a wall, quick tap", 0.0, 300.0, 1.0, "hp"],
+	["charged_slam_damage", "Max wall damage", "Thrown at a wall, full charge", 0.0, 300.0, 1.0, "hp"],
+	["bump_damage", "Bump damage", "Bumping into another enemy", 0.0, 300.0, 1.0, "hp"],
 	["fire_nudge", "Fire push", "Slides back, never off a ledge", 0.0, 40.0, 1.0, "px"],
 	["fire_stagger", "Fire delay", "Stops before coming again", 0.0, 1.0, 0.01, "s"],
 	["parry_kills", "Dies after a parry", "Off: takes a critical hit", 0.0, 1.0, 1.0, ON_OFF],

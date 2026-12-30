@@ -16,7 +16,7 @@ const LIFETIME := 3.0
 const WORLD_MASK := 1
 const PLAYER_MASK := 2
 const DEFLECT_SPEED := 300.0
-const DEFLECT_DAMAGE := 2
+const DEFLECT_DAMAGE := 67
 const DEFLECT_PUSH := Vector2(150.0, -160.0)
 
 var velocity := Vector2.ZERO
@@ -44,6 +44,8 @@ func _ready() -> void:
 	shape.shape = circle
 	_hitbox = HitBox.new()
 	_hitbox.name = "HitBox"
+	if is_instance_valid(shooter):
+		_hitbox.damage = shooter.attack_damage
 	_hitbox.collision_layer = 0  # spells fly through it
 	_hitbox.collision_mask = PLAYER_MASK
 	_hitbox.repeat_while_touching = false

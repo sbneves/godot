@@ -39,13 +39,16 @@ const BUMP_KEEP := 0.5
 const BUMP_LIFT := -140.0
 const NUDGE_SPEED := 40.0
 ## The numbers that the Developer menu can change, as "<debug_category>/<property>".
-const TUNABLE: Array[StringName] = [&"wind_push", &"slam_damage", &"charged_slam_damage", &"bump_damage",
+const TUNABLE: Array[StringName] = [&"max_health", &"attack_damage", &"wind_push", &"slam_damage", &"charged_slam_damage", &"bump_damage",
 	&"fire_nudge", &"fire_stagger", &"parry_kills", &"parry_critical"]
+const STRONG_SLAM := 50  # damage from which the drawing of it is the big one
 const HELPLESS_BLINK := 0.4  # real seconds, one white cycle
 const FLAMES := preload("res://player/fire_spell.tscn")
 const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 
-@export var max_health := 3
+@export var max_health := 100
+## What the knight loses when it touches him or its attack hits.
+@export var attack_damage := 20
 ## How long the enemy stops after a hit (the "hurt" reaction).
 @export var hit_time := 0.35
 ## Push of a hit: away from the spell (x) and up (y, negative).
@@ -62,9 +65,9 @@ const FALL_TIME := 0.5  # from touching the killzone to being freed, off screen
 @export var wind_push := 1.0
 ## Damage it takes when the wind throws it against a wall or a ceiling, without charge and
 ## with a full one; and when it bumps into another enemy, or one bumps into it.
-@export var slam_damage := 1
-@export var charged_slam_damage := 2
-@export var bump_damage := 1
+@export var slam_damage := 34
+@export var charged_slam_damage := 67
+@export var bump_damage := 34
 ## The fire only touches it: it slides back this much, in px, and stops for this long, in
 ## seconds, before coming again. It never leaves its platform because of it.
 @export var fire_nudge := 2.0
@@ -422,7 +425,7 @@ func _check_slam(flying: Vector2) -> void:
 		var normal := _body.get_slide_collision(i).get_normal()
 		if normal.y < -0.5 or -flying.dot(normal) < _slam.min_speed:
 			continue  # the ground, or too slow
-		var dealt := slam_damage + int((charged_slam_damage - slam_damage) * _slam.charge)
+		var dealt := roundi(lerpf(slam_damage, charged_slam_damage, _slam.charge))
 		_slam = {}
 		if dealt <= 0:
 			return
@@ -448,7 +451,7 @@ func _check_bumps(flying: Vector2) -> void:
 		var speed := flying - (other._knock_velocity if other._knocked else Vector2.ZERO)
 		if speed.length() < _slam.min_speed or speed.dot(offset) < 0.0 or gust and gust.will_catch(other):
 			continue
-		_show_slam((global_position + other.global_position) / 2.0 + _body_middle(), Vector2.ZERO, 1, other.name)
+		_show_slam((global_position + other.global_position) / 2.0 + _body_middle(), Vector2.ZERO, other.bump_damage, other.name)
 		get_tree().call_group("spell_caster", "count_hits", 1)
 		_hurt_around(global_position + _body_middle(), [self, other])
 		other.take_hit(other.bump_damage, self,
@@ -471,7 +474,7 @@ func _show_slam(at: Vector2, normal: Vector2, damage: int, what: String) -> void
 	var drawing := WindSlam.new()
 	drawing.position = at
 	drawing.normal = normal
-	drawing.strong = damage > 1
+	drawing.strong = damage >= STRONG_SLAM
 	drawing.z_index = z_index + 1
 	get_parent().add_child(drawing)
 
@@ -489,7 +492,7 @@ func _hurt_around(place: Vector2, but: Array) -> void:
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		var offset := enemy.global_position + _body_middle() - place
 		if not enemy.is_dead and not enemy in but and offset.length() <= Upgrades.IMPACT_RADIUS:
-			enemy.take_hit(1, null, enemy.pushed(Vector2(Upgrades.IMPACT_PUSH.x * signf(offset.x), Upgrades.IMPACT_PUSH.y)))
+			enemy.take_hit(Upgrades.IMPACT_DAMAGE, null, enemy.pushed(Vector2(Upgrades.IMPACT_PUSH.x * signf(offset.x), Upgrades.IMPACT_PUSH.y)))
 
 
 ## The upgrade "wildfire": hit by the fire, it burns for a while. It doesn't hurt, but the wind takes the
@@ -524,7 +527,7 @@ func spread_fire() -> void:
 		blast.radius = 18.0
 		blast.position = enemy.global_position + _body_middle()
 		enemy.get_parent().add_child(blast)
-		enemy.take_light_hit(1, self, 0.0)
+		enemy.take_light_hit(Upgrades.FLAME_DAMAGE, self, 0.0)
 		enemy.ignite()
 
 
@@ -608,8 +611,14 @@ func _slide_back(delta: float) -> void:
 
 
 func _apply_tuning() -> void:
+	var old_max := max_health
 	for property in TUNABLE:
 		set(property, type_convert(Settings.tuning.get("%s/%s" % [debug_category, property], _untuned[property]), typeof(_untuned[property])))
+	if max_health != old_max and not is_dead:
+		health = maxi(roundi(health * float(max_health) / old_max), 1)  # as hurt as it was
+	for child in get_children():
+		if child is HitBox:
+			child.damage = attack_damage
 
 
 func _is_ground_at(x: float) -> bool:

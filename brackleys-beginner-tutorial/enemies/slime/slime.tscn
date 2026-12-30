@@ -192,6 +192,7 @@ animations = [{
 
 [node name="Slime" type="Node2D" unique_id=1701717516]
 script = ExtResource("1_n6pvg")
+attack_damage = 15
 health_bar_height = 24.0
 
 [node name="HitBox" type="Area2D" parent="." unique_id=290979141]

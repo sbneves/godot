@@ -133,6 +133,7 @@ func save() -> void:
 	cfg.set_value("touch", FLOATING_STICK_KEY, floating_stick)
 	cfg.set_value("touch", TOUCH_LAYOUT_KEY, touch_layout)
 	cfg.set_value("controls", "auto_aim", fire_auto_aim)
+	cfg.set_value("developer", "health_scale", 100)
 	cfg.set_value("developer", "tuning", tuning)
 	cfg.set_value("developer", "show_fps", show_fps)
 	cfg.save(PATH)
@@ -149,6 +150,11 @@ func load_settings() -> void:
 		fire_auto_aim = cfg.get_value("controls", "auto_aim", true)
 		var saved_tuning = cfg.get_value("developer", "tuning", {})
 		tuning = saved_tuning if saved_tuning is Dictionary else {}
+		if not cfg.has_section_key("developer", "health_scale"):
+			# From when a slime had 3 of health, not 100.
+			for property: String in tuning:
+				if property.ends_with("damage"):
+					tuning[property] = roundf(tuning[property] * 100.0 / 3.0)
 		show_fps = cfg.get_value("developer", "show_fps", false)
 	else:
 		set_music_volume(1.0)

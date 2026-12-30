@@ -66,7 +66,7 @@ player/      o cavaleiro (hoje desenhado como um personagem encapuzado)
   wall_dust.gd         a poeira que ele raspa da parede ao deslizar
   spell_blast.gd   a explosão do fogo (só o visual): toca os quadros de assets/sprites/fire_burst.png
   wind_cone.gd, wind_splash.gd   o cone do vento e o ar que se espalha no chão ou na parede (só o visual)
-ui/          HUD (corações e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
+ui/          HUD (barra de vida e contador de FPS), menus, tela "Level Complete" e controles de toque (o Developer ajusta o movimento e as magias ao vivo)
 run/         protótipo roguelite: salas recortadas das fases
   rooms.gd         Rooms: a lista de salas (trecho da fase, inimigos, entrada e saída)
   upgrades.gd      Upgrades: a lista de upgrades e todos os números deles
@@ -107,7 +107,7 @@ tests/       testes headless (fora da exportação)
   `take_damage(dano, origem, is_fall)` em quem encosta. A killzone é uma
   `HitBox` com `is_fall = true`.
 - **Vida na tela**: o `game.gd` liga `Player.health_changed` à `ui/hud.tscn`,
-  que desenha um coração por ponto de `max_health`. Todo `Enemy` cria sozinho a
+  que desenha uma barra (`ui/player_health_bar.gd`), com `max_health` 100. Todo `Enemy` cria sozinho a
   sua `HealthBar`, escondida até o primeiro dano.
 - **Dano em inimigos**: a explosão do fogo chama `take_light_hit()` (quase não empurra) e o vento,
   `take_hit(dano, origem, empurrão)` em cada inimigo dentro do raio. Todo `Enemy` tem esse método, que já dá o
