@@ -19,13 +19,13 @@ const STICK_MIN := 0.5
 ## Slower than this he stands still, px/s.
 const STILL_SPEED := 5.0
 
-@export var look_ahead := 36.0
+@export var look_ahead := 50.0
 ## How fast it gets there, sideways and up or down: higher = sooner.
 @export var look_ahead_speed := 4.0
 ## Before it follows a turn: seconds on the ground, or px flown that way in the air.
 @export var turn_delay := 0.15
 @export var turn_distance := 48.0
-@export var look_up_down := 48.0
+@export var look_up_down := 50.0
 @export var look_delay := 0.3
 
 ## The side it shows more of: -1 left, 1 right.

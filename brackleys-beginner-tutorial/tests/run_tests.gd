@@ -4439,14 +4439,17 @@ func _test_tutorial_view() -> void:
 			[61.0, "ChargeGate", "ChargedFireHint", ["Group1", "Group2", "Group3", "Group4"]],
 			[78.3, "AimGate", "AimHint", ["LeftSlime", "RightSlime"]]]:
 		for view: Array in [[0.3, 648.0 * 16 / 9 / 8], [2.0, 648.0 * 19.5 / 9 / 8]]:
-			var x: float = (part[0] - view[0]) * 16.0 + _player().get_node("Camera2D").look_ahead
+			var ahead: float = _player().get_node("Camera2D").look_ahead
+			var x: float = (part[0] - view[0]) * 16.0 + ahead
 			var half: float = view[1]
 			var hint: Label = level.get_node("Labels/" + part[2])
 			_check(absf(_tutorial_gate(part[1]).global_position.x - x) < half, "%s in view" % part[1])
 			_check(hint.position.x > x - half and hint.position.x + hint.size.x * hint.scale.x < x + half,
 				"%s in view" % part[2])
 			for enemy: String in part[3]:
-				_check(absf(level.get_node("Enemies/" + enemy).global_position.x - x) < half, "%s in view" % enemy)
+				# On a 16:9 screen the one on his left only comes into view when he turns to it.
+				var middle := x - 2.0 * ahead if enemy == "LeftSlime" and view[0] < 1.0 else x
+				_check(absf(level.get_node("Enemies/" + enemy).global_position.x - middle) < half, "%s in view" % enemy)
 			_check(hint.size.y * hint.scale.y <= 37.0, "%s has up to 3 lines" % part[2])
 	await _end_tutorial()
 

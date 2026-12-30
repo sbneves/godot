@@ -104,9 +104,9 @@ Usar um nó que já saiu da memória (`queue_free()`) só registra um erro no Go
 
 ## Câmera
 
-- `game/game_camera.gd` (`GameCamera`, nó `Camera2D` do Player), pedido do dono. Números provisórios, escolhidos pelo Claude, ajustáveis na seção "Camera" da aba Movement do menu Developer (chaves `camera/look_ahead` etc.; 0 px desliga). Valores aprovados vão para os `@export` do script.
-- **Para onde ele olha**: mostra 36 px a mais do lado em que ele está virado, parado ou correndo (`_physics_process()` compensa o atraso da suavização na corrida). A virada só conta depois de 0,15 s no chão ou 48 px voados no ar, e nunca durante o deslize na parede nem por causa de um golpe, para a tela não balançar em viradas rápidas ou ao escalar entre paredes. Mirar para trás correndo não a vira. Com mais de 36 px, um inimigo do trecho da mira do tutorial sai da tela em 16:9 (o teste "fit in one screen" confere).
-- **Para cima e para baixo**: no chão, parado, com o analógico quase na vertical por 0,3 s, a câmera desce ou sobe 48 px, e o cavaleiro continua na tela. Correr, sair do chão, levar dano ou soltar a traz de volta.
+- `game/game_camera.gd` (`GameCamera`, nó `Camera2D` do Player), pedido do dono. Os 50 px de deslocamento são escolha dele; os tempos, provisórios, do Claude. Tudo é ajustável na seção "Camera" da aba Movement do menu Developer (chaves `camera/look_ahead` etc.; 0 px desliga). Valores aprovados vão para os `@export` do script.
+- **Para onde ele olha**: mostra 50 px a mais do lado em que ele está virado, parado ou correndo (`_physics_process()` compensa o atraso da suavização na corrida). A virada só conta depois de 0,15 s no chão ou 48 px voados no ar, e nunca durante o deslize na parede nem por causa de um golpe, para a tela não balançar em viradas rápidas ou ao escalar entre paredes. Mirar para trás correndo não a vira. No trecho da mira do tutorial, numa tela 16:9, o inimigo da esquerda só aparece quando ele se vira para lá; no iPhone cabe tudo (teste "fit in one screen").
+- **Para cima e para baixo**: no chão, parado, com o analógico quase na vertical por 0,3 s, a câmera desce ou sobe 50 px, e o cavaleiro continua na tela. Correr, sair do chão, levar dano ou soltar a traz de volta.
 - Mexa só em `position`: `offset` é do tremor (`Impact`). Depois de mudar o cavaleiro de lugar à força, chame `snap()`.
 
 ## Personagem
