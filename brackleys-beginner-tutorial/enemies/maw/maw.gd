@@ -23,7 +23,7 @@ func _roam(delta: float) -> void:
 		return
 	var away := _to(player).x
 	_face(away)
-	if absf(away) <= bite_range and signf(away) == direction:
+	if absf(away) <= bite_range and signf(away) == direction and _can_attack(player):
 		set_phase(Phase.WINDUP)
 	elif absf(away) > bite_range / 2.0:
 		_walk(direction, chase_speed, delta)

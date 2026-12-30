@@ -32,7 +32,8 @@ const FROM_HAND_TIME := 0.1
 ## It starts this far ahead of the knight.
 @export var muzzle := 8.0
 @export var speed := 220.0
-@export var lifetime := 0.9
+## How far from the knight it goes before it fades, px.
+@export var max_distance := 260.0
 ## Size of the projectile for walls and enemies, the same with any charge.
 @export var hit_radius := 3.0
 ## Radius of the burst: a quick cast gets one or two enemies, a charged one a
@@ -98,7 +99,7 @@ func _physics_process(delta: float) -> void:
 		_fizzle("hit %s" % (target.name if target else &"the level"), false)
 		return
 	_age += delta
-	if _age >= lifetime:
+	if _age >= (max_distance - muzzle) / speed:
 		_fizzle("out of range")
 
 
@@ -221,7 +222,7 @@ func apply_tuning() -> void:
 ##   any and if it is to be shown.
 ## - `recoil`: the speed it would throw the knight at (zero = it wouldn't).
 func aim(world: World2D, from: Vector2, way: Vector2, _at_charge: float) -> Dictionary:
-	var path := trace(world, from, way, muzzle + speed * lifetime, hit_radius)
+	var path := trace(world, from, way, max_distance, hit_radius)
 	return {position = path.position, hit = path.hit, target = path.target, area = PackedVector2Array(),
 		strip = PackedVector2Array(), recoil = Vector2.ZERO}
 

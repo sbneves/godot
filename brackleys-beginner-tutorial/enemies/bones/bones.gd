@@ -9,14 +9,15 @@ const HAND := Vector2(9.0, -17.0)  # where the bone leaves from
 
 ## It backs away when he is nearer than this, at `chase_speed`.
 @export var comfort := 55.0
-## The arc: how fast the bone goes sideways and what pulls it down.
+## The arc: how fast the bone goes sideways (faster at someone far away, up to ATTACK_RANGE) and what
+## pulls it down.
 @export var shot_speed := 135.0
 @export var shot_gravity := 420.0
 
 
 func _roam(delta: float) -> void:
 	var player := _knight()
-	if not _sees(player):
+	if not _sees(player) or not _can_attack(player):
 		_patrol(delta)
 		return
 	var away := _to(player).x
@@ -41,7 +42,7 @@ func _begin_attack() -> void:
 	var player := _knight()
 	var offset := Vector2(direction * 80.0, 10.0)
 	if player:
-		offset = player.global_position + PLAYER_MIDDLE - hand
+		offset = (player.global_position + PLAYER_MIDDLE - hand).limit_length(ATTACK_RANGE)
 	var time := clampf(offset.length() / shot_speed, 0.45, 1.1)
 	var throw := Vector2.ZERO
 	# Under a ceiling or a shelf, a faster and flatter throw.

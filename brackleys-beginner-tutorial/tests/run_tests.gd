@@ -167,6 +167,7 @@ func _run() -> void:
 	await _scenario("bones: a bone sent back by the wind hurts enemies, not him", _test_bone_deflected)
 	await _scenario("tar: leaps up to him and lands", _test_tar)
 	await _scenario("wraith: hovers, dives and rises again", _test_wraith)
+	await _scenario("new enemies: reach him from 206 px, only on the screen", _test_foes_range)
 	await _scenario("new enemies: a hit breaks the attack, and they die for good", _test_foes_hit)
 	await _scenario("parry: wind just before the blow leaves the enemy helpless, in slow motion", _test_parry)
 	await _scenario("parry: the attack that follows needs no aim and kills, or is critical", _test_parry_attack)
@@ -365,10 +366,20 @@ func _foe(kind: String, foe_x: float, player_x: float) -> Array:
 	var top := _add_block(Vector2(0, -2000), Vector2(900, 16))
 	_player().global_position = top + Vector2(player_x, -1)
 	_player().velocity = Vector2.ZERO
+	_show_knight()
 	var foe: Node2D = load("res://enemies/%s/%s.tscn" % [kind, kind]).instantiate()
 	foe.position = top + Vector2(foe_x, 0)
 	_level().add_child(foe)
 	return [foe, top]
+
+
+## The camera at once on him, also outside of the test level: an enemy only attacks on the screen.
+func _show_knight() -> void:
+	var camera: Camera2D = _player().get_node("Camera2D")
+	camera.limit_top = -10000000
+	camera.limit_right = 10000000
+	camera.limit_left = -10000000
+	camera.snap()
 
 
 func _test_foe_sheets() -> void:
@@ -549,17 +560,15 @@ func _test_wraith() -> void:
 	_check(await _wait_event("player", "took 20 damage from Wraith", 60), "hits who stands still")
 	_check(await _wait_event("wraith", "RECOVER -> ROAM", 200), "rests")
 	_check(wraith.global_position.y < top.y - 10.0, "and is up again (%.0f)" % (top.y - wraith.global_position.y))
-	# He runs away during the warning: the dive falls short.
+	# He runs away during the warning: the dive goes after him.
 	made = await _foe("wraith", 120, 0)
 	wraith = made[0]
 	player = _player()
 	await _wait_event("wraith", "ROAM -> WINDUP", 400)
 	player.global_position.x -= 110.0
+	player.get_node("Camera2D").snap()
 	await _wait_event("wraith", "dives")
-	var start := wraith.global_position
-	await _wait_event("wraith", "ATTACK -> RECOVER")
-	var dive := start.distance_to(wraith.global_position)
-	_check(dive > 80.0 and dive < 125.0, "dives 118 px at most (%.0f)" % dive)
+	_check(await _wait_event("player", "damage from Wraith", 90), "however far he is")
 	# Through the shelves of the sandbox, but not into its walls or floor.
 	game_state.start_level(SANDBOX_COMBAT)
 	await _wait_event("scene", "game.tscn")
@@ -588,6 +597,44 @@ func _test_wraith() -> void:
 	wraith.take_hit(0, null, Vector2(150, -100))
 	_check(await _wait_event("wraith", "landed"), "the push ends")
 	_check(absf(wraith.global_position.y - height) < 4.0, "at the same height (%.1f)" % (wraith.global_position.y - height))
+
+
+## From as far as 206 px each one goes for him and gets him; not from farther, or from off the screen.
+func _test_foes_range() -> void:
+	_wide_screen()
+	for kind: String in FOES:
+		var made: Array = await _foe(kind, 195, 0)
+		await _frames(2)
+		_check(made[0]._is_on_camera(), "%s: on the screen" % kind)
+		_check(await _wait_event("player", "damage from", 700), "%s: gets him from there" % kind)
+		made = await _foe(kind, 240 if kind == "wraith" else 218, 0)
+		made[0].direction = -1
+		for i in 600:
+			if made[0].phase != 0:
+				break
+			await physics_frame
+		var from: float = made[0]._to(_player()).length()
+		_check(made[0].phase == 1 and from <= 206.0, "%s: comes nearer first (%.0f)" % [kind, from])
+		# To his left, with him looking right: nearer, but out of the picture.
+		made = await _foe(kind, -150, 0)
+		var player := _player()
+		await _frames(2)
+		_check(not made[0]._is_on_camera(), "%s: off the screen" % kind)
+		var attacks := 0
+		var seen := 0
+		for i in 240:
+			seen += int(made[0]._is_on_camera())
+			attacks += int(made[0].phase == 2 and seen == 0)
+			await physics_frame
+		_check(attacks == 0, "%s: no attack from off the screen" % kind)
+		# About to attack, and he looks away.
+		made = await _foe(kind, 60, 0)
+		player = _player()
+		await _wait_event(kind, "ROAM -> WINDUP", 400)
+		player.global_position.x -= 200.0
+		player.get_node("Camera2D").snap()
+		_check(await _wait_event(kind, "WINDUP -> ROAM", 90), "%s: gives up when it goes out of sight" % kind)
+	_wide_screen(false)
 
 
 func _test_foes_hit() -> void:
@@ -3615,6 +3662,9 @@ func _test_spell_sounds(element: String, caster: String, aim: String, cast: Stri
 	await _tap_action(aim + "_right")
 	_check(not charging.playing, "a quick cast has no charging sound")
 	_check(await _wait_event("spell", "in the air" if element == "wind" else "fizzled (out of range)"), "hits nothing")
+	if element == "fire":
+		var end := float(events.filter(func(e): return "out of range" in e[1])[-1][1].get_slice("(", 2)) - player.global_position.x
+		_check(absf(end - 260.0) < 6.0, "the shot goes 260 px, farther than the enemies (%.0f)" % end)
 	_check(heard == [element + "_cast.wav"], "only the cast sounds: %s" % [heard])
 	# Charged, at the ground.
 	heard.clear()
@@ -4379,7 +4429,14 @@ func _test_checkpoint_forgotten() -> void:
 		_check(not _checkpoints()[0].is_active, "%s: flag down" % way)
 
 
+## The screen of the iPhone, wider than the default window: more enemies are in view, and attack.
+func _wide_screen(on := true) -> void:
+	root.size = Vector2i(1404, 648) if on else Vector2i(1152, 648)
+	_check(is_equal_approx(root.get_visible_rect().size.x, root.size.x), "the view is %s" % root.size)
+
+
 func _test_checkpoints_safe() -> void:
+	_wide_screen()
 	for path: String in [LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, LEVEL_5, TUTORIAL]:
 		game_state.start_level(path)
 		await _wait_event("scene", "game.tscn")
@@ -4392,6 +4449,7 @@ func _test_checkpoints_safe() -> void:
 				and _player().global_position.distance_to(checkpoint.global_position) < 2.0,
 				"%s %s is on the ground (%s)" % [path.get_file(), checkpoint.name, _player().global_position])
 			_check(_player().health == _player().stats.max_health, "%s %s is safe" % [path.get_file(), checkpoint.name])
+	_wide_screen(false)
 	await _back_to_test_level()
 
 
@@ -5053,12 +5111,13 @@ func _test_level_5(late: int, fight: bool) -> void:
 	await _bot_leap(1.0, Vector2(-1, 1).normalized())
 	await _bot_land()
 	_check(_is_at(86, 99, 1), "over the pit, under a low ceiling (%s)" % _tile())
-	for i in 3:  # The wraith may break the charge: then he fights it, and tries again.
-		await _bot_walk(111.4)
+	for i in 6:  # The wraith may break the charge: then he fights it, and tries again, also from inside the crater.
+		await _bot_walk(111.4 if player.global_position.x < 112 * 16.0 else 115.0)
 		await _bot_leap(1.0)
 		await _bot_land()
 		if player.global_position.x > 118 * 16.0:
 			break
+	await _wait_until(func(): return _is_at(118, 136, 1), 120)  # A wraith may have thrown him.
 	_check(_is_at(118, 136, 1), "over the crater (%s)" % _tile())
 	await _bot_walk(147.0)
 	await _bot_leap(1.0)  # The wide shaft: charging on the wall, holding on to it.
@@ -5166,6 +5225,11 @@ func _bot_walk(tile: float) -> void:
 					and not _ray(player.global_position + eye, enemy.global_position + eye) \
 					and (foe == null or player.global_position.distance_to(enemy.global_position) < player.global_position.distance_to(foe.global_position)):
 				foe = enemy
+		var diver := _diver()
+		if diver and player.is_on_floor():  # It dives at where he was: he runs out of the way.
+			_bot_move(signf(player.global_position.x - diver.global_position.x))
+			await physics_frame
+			continue
 		if foe and player.is_on_floor():
 			_bot_move(0.0)
 			await _fight(foe)
@@ -5179,6 +5243,15 @@ func _bot_walk(tile: float) -> void:
 		await physics_frame
 	_bot_move(0.0)
 	await _frames(8)
+
+
+## A wraith that is coming down on him, if any.
+func _diver() -> Node2D:
+	for enemy: Node2D in get_nodes_in_group("enemies"):
+		if enemy.debug_category == "wraith" and enemy.phase == 2 and not enemy.is_dead \
+				and enemy._dive.dot(_player().global_position - enemy.global_position) > 0.0:
+			return enemy
+	return null
 
 
 ## A full charge, shot down or that way, and off to that side.
@@ -5324,6 +5397,7 @@ func _wind_leap(jump: Array, hold: int) -> bool:
 
 ## The places of level 2 made for charging, or to look before going down: 15 s there cost nothing.
 func _test_maw_refuges() -> void:
+	_wide_screen()
 	for place: Array in [["over the nave", 490.0, 4.0], ["before the aisle", 842.0, 2.0], ["before the guarded choir", 1336.0, 5.0],
 			["the foot of the tower", 1700.0, 7.0], ["before the chapel", 2216.0, 13.0], ["the ledge of the chapel", 2384.0, 13.5], ["over the last pit", 2680.0, 16.0]]:
 		await _start(LEVEL_2)
@@ -5331,6 +5405,7 @@ func _test_maw_refuges() -> void:
 		player.global_position = Vector2(place[1], 31.0 - 16.0 * place[2])
 		await _frames(60 * 15)
 		_check(player.health == player.stats.max_health and absf(player.global_position.x - place[1]) < 2.0, "%s is safe" % place[0])
+	_wide_screen(false)
 	await _back_to_test_level()
 
 

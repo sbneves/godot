@@ -2,6 +2,8 @@ class_name Hunter
 extends GooEnemy
 ## Base of the enemies that attack the knight. It roams until it sees him, warns that it is about to
 ## attack (WINDUP: the time he has to react), attacks and then rests (RECOVER: his chance).
+## It sees him from ATTACK_RANGE away, and its attack reaches him from there; off the screen it never
+## attacks (_can_attack()).
 ## The wind, or any push, breaks the attack at any moment. The fire only delays one that is coming
 ## closer, and does nothing to an attack (unless FireSpell.breaks_attacks). Touching it also hurts, as with every enemy.
 ## A new one extends this script, overrides `_roam()`, `_begin_attack()` and `_attack()`, and has a
@@ -16,6 +18,8 @@ const ROWS: Array[StringName] = [&"default", &"windup", &"attack", &"hit"]
 const EYES := Vector2(0.0, -9.0)  # where it looks from
 const PLAYER_MIDDLE := Vector2(0.0, -6.0)
 const PLAYER_HEAD := Vector2(0.0, -16.0)
+## No attack starts from farther than this, or goes farther, px: what the fire used to reach.
+const ATTACK_RANGE := 206.0
 const TOUCH := 14.0  # their bodies touch when they are this near
 const WALL_DISTANCE := 11.0
 const LEDGE_DISTANCE := 9.0
@@ -25,7 +29,8 @@ const TURN_PAUSE := 0.4  # not back and forth when he is right above it
 ## Roaming, and after the knight.
 @export var speed := 30.0
 @export var chase_speed := 50.0
-## How far it sees him, px sideways and up or down. Walls hide him.
+## How far it still sees him, px sideways and up or down, when the camera doesn't show it: it goes after him,
+## but doesn't attack. On the screen it sees him from ATTACK_RANGE. Walls hide him.
 @export var sight := Vector2(130.0, 60.0)
 @export var windup_time := 0.5
 @export var attack_time := 0.5
@@ -79,10 +84,11 @@ func _move(delta: float) -> void:
 		Phase.WINDUP:
 			_windup(delta)
 			if phase_time >= windup_time:
-				set_phase(Phase.ATTACK)
+				# He turned away and the camera left it behind: no blow from out of sight.
+				set_phase(Phase.ATTACK if _is_on_camera() else Phase.ROAM)
 		Phase.ATTACK:
 			_attack(delta)
-			if phase_time >= attack_time and not _knocked:
+			if _is_attack_over():
 				set_phase(Phase.RECOVER)
 		Phase.RECOVER:
 			_recover(delta)
@@ -199,12 +205,22 @@ func _sees(player: Player) -> bool:
 	if player == null:
 		return false
 	var offset := _to(player)
-	if absf(offset.x) > sight.x or absf(offset.y) > sight.y:
+	if not _can_attack(player) and (absf(offset.x) > sight.x or absf(offset.y) > sight.y):
 		return false
 	# His body or, over the edge of a platform, only his head.
 	var eyes := global_position + EYES
 	return not _hides(eyes, player.global_position + PLAYER_MIDDLE) \
 		or not _hides(eyes, player.global_position + PLAYER_HEAD)
+
+
+## Whether the player sees it: the same rule as the fire's auto-aim, so what he can aim at can attack him.
+func _is_on_camera() -> bool:
+	return get_viewport_rect().has_point(get_canvas_transform() * (global_position + Spell.ENEMY_MIDDLE))
+
+
+## On the screen, and near enough.
+func _can_attack(player: Player) -> bool:
+	return _is_on_camera() and _to(player).length() <= ATTACK_RANGE
 
 
 ## Whether something on this line hides him.
@@ -269,7 +285,7 @@ func _patrol(delta: float) -> void:
 
 # --- for subclasses ----------------------------------------------------------
 
-## Looking for him: call set_phase(Phase.WINDUP) to attack.
+## Looking for him: call set_phase(Phase.WINDUP) to attack, only if _can_attack().
 func _roam(delta: float) -> void:
 	_patrol(delta)
 
@@ -285,6 +301,10 @@ func _begin_attack() -> void:
 
 func _attack(_delta: float) -> void:
 	pass
+
+
+func _is_attack_over() -> bool:
+	return phase_time >= attack_time and not _knocked
 
 
 ## From the start of the attack or, when it has started, from now: seconds until it can hurt him
