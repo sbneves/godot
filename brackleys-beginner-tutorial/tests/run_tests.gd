@@ -227,6 +227,7 @@ func _run() -> void:
 	await _scenario("roguelite: rooms of five blocks can be crossed", _test_dealt_rooms)
 	await _scenario("roguelite: no room starts under attack", _test_room_starts)
 	await _scenario("roguelite: no enemy gets to the doors", _test_doors_safe)
+	await _scenario("roguelite: no step to shoot maws and slimes from", _test_no_perches)
 	await _scenario("roguelite: the deals of blocks and the doors", _test_deals)
 	await _scenario("roguelite: as many coins as the shop costs", _test_economy)
 	await _scenario("roguelite: the last block locks him in", _test_ambush)
@@ -5733,6 +5734,60 @@ func _test_blocks() -> void:
 	await _back_to_test_level()
 
 
+## Maws and slimes don't leave their floor: from any other, he would shoot them without danger. So no other floor of
+## the room may see theirs, from as far as the fire goes.
+func _test_no_perches() -> void:
+	var some := 0
+	for id: String in biomes.deck(0):
+		await _go_to_room([id], {difficulty = 3})
+		get_nodes_in_group("enemies").map(func(enemy): enemy.free())
+		var piece: Dictionary = _room().pieces[1]
+		var slow := func(foes: Array): return foes.filter(func(foe): return foe[0] in ["m", "s"])
+		var ends := [0.0, _room().pieces[-1].x + 20.0]
+		for foe: Array in slow.call(_block(id).foes):
+			_check_no_perch(id, foe, piece, ends)
+			some += 1
+		var gates: Array = _block(id).get("gates", [1.5, _block(id).width - 1.5]).map(func(x): return piece.x + x)
+		for foe: Array in slow.call(_ambush(id)):
+			_check_no_perch(id + " (ambush)", foe, piece, gates)
+			some += 1
+	await _go_to_room([], {is_finale = true})
+	for wave: Array in _block("patio").waves:
+		for foe: Array in wave.filter(func(foe): return foe[0] in ["m", "s"]):
+			_check_no_perch("patio", foe, _room().pieces[0], [0.0, 48.0])
+			some += 1
+	_check(some > 10, "there are some (%d)" % some)
+	await _back_to_test_level()
+
+
+## `ends`: the tiles between which he and it can be.
+func _check_no_perch(what: String, foe: Array, piece: Dictionary, ends: Array) -> void:
+	var at: Vector2 = _room().place(piece, foe[1], foe[2])
+	var is_floor := func(spot: Vector2): return not _ray(spot + Vector2(0, -4), spot + Vector2(0, 4)).is_empty()
+	# All the floor that it can walk.
+	var walk := [at.x, at.x]
+	for side: int in 2:
+		var way := side * 2 - 1
+		while walk[side] > ends[0] * 16.0 and walk[side] < ends[1] * 16.0 and is_floor.call(Vector2(walk[side] + 9.0 * way, at.y)) \
+				and _ray(Vector2(walk[side], at.y - 6), Vector2(walk[side] + 11.0 * way, at.y - 6)).is_empty():
+			walk[side] += 2.0 * way
+	var seen_from := []
+	for column in range(int(ends[0] * 2), int(ends[1] * 2)):
+		for row in range(-20, 20):
+			var spot := Vector2(column * 8.0 + 4.0, 32.0 + row * 16.0)
+			if spot.y < at.y - 160.0:
+				continue  # the top of the walls at the ends, out of his reach
+			if spot.y == at.y and spot.x > walk[0] - 12.0 and spot.x < walk[1] + 12.0 or not is_floor.call(spot) or not _is_free(spot):
+				continue
+			var hand := spot + Vector2(0, -9)
+			for x in range(int(walk[0]), int(walk[1]) + 1, 8):
+				var body := Vector2(x, at.y - 7)
+				if hand.distance_to(body) <= 260.0 and _ray(hand, body).is_empty():
+					seen_from.append((spot / 16.0 - Vector2(piece.x, 2.0)) * Vector2(1, -1))
+					break
+	_check(seen_from.is_empty(), "%s: %s is safely shot from %s" % [what, foe, seen_from.slice(0, 4)])
+
+
 ## Room for the knight to stand here: a ray that begins inside the ground doesn't see it.
 func _is_free(floor_spot: Vector2) -> bool:
 	var box := RectangleShape2D.new()
@@ -5747,9 +5802,9 @@ func _is_free(floor_spot: Vector2) -> bool:
 ## What to do in each block, in its tiles: walk to, hop with quick wind to, or leap with charged wind to.
 const MAIN_WAYS := {
 	degraus = [], baixada = [], tres = [["walk", 16], ["walk", 18]], muro = [], costas = [], aqueduto = [],
-	capela = [["walk", 8], ["hop", 8], ["hop", 8], ["hop", 11.5]],
+	capela = [["walk", 8], ["hop", 8], ["hop", 8]],
 	ponte = [["walk", 4.4], ["hop", 9], ["walk", 14.4], ["hop", 20.5]],
-	torre = [["walk", 20.6], ["hop", 17], ["walk", 15.6], ["hop", 14.2], ["walk", 14.5], ["hop", 18]],
+	torre = [["walk", 20.6], ["hop", 17], ["walk", 15.6], ["hop", 14.2], ["walk", 13.5], ["hop", 13.5]],
 	plataforma = [["walk", 26.4], ["hop", 31]],
 	fosso = [["walk", 8.4], ["hop", 13], ["walk", 17.4], ["hop", 21]],
 	atalho = [["walk", 3], ["hop", 3], ["hop", 3], ["walk", 5.5], ["hop", 8.5]],
@@ -5759,7 +5814,7 @@ const MAIN_WAYS := {
 }
 const OPTIONAL_WAYS := {
 	plataforma = [],
-	capela = [["walk", 19], ["walk", 8], ["hop", 8], ["hop", 8], ["hop", 11.5]],
+	capela = [["walk", 18.4], ["walk", 8], ["hop", 8], ["hop", 8]],
 	ponte = [["walk", 23]],
 	atalho = [["walk", 7.4], ["hop", 12], ["walk", 15.4], ["hop", 20], ["walk", 23.4], ["hop", 28]],
 	poco = [["walk", 10], ["walk", 13.4], ["hop", 18], ["walk", 21.4], ["walk", 17.6], ["hop", 13], ["walk", 10], ["leap", 13]],
@@ -5873,6 +5928,8 @@ func _test_ambush() -> void:
 		await _frames(30)
 		_check(not room.is_locked and get_nodes_in_group("enemies").is_empty(), "%s: nobody before he goes in" % id)
 		_player().global_position = room.place(trap, 4.0 if id != "tres" else 3.8, 0) - Vector2(0, 1)
+		if _block(id).has("gates"):
+			_player().global_position = room.place(trap, _block(id).gates[0] + 2.4, _block(id).ambush[0][0][2]) - Vector2(0, 1)
 		await _frames(5)
 		_check(room.is_locked and get_nodes_in_group("enemies").is_empty(), "%s: it closes first" % id)
 		await _wait_until(func(): return get_nodes_in_group("enemies").size() == _block(id).ambush[0].size(), 300)
@@ -5892,7 +5949,7 @@ func _test_ambush() -> void:
 		_check(run.state.kills == _ambush(id).size(), "%s: both waves came (%d)" % [id, run.state.kills])
 		for gate: Node2D in gates:
 			var at := gate.global_position
-			_check(_ray(at + Vector2(-14, -10), at + Vector2(14, -10)).is_empty(), "%s: the bars are gone" % id)
+			_check(_ray(at + Vector2(-14, -60), at + Vector2(14, -60)).is_empty(), "%s: the bars are gone" % id)
 	await _back_to_test_level()
 
 

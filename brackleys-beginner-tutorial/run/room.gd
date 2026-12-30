@@ -13,8 +13,8 @@ const SOLID := Vector2i(6, 1)  # any solid tile of world_tiles.tres: it isn't se
 const DEPTH := 26  # rows of ground under each block, as in its picture
 const LEDGE := 30.0
 const COIN_HEIGHT := 10.0
-## He has to be this far into the block that locks, in tiles, for it to close at GATE_IN from each end.
-const LOCK_AT := 3.6
+## He has to be this far past the bars, in tiles, for them to close. They are at GATE_IN from each end of the block, or at its `gates`.
+const LOCK_AT := 2.1
 const GATE_IN := 1.5
 const INSIDE := 14.0  # px from the bars, and from where the doors begin
 const COUNTS := &"counts"
@@ -155,10 +155,9 @@ func _ready() -> void:
 		add_child(door)
 		_doors.append(door)
 	if _plan.locked:
-		for x: float in [trap().x + GATE_IN, trap().x + trap().data.width - GATE_IN]:
+		for tile: float in trap().data.get("gates", [GATE_IN, trap().data.width - GATE_IN]):
 			var gate := RoomGate.new()
-			var tile: float = x - trap().x
-			gate.position = Vector2(x * TILE, place(trap(), 0, 0.0 if tile < 5.0 else trap().data.rise).y)
+			gate.position = place(trap(), tile, trap().data.ground.filter(func(stretch): return tile < stretch[1])[0][2])
 			add_child(gate)
 			_gates.append(gate)
 	else:
@@ -224,8 +223,8 @@ func _physics_process(_delta: float) -> void:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Player
 	if player and player.can_act():
-		var x: float = player.global_position.x / TILE - trap().x
-		if x > LOCK_AT and x < trap().data.width - LOCK_AT:
+		var x := player.global_position.x
+		if x > _gates[0].global_position.x + LOCK_AT * TILE and x < _gates[1].global_position.x - LOCK_AT * TILE:
 			_lock()
 
 

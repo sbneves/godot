@@ -16,7 +16,8 @@ class Block:
     coins: on the main way; extra: on the optional ones: tile, height.
     treasure: where the health or upgrade of a room may be, on a hard optional way.
     foes: kind, tile, height, from which difficulty on (0 always; see Run). ambush: waves of the same, where the block may
-    lock him in.
+    lock him in. gates: where its bars fall, if not near its ends.
+    Maws and slimes don't leave their floor, so nowhere else may he see it from (test "no step to shoot maws and slimes from").
     late: not in the first room. paint: draws what is behind the path."""
 
     def __init__(s, name, ground, paint=None, slabs=(), ledges=(), thorns=(), coins=(), extra=(), treasure=None, foes=(), ambush=(), late=False, **more):
