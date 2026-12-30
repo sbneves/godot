@@ -22,8 +22,8 @@ attack_time = 0.5
 recover_time = 1.1
 health_bar_height = 22.0
 wind_push = 1.1
-slam_damage = 2
-charged_slam_damage = 3
+slam_damage = 67
+charged_slam_damage = 100
 
 [node name="HitBox" type="Area2D" parent="."]
 collision_mask = 2

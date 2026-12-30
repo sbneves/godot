@@ -242,6 +242,8 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	if EnemySpawner.infinite_health and get_tree().has_group("enemy_spawner"):
 		dmg = 0
 	var new_health: int = max(health - dmg, 0)
+	if new_health == 0 and not is_fall and dmg < stats.max_health and health >= stats.last_stand_from:
+		new_health = mini(stats.last_stand_health, health - 1)
 	Debug.event("player", "took %d damage from %s hp %d -> %d" % [
 		dmg, source.name if source else "?", health, new_health])
 	_set_health(new_health)
@@ -341,7 +343,7 @@ func cast_origin() -> Vector2:
 	return $FireCaster.global_position
 
 
-## For pickups (not used yet): restores health up to the maximum.
+## Restores health up to the maximum.
 func heal(amount: int) -> void:
 	if player_state == PlayerState.DEATH:
 		return
@@ -377,12 +379,16 @@ func win() -> void:
 # --- internals ---------------------------------------------------------------
 
 func _apply_tuning() -> void:
+	var old_max := stats.max_health
 	stats = base_stats.duplicate()
 	for property: String in Settings.tuning:
 		if property in stats:
 			stats.set(property, Settings.tuning[property])
 	if Run.has(&"heart"):
-		stats.max_health += 1
+		stats.max_health += Upgrades.HEART_HEALTH
+	if stats.max_health != old_max and player_state != PlayerState.DEATH:
+		# What is added comes full.
+		_set_health(clampi(health + maxi(stats.max_health - old_max, 0), 1, stats.max_health))
 
 
 func _set_health(value: int) -> void:

@@ -6,8 +6,8 @@ extends Area2D
 ## Put it in a scene as an Area2D with this script and a CollisionShape2D, and
 ## set collision_mask to the layer of what it should hurt (2 = player).
 
-## Damage per touch.
-@export var damage := 1
+## Damage per touch. Of an enemy, its `attack_damage` counts instead.
+@export var damage := 20
 ## Falling out of the level: kills even while the knight is invulnerable, and
 ## his death has no hop.
 @export var is_fall := false

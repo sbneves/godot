@@ -22,7 +22,7 @@ const ROOMS := 9
 const STAGES: Array[int] = [1, 4, 7]
 const COINS_PER_KILL := 1
 const COINS_PRIZE := 12
-const HEART_PRIZE := 2
+const HEART_PRIZE := 40
 const CHOICES := 3
 const PRICE_HEAL := 8
 const PRICE_UPGRADE := 15
@@ -224,8 +224,6 @@ func add_upgrade(id: String) -> void:
 	state.upgrades.append(id)
 	Debug.event("run", "upgrade %s" % id)
 	upgrades_changed.emit()
-	if id == "heart":
-		healed.emit(1)
 
 
 ## Up to `count` upgrades that he doesn't have.
@@ -254,7 +252,7 @@ func count_kill() -> void:
 	state.kills += 1
 	earn(COINS_PER_KILL)
 	if has(&"harvest") and state.kills % Upgrades.HARVEST_KILLS == 0:
-		healed.emit(1)
+		healed.emit(Upgrades.HARVEST_HEALTH)
 
 
 ## The upgrades that are only numbers. Called by Spell.apply_tuning(), over the Developer menu's changes.
@@ -275,6 +273,7 @@ func save_file() -> void:
 	if not Settings.persist:
 		return
 	var cfg := ConfigFile.new()
+	cfg.set_value("run", "health_scale", 100)
 	cfg.set_value("run", "saved", saved)
 	cfg.set_value("run", "history", history)
 	cfg.save(PATH)
@@ -286,6 +285,8 @@ func load_file() -> void:
 		return
 	history.merge(cfg.get_value("run", "history", {}), true)
 	var run: Dictionary = cfg.get_value("run", "saved", {})
+	if run.has("health") and not cfg.has_section_key("run", "health_scale"):
+		run.health *= 20  # from when he had 5 hearts
 	# A room that isn't there anymore, after an update: the run is lost.
 	var rooms: Array = [run.get("id", "")] + run.get("doors", []).map(func(door): return door.id)
 	saved = run if rooms.all(func(id): return id in Rooms.ALL) else {}

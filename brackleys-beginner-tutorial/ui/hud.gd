@@ -1,11 +1,11 @@
 extends CanvasLayer
-## What is always on screen while playing: the knight's health as hearts, in
+## What is always on screen while playing: the knight's health bar, in
 ## the top-left corner. game.gd connects it to the player's `health_changed`.
 ## The FPS counter (fps_counter.gd) is here too, off by default.
 
 const TouchControls := preload("res://ui/touch_controls.gd")
 
-@onready var hearts: Control = $Hearts
+@onready var health_bar: Control = $Health
 @onready var fps: Label = $Fps
 
 
@@ -16,11 +16,11 @@ func _ready() -> void:
 
 ## `animate` = false shows the values right away (when the level starts).
 func set_health(health: int, max_health: int, animate := true) -> void:
-	hearts.set_health(health, max_health, animate)
+	health_bar.set_health(health, max_health, animate)
 
 
 ## Same margins as the pause button in the opposite corner.
 func _layout() -> void:
 	var insets := TouchControls.safe_area_insets(get_viewport().get_visible_rect().size)
-	hearts.position = insets.position + Vector2.ONE * TouchControls.MIN_MARGIN
+	health_bar.position = insets.position + Vector2.ONE * TouchControls.MIN_MARGIN
 	fps.offset_top = insets.position.y + TouchControls.MIN_MARGIN
