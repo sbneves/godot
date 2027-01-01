@@ -109,6 +109,8 @@ var _flight_left := 0.0
 var _flight_safe := 0.0
 ## Whether he can fly again: once until he lands or slides down a wall other than `_flown_from`.
 var _can_fly := true
+## Carried by the wind to the enemy he parried: see start_lunge().
+var _lunging := false
 var _flown_from := 0.0
 ## The highest he has been (y) since he left the floor.
 var _fall_top := INF
@@ -178,6 +180,8 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_timers(delta)
+	if _lunging:
+		return
 	if is_flying():
 		_flight_left -= delta
 		if not is_flying():
@@ -265,7 +269,33 @@ func is_flying() -> bool:
 
 
 func can_fly() -> bool:
-	return _can_fly and not is_flying()
+	return _can_fly and not is_flying() and not _lunging
+
+
+## The fire met a blow (a parry): he stops there.
+func stop_flight() -> void:
+	if is_flying():
+		_end_flight()
+		velocity = Vector2.ZERO
+
+
+## From here to end_lunge() it is the spell that moves him (WindSlash), through anything, and nothing hurts him.
+func start_lunge() -> void:
+	_lunging = true
+	_flight_left = 0.0
+	_slide = 0.0
+	_push_left = 0.0
+	velocity = Vector2.ZERO
+	_reset_jump()
+	_end_drop()
+
+
+func end_lunge() -> void:
+	_lunging = false
+
+
+func is_lunging() -> bool:
+	return _lunging
 
 
 func _end_flight() -> void:
@@ -286,6 +316,7 @@ func set_state(new_state: PlayerState) -> void:
 	player_state = new_state
 	if new_state != PlayerState.NORMAL:
 		_flight_left = 0.0
+		_lunging = false
 
 
 func play(anim: StringName) -> void:
@@ -302,7 +333,7 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	# nothing can hurt him once the level is complete.
 	if player_state == PlayerState.DEATH or player_state == PlayerState.WIN:
 		return
-	if (is_invulnerable() or _flight_safe > 0.0) and not is_fall:
+	if (is_invulnerable() or _flight_safe > 0.0 or _lunging) and not is_fall:
 		return
 	if EnemySpawner.infinite_health and get_tree().has_group("enemy_spawner"):
 		dmg = 0

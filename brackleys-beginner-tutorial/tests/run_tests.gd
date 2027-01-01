@@ -181,10 +181,10 @@ func _run() -> void:
 	await _scenario("parry: several at once, and there is time for a critical hit on each", _test_parry_group)
 	await _scenario("parry: too early, too late or switched off it is the usual wind", _test_parry_timing)
 	await _scenario("parry: a bone goes back to who threw it, critical, without slow motion", _test_parry_bone)
-	await _scenario("swapped hands: the pause menu of the sandbox swaps spells, buttons and hands", _test_swap)
+	await _scenario("swapped hands: the pause menu of any level swaps spells, buttons and hands", _test_swap)
 	await _scenario("swapped hands: the wind slashes what is in front of him", _test_slash)
-	await _scenario("swapped hands: a slash in time parries, and the next one is critical", _test_slash_parry)
-	await _scenario("swapped hands: in flames he flies, burns and isn't hurt, once until he lands", _test_flight)
+	await _scenario("swapped hands: the start of the flight parries, and the slash dashes there, critical", _test_flight_parry)
+	await _scenario("swapped hands: in flames he flies and burns, once until he lands, and can be hurt", _test_flight)
 	await _scenario("swapped hands: the flight is the one that was shown", _test_flight_preview)
 	await _scenario("swapped hands: flying climbs between two walls, never up a single one", _test_flight_walls)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
@@ -907,6 +907,11 @@ func _test_parry_bone() -> void:
 
 func _test_swap() -> void:
 	var settings := root.get_node("Settings")
+	for level: String in [TUTORIAL, LEVEL_1, SANDBOX_MOVEMENT]:
+		await _start(level)
+		await _tap_action("pause")
+		_check(current_scene.get_node("PauseMenu").get_node("%SwapButton").is_visible_in_tree(), "in the pause menu of %s" % level)
+		await _tap_action("pause")
 	await _start(SANDBOX_COMBAT)
 	var player := _player()
 	var touch := current_scene.get_node("TouchControls")
@@ -1001,26 +1006,95 @@ func _test_slash() -> void:
 	root.get_node("Settings").load_settings()
 
 
-func _test_slash_parry() -> void:
+## Waits until the blow of `foe` is `before` seconds away, and flies at it.
+func _fly_at(foe: Node2D, before := 0.05) -> bool:
+	var fire := _player().get_node("FireCaster")
+	if not await _wait_until(func(): return foe.strike_in() <= before, 500):
+		return false
+	fire.cast(fire.global_position.direction_to(foe.global_position + Vector2(0, -6)))
+	return await _wait_until(func(): return foe.is_helpless(), 20)
+
+
+func _test_flight_parry() -> void:
 	var settings := root.get_node("Settings")
 	settings.set_tuning("hands/swapped", 1.0)
+	# The slash never does, whatever the moment.
+	for before: float in [0.02, 0.05, 0.1]:
+		var maw: Node2D = (await _foe("maw", 60, 0))[0]
+		_check(not await _parry(maw, before), "no parry with the attack, %.2f s before" % before)
+	for kind: String in MELEE:
+		var foe: Node2D = (await _foe(kind, 60, 0))[0]
+		var hp: int = foe.health
+		_check(await _fly_at(foe), "%s: parried by the flames" % kind)
+		var player := _player()
+		_check(_is_slow() and foe.health == hp and player.health == 100, "%s: slow motion, nobody hurt" % kind)
+		_check(not player.is_flying() and _effects("parry_burst_fire") == 1, "%s: he stops, with the burst of the fire" % kind)
+		# Farther, behind a wall and looking away: the wind takes him there.
+		player.global_position.x -= 70.0
+		var other := _add_slime(player.global_position.lerp(foe.global_position, 0.5))
+		other.set_physics_process(false)
+		player.animated_sprite.flip_h = true
+		await _seconds(0.3)
+		_check(foe.health == hp, "%s: the flight isn't the attack" % kind)
+		var wind := player.get_node("WindCaster")
+		wind.press()
+		wind.release(Vector2.ZERO)
+		_check(player.is_lunging() and not wind.cast(Vector2.LEFT), "%s: dashes" % kind)
+		_check(await _wait_event(kind, "critical hit", 30), "%s: critical" % kind)
+		_check(_effects("parry_critical_wind") == 1 and _effects("parry_critical") == 0 and _effects("wind_dash") > 1, "%s: with the effects of the wind" % kind)
+		_check(not player.is_lunging() and player.health == 100, "%s: unhurt" % kind)
+		_check(not is_instance_valid(foe) or foe.is_dead and absf(foe.global_position.x - player.global_position.x) < 30.0, "%s: right beside it" % kind)
+		_check(await _wait_until(func(): return player.is_on_floor() and Engine.time_scale == 1.0), "%s: back to normal" % kind)
+	# Several, one dash for each.
+	var made: Array = await _foe("maw", 60, 0)
+	var foes: Array = [made[0]]
+	var scene: PackedScene = load("res://enemies/maw/maw.tscn")
+	for x: float in [-80.0, 130.0]:
+		var foe: Node2D = scene.instantiate()
+		foe.position = made[1] + Vector2(x, 0)
+		_level().add_child(foe)
+		foes.append(foe)
+	await _frames(3)
+	for foe in foes:
+		_player().parry.start(foe, _player().get_node("FireCaster").current_spell())
+	for i in 3:
+		_check(_is_slow(), "slow until the last (%d)" % i)
+		_player().get_node("WindCaster").press()
+		_player().get_node("WindCaster").release(Vector2.ZERO)
+		await _seconds(0.5)
+		_check(foes.filter(func(foe): return not is_instance_valid(foe) or foe.is_dead).size() == i + 1, "one each (%d)" % i)
+	# Aimed by hand, he stays.
 	var maw: Node2D = (await _foe("maw", 60, 0))[0]
-	_check(await _parry(maw, 0.05), "parried")
-	_check(_is_slow() and maw.health == 130, "slow motion, and no damage yet")
-	var wind := _player().get_node("WindCaster")
-	_player().animated_sprite.flip_h = maw.global_position.x > _player().global_position.x  # no need to look at it
-	await _seconds(0.2)
-	wind.press()
-	wind.release(Vector2.ZERO)
-	_check(await _wait_event("maw", "critical hit", 90), "the next slash is critical")
-	_check(Engine.time_scale == 1.0 or _is_slow() == false, "normal speed")
-	await _seconds(0.5)
-	# Too early: a slash like any other.
-	maw = (await _foe("maw", 60, 0))[0]
-	await _parry(maw, 0.25)
-	_check(not maw.is_helpless() and maw.health < 130, "too early it only hurts")
-	settings.set_tuning("wind/parry", 0.0)
-	_check(not _player().get_node("WindCaster").current_spell().parry, "the switch of the parry is the same")
+	await _fly_at(maw)
+	_player().get_node("WindCaster").cast(Vector2.UP)
+	_check(not _player().is_lunging(), "aiming wins")
+	# At the edge of a wall, he ends up where he fits.
+	made = await _foe("maw", 60, 0)
+	maw = made[0]
+	maw.set_physics_process(false)
+	_add_block(made[1] + Vector2(40, -20), Vector2(16, 40))
+	await _frames(3)
+	_player().parry.start(maw, _player().get_node("FireCaster").current_spell())
+	_player().get_node("WindCaster").release(Vector2.ZERO)
+	await _tap_action("attack")
+	await _seconds(0.3)
+	_check(_player().global_position.x > made[1].x + 54.0 and not _player().test_move(_player().global_transform, Vector2.ZERO), "past the wall, not in it (%.0f)" % (_player().global_position.x - made[1].x))
+	# Too early or switched off: he is hurt.
+	for off: bool in [false, true]:
+		settings.set_tuning("wind/parry", float(not off))
+		maw = (await _foe("maw", 60, 0))[0]
+		_check(not await _fly_at(maw, 0.05 if off else 0.5), "no parry")
+		_check(await _wait_until(func(): return _player().health < 100, 60), "hurt")
+	settings.load_settings()
+	# A bone goes back, and he flies on.
+	settings.set_tuning("hands/swapped", 1.0)
+	var bones: Node2D = (await _foe("bones", 110, 0))[0]
+	var shot := await _bone_near(0.08)
+	var fire := _player().get_node("FireCaster")
+	fire.cast(fire.global_position.direction_to(shot.global_position), 1.0)
+	_check(await _wait_event("parry", "Bone parried", 20), "the bone is parried")
+	_check(Engine.time_scale == 1.0 and _player().is_flying(), "without slow motion")
+	_check(await _wait_event("bones", "critical hit", 60) and is_instance_valid(_player()), "critical for who threw it")
 	settings.load_settings()
 
 
@@ -1055,30 +1129,24 @@ func _test_flight() -> void:
 	_bot_move(0.0)
 	print("  running tap %.0f px far" % (player.global_position.x - from))
 	_check(player.global_position.x - from >= 96.0, "as far as a jump")
-	# Through the enemies: they burn, once each, and he isn't hurt.
-	top = await _start_swapped()
-	player = _player()
-	fire = player.get_node("FireCaster")
-	var slimes := [_add_slime(top + Vector2(40, 0)), _add_slime(top + Vector2(60, 0))]
-	await _frames(3)
-	fire.cast(Vector2.RIGHT, 1.0)
-	await _frames(2)
-	_check(player.get_node("AnimatedSprite2D/Hero").hands() == [0, 0], "both hands on fire")
-	player.take_damage(20)
-	await _wait_until(func(): return not player.is_flying())
-	await _frames(20)
-	_check(player.health == 100 and player.global_position.x > top.x + 100.0, "through them, unhurt (%d hp)" % player.health)
-	_check(slimes.all(func(slime): return slime.health == 50), "burned once")
-	player.take_damage(20)
-	_check(player.health == 80, "and later he can be hurt")
-	# Not protected: a hit ends it.
-	root.get_node("Settings").set_tuning("flight/untouchable", 0.0)
-	top = await _start_swapped()
-	player = _player()
-	player.get_node("FireCaster").cast(Vector2.UP, 1.0)
-	await _frames(3)
-	player.take_damage(20)
-	_check(player.health == 80 and not player.is_flying(), "switched off, a hit ends the flight")
+	# Through the enemies: they burn once each, and hurt him, which ends it.
+	for protected: bool in [false, true]:
+		root.get_node("Settings").set_tuning("flight/untouchable", float(protected))
+		top = await _start_swapped()
+		player = _player()
+		fire = player.get_node("FireCaster")
+		var slimes := [_add_slime(top + Vector2(40, 0)), _add_slime(top + Vector2(60, 0))]
+		await _frames(3)
+		fire.cast(Vector2.RIGHT, 1.0)
+		await _frames(2)
+		_check(player.get_node("AnimatedSprite2D/Hero").hands() == [0, 0], "both hands on fire")
+		await _wait_until(func(): return not player.is_flying())
+		if protected:
+			await _frames(5)
+			_check(player.health == 100 and player.global_position.x > top.x + 100.0, "switched on, through them unhurt (%d hp)" % player.health)
+			_check(slimes.all(func(slime): return slime.health == 75), "burned once")
+		else:
+			_check(slimes[0].health == 75 and player.health == 85, "burns it and is hurt (%d, %d)" % [slimes[0].health, player.health])
 	root.get_node("Settings").load_settings()
 
 
@@ -2452,7 +2520,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 65, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 68, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 

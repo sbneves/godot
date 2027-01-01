@@ -1,14 +1,17 @@
 class_name Parry
 extends Node
-## Parrying with the wind (asked for by the owner, a test): wind cast just before an enemy's blow lands
-## (WindSpell.parry_window, Enemy.strike_in()) doesn't throw the enemy. It leaves it helpless, and the
-## game goes into slow motion for a while, for him to attack: any spell that hurts, not aimed, flies at
+## Parrying with the moving hand (asked for by the owner, a test): the wind or, with the hands swapped, the
+## flames of his flight, cast just before an enemy's blow lands (Spell.parry_window, Enemy.strike_in()), don't
+## throw or burn the enemy. They leave it helpless, and the
+## game goes into slow motion for a while, for him to attack: a spell of the attacking hand, not aimed, goes to
 ## that enemy whatever is in between, and is a critical hit (Enemy.take_critical()).
+## Each element has its own critical hit (asked for by the owner): the fire flies there; the wind takes
+## him there, to slash it (WindSlash).
 ## Several parried at once: he gets an attack for each one. The slow motion stays, its time starting over,
 ## and each attack goes to one that has none on its way yet (asked for by the owner).
 ## A projectile parried goes back to who threw it, a critical hit, and there is no slow motion (asked for
 ## by the owner): BoneShot.parried().
-## Child of the Player. The numbers are in WindSpell and Enemy, all in Pause > Developer.
+## Child of the Player. The numbers are in Spell and Enemy, all in Pause > Developer.
 
 const SHAKE := 1.5
 ## The drawings, from tools/spell_fx/parry_fx.mjs (cells and origins also in render.mjs, PARRY_FX): the blow
@@ -17,6 +20,11 @@ const BURST := {sheet = preload("res://assets/sprites/parry_burst.png"), cell = 
 	sound = preload("res://assets/sounds/parry.wav")}
 const BOLT := {sheet = preload("res://assets/sprites/parry_bolt.png"), cell = Vector2(36, 18), origin = Vector2(29, 9)}
 const CRITICAL := {sheet = preload("res://assets/sprites/parry_critical.png"), cell = Vector2(96, 80), origin = Vector2(40, 40), real_time = true,
+	sound = preload("res://assets/sounds/parry_critical.wav")}
+## The same with the other element: the blow stopped by the fire, and the critical hit of the wind.
+const FIRE_BURST := {sheet = preload("res://assets/sprites/parry_burst_fire.png"), cell = Vector2(72, 72), origin = Vector2(36, 36), real_time = true,
+	sound = preload("res://assets/sounds/parry.wav")}
+const WIND_CRITICAL := {sheet = preload("res://assets/sprites/parry_critical_wind.png"), cell = Vector2(96, 80), origin = Vector2(40, 40), real_time = true,
 	sound = preload("res://assets/sounds/parry_critical.wav")}
 ## The burst is this much nearer to the knight than the middle of the enemy: where they meet.
 const MEETING := 7.0
@@ -40,8 +48,8 @@ var _attacked := {}  # instance ids of the ones an attack is flying to
 @onready var player: Player = get_parent()
 
 
-## `enemy` was about to strike and the wind stopped it.
-func start(enemy: Enemy, wind: WindSpell) -> void:
+## `enemy` was about to strike and `spell` stopped it.
+func start(enemy: Enemy, spell: Spell) -> void:
 	if enemy.is_dead or enemy.is_helpless():
 		return
 	Debug.event("parry", "%s parried" % enemy.name)
@@ -49,20 +57,20 @@ func start(enemy: Enemy, wind: WindSpell) -> void:
 	_enemies.append(enemy)
 	var place := enemy.global_position + Spell.ENEMY_MIDDLE
 	place = place.move_toward(player.global_position + Player.BODY_MIDDLE, MEETING)
-	_show(BURST, enemy, place)
-	_slow_time = wind.slow_time
+	_show(spell.parry_look(), enemy, place)
+	_slow_time = spell.slow_time
 	_slow_left = _slow_time
 	_attacks_left += 1
 	_hit_left = 0.0
 	Impact.shake(SHAKE)
-	Impact.slow_motion(wind.slow_speed)
+	Impact.slow_motion(spell.slow_speed)
 	_ready_casters()
 
 
 ## A projectile was sent back to who threw it.
-static func show_return(shot: Node2D) -> void:
+static func show_return(shot: Node2D, look: Dictionary) -> void:
 	Debug.event("parry", "%s parried" % shot.name)
-	_show(BURST, shot, shot.global_position)
+	_show(look, shot, shot.global_position)
 	Impact.shake(SHAKE)
 
 
@@ -73,8 +81,8 @@ func _ready_casters() -> void:
 
 
 ## The attack lands on `enemy`, flying toward `way`.
-static func show_critical(enemy: Enemy, way: Vector2) -> void:
-	_show(CRITICAL, enemy, enemy.global_position + Spell.ENEMY_MIDDLE).rotation = way.angle()
+static func show_critical(enemy: Enemy, way: Vector2, look := CRITICAL) -> void:
+	_show(look, enemy, enemy.global_position + Spell.ENEMY_MIDDLE).rotation = way.angle()
 	Impact.freeze(CRITICAL_FREEZE)
 	Impact.shake(CRITICAL_SHAKE)
 

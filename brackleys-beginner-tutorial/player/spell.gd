@@ -52,6 +52,14 @@ const FROM_HAND_TIME := 0.1
 ## The frames of the burst (see spell_blast.gd).
 @export var blast_sheet: Texture2D
 
+## Parry, a test (parry.gd), only for the spells of the moving hand: an enemy whose blow would land this many
+## seconds after the cast, or sooner, is left helpless by it.
+@export var parry := false
+@export var parry_window := 0.15
+## The slow motion that follows: how long it lasts, in real seconds, and the speed of the game.
+@export var slow_time := 1.5
+@export var slow_speed := 0.25
+
 ## How far it shines in a dark level: the projectile, and what it leaves where it ends.
 @export var light_reach := 0.0
 @export var burst_light_reach := 0.0
@@ -336,11 +344,26 @@ func _fizzle(reason: String, sparks := true) -> void:
 	get_tree().create_timer(burst.lifetime, false).timeout.connect(queue_free)
 
 
+## Whether a blow that lands in `strike_in` seconds, `age` seconds after the cast, was met in time.
+func _is_parry(strike_in: float, age: float) -> bool:
+	return parry and age + strike_in <= parry_window
+
+
+func _parry(enemy: Enemy) -> void:
+	if knight.can_act():
+		knight.parry.start(enemy, self)
+
+
 # --- for subclasses ----------------------------------------------------------
 
 ## Whether it hurts: only then it can be the attack that follows a parry (parry.gd).
 func is_attack() -> bool:
 	return true
+
+
+## The drawing and sound of a parry with this element.
+func parry_look() -> Dictionary:
+	return Parry.BURST
 
 
 ## Whether he can cast it now, besides the cooldown.

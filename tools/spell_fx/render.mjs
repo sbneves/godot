@@ -56,6 +56,9 @@ const PARRY_FX = {
   parry_burst: [parryFx.parry, { width: 72, height: 72, x: 36, y: 36, rows: [3, 9] }], // seeds
   parry_bolt: [parryFx.bolt, { width: 36, height: 18, x: 29, y: 9, rows: [0] }],
   parry_critical: [parryFx.critical, { width: 96, height: 80, x: 40, y: 40, rows: [4, 12] }], // seeds
+  parry_burst_fire: [parryFx.parryFire, { width: 72, height: 72, x: 36, y: 36, rows: [3, 9] }], // seeds
+  parry_critical_wind: [parryFx.criticalWind, { width: 96, height: 80, x: 40, y: 40, rows: [4, 12] }], // seeds
+  wind_dash: [parryFx.dash, { width: 48, height: 28, x: 30, y: 14, rows: [1, 2, 3] }], // seeds. In player/wind_slash.gd
 };
 // The flames of his flight, behind and in front of him (a loop), and what they leave. In player/fire_flight.gd too.
 const FLIGHT_FX = {

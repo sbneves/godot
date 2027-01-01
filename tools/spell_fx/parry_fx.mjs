@@ -2,6 +2,7 @@
 // where that shot lands. Made for this game with pixelfx's drawing tools.
 // The parry is white and wind-blue, all thin blades and curls; the shot is fire with the parry's wind still
 // wound around it, and it lands as a cross of light with the flames driven on the way it was flying.
+// With the hands swapped: the same gust in the colors of the fire, the cuts of the wind, and the dash before them.
 
 const TAU = Math.PI * 2;
 const WIND = ["#1f4f7d", "#3f97c8", "#73d0ee", "#b4f0fb", "#ffffff"];
@@ -28,10 +29,10 @@ function curl(p, a, length, r0, r1, width, color) {
 }
 
 /** Fast at first and then hanging in the air, as the game does: it is played in real time. */
-export const parry = {
+const stopped = (colors) => ({
   duration: 0.8,
   create(fx, seed) {
-    const { Rng, hex, ease, clamp } = fx, C = WIND.map(hex), rng = new Rng(seed);
+    const { Rng, hex, ease, clamp } = fx, C = colors.map(hex), rng = new Rng(seed);
     const blades = Array.from({ length: 10 }, (_, i) => ({
       a: (i + rng.range(0.2, 0.8)) / 10 * TAU, far: rng.range(17, 30), long: rng.range(7, 13), life: rng.range(0.2, 0.34),
     }));
@@ -96,7 +97,10 @@ export const parry = {
       },
     };
   },
-};
+});
+export const parry = stopped(WIND);
+/** The same blow stopped by the flames of his flight. */
+export const parryFire = stopped(["#7a1a1c", "#f2561d", "#ff9a2e", "#ffd84f", "#ffffff"]);
 
 /** The shot on its way, pointing right with its head at the origin: a loop. */
 export const bolt = {
@@ -202,6 +206,109 @@ export const critical = {
           }
           p.circle(0, 0, 9 * (1 - cross) + 1.3, F[4]);
           p.circle(0, 0, 9 * (1 - cross), F[6]);
+        }
+      },
+    };
+  },
+};
+
+/** The critical hit of the wind, flying to the right: two crossed cuts, and the air they open blown ahead. */
+export const criticalWind = {
+  duration: 0.7,
+  create(fx, seed) {
+    const { Rng, hex, ease, clamp } = fx, W = WIND.map(hex), rng = new Rng(seed);
+    const gusts = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 10 - 0.5) * 2.1 + rng.range(-0.08, 0.08), ahead = Math.cos(a) ** 2;
+      return { a, far: 18 + 30 * ahead * rng.range(0.75, 1), long: rng.range(10, 17), life: rng.range(0.28, 0.48), wide: 1.2 + 1.1 * ahead };
+    });
+    const curls = Array.from({ length: 5 }, (_, i) => ({ a: i / 5 * TAU + rng.range(0, 0.8), far: rng.range(18, 27), long: rng.range(0.9, 1.5), way: i % 2 ? 1 : -1 }));
+    const motes = Array.from({ length: 26 }, () => {
+      const a = rng.range(-1.4, 1.4), v = rng.range(60, 170);
+      return { vx: Math.cos(a) * v, vy: Math.sin(a) * v - 10, life: rng.range(0.35, 0.68) };
+    });
+    let t = 0;
+    // A cut: a crescent, its point running from one end to the other before it thins out.
+    const cut = (p, start, turn, tilt) => {
+      const run = ease.outCubic(clamp((t - start) / 0.09)), gone = clamp((t - start - 0.06) / 0.3);
+      if (run <= 0 || gone >= 1) return;
+      for (const [grow, color] of [[1.3, W[2]], [0, W[4]]]) {
+        for (let i = 0; i <= 110; i++) {
+          const v = i / 110;
+          if (v > run || v < gone * 0.8) continue;
+          const a = (v - 0.5) * 2.3 * turn, width = (3.6 * Math.sin(Math.PI * v) ** 0.8) * (1 - gone) + grow * (1 - gone);
+          // On a big circle whose middle is behind, so that it passes over the enemy.
+          const x0 = Math.cos(a) * 34 - 30, y0 = Math.sin(a) * 34;
+          const x = x0 * Math.cos(tilt) - y0 * Math.sin(tilt), y = x0 * Math.sin(tilt) + y0 * Math.cos(tilt);
+          if (width > 0.6) p.circle(x, y, width, color); else p.px(x, y, color);
+        }
+      }
+    };
+    return {
+      update(dt) { t += dt; },
+      draw(p) {
+        for (const edge of [true, false]) {
+          for (const g of gusts) {
+            const u = clamp((t - 0.03) / g.life);
+            if (u <= 0 || u >= 1) continue;
+            const far = 6 + (g.far - 6) * ease.outCubic(u), near = Math.max(3, far - g.long * (1 - 0.6 * u)), x = Math.cos(g.a), y = Math.sin(g.a);
+            blade(p, x * near, y * near, x * far, y * far, g.wide * (1 - u) + (edge ? 0.9 : 0), edge ? W[1] : u < 0.5 ? W[4] : W[3], 0.7);
+          }
+        }
+        for (const c of curls) {
+          const u = clamp((t - 0.06) / 0.56);
+          if (u <= 0 || u >= 1) continue;
+          const spin = c.a + c.way * 2.4 * ease.outCubic(u), r = 7 + (c.far - 7) * ease.outCubic(u), long = c.way * c.long * (1 - u * 0.75);
+          const n = 40;
+          for (let i = 0; i <= n; i++) {
+            const v = i / n, d = r * (0.72 + 0.28 * v), w = (1.6 * (1 - u)) * Math.sin(Math.PI * v), x = Math.cos(spin + long * v) * d + 6 * u, y = Math.sin(spin + long * v) * d;
+            if (w > 0.6) p.circle(x, y, w, u < 0.4 ? W[3] : W[2]); else p.px(x, y, W[2]);
+          }
+        }
+        for (const m of motes) {
+          const u = clamp(t / m.life);
+          if (u >= 1 || t < 0.04) continue;
+          const drag = (1 - Math.exp(-4.5 * t)) / 4.5;
+          p.px(m.vx * drag, m.vy * drag, W[u < 0.5 ? 4 : u < 0.8 ? 3 : 2]);
+        }
+        cut(p, 0, 1, -0.45);
+        cut(p, 0.07, -1, 0.45);
+        // The cross of light of the other critical hit, in the colors of the wind.
+        const cross = clamp(t / 0.24);
+        if (cross < 1) {
+          const long = 34 * (0.55 + 0.45 * ease.outCubic(clamp(t / 0.05))) * (1 - ease.inQuad(cross)), w = 3.2 * (1 - cross);
+          for (const [grow, color] of [[1.2, W[2]], [0, W[4]]]) {
+            for (const [x, y, k] of [[0.8, -0.6, 1], [-0.8, 0.6, 1], [0.8, 0.6, 0.72], [-0.8, -0.6, 0.72]]) {
+              blade(p, 0, 0, x * long * k, y * long * k, w * k + grow, color, 0.05);
+            }
+          }
+          p.circle(0, 0, 7 * (1 - cross) + 1.2, W[3]);
+          p.circle(0, 0, 7 * (1 - cross), W[4]);
+        }
+      },
+    };
+  },
+};
+
+/** A piece of the air that the dash leaves behind, going to the right: thin streaks that stretch and break up. */
+export const dash = {
+  duration: 0.34,
+  create(fx, seed) {
+    const { Rng, hex, ease, clamp } = fx, W = WIND.map(hex), rng = new Rng(seed);
+    const streaks = Array.from({ length: 6 }, (_, i) => ({
+      y: (i - 2.5) * 3.4 + rng.range(-1, 1), x: rng.range(-8, 8), long: rng.range(12, 22), life: rng.range(0.2, 0.34), wide: rng.range(0.7, 1.5),
+    }));
+    let t = 0;
+    return {
+      update(dt) { t += dt; },
+      draw(p) {
+        for (const edge of [true, false]) {
+          for (const s of streaks) {
+            const u = clamp(t / s.life);
+            if (u >= 1) continue;
+            const head = s.x + 6 - 10 * ease.outCubic(u), tail = head - s.long * (1 - 0.7 * u), y = s.y * (1 + 0.25 * u);
+            if (edge && s.wide < 1.1) continue;
+            blade(p, tail, y, head, y, s.wide * (1 - u) + (edge ? 0.8 : 0), edge ? W[1] : u < 0.35 ? W[4] : u < 0.7 ? W[3] : W[2], 0.8);
+          }
         }
       },
     };

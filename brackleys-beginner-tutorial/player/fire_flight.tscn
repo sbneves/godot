@@ -12,6 +12,7 @@ charge_time = 0.8
 cooldown = 0.6
 charge_waits = true
 tuning_name = "flight"
+parry = true
 light_reach = 80.0
 burst_light_reach = 60.0
 cast_sound = ExtResource("2_cast")

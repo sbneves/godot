@@ -15,7 +15,7 @@ const DIM_DEVELOPER := 0.88
 @onready var sandbox_row: Control = %SandboxRow
 @onready var infinite_health_button: Button = %InfiniteHealthButton
 @onready var enemies_button: Button = %EnemiesButton
-## Also only there: fire and wind in the other hand, a test.
+## In every level: fire and wind in the other hand, a test.
 @onready var swap_button: Button = %SwapButton
 @onready var quit_button: Button = %QuitButton
 @onready var upgrades_label: Label = %UpgradesLabel
@@ -45,6 +45,7 @@ func _ready() -> void:
 		%RestartButton.hide()
 	Run.upgrades_changed.connect(_show_upgrades)
 	Settings.tuning_changed.connect(_show_upgrades)
+	Settings.tuning_changed.connect(_show_swap_state)
 	_show_upgrades()
 	# Moving the on-screen buttons only makes sense where they show.
 	adjust_button.visible = DisplayServer.is_touchscreen_available()
@@ -98,6 +99,7 @@ func set_paused(value: bool) -> void:
 	get_tree().paused = value
 	visible = value
 	_show_enemies_choice()
+	_show_swap_state()
 	if value:
 		_show_page(developer_menu if _reopen_developer else main_box)
 	else:
@@ -118,8 +120,6 @@ func _show_enemies_choice() -> void:
 	if spawner:
 		infinite_health_button.set_pressed_no_signal(EnemySpawner.infinite_health)
 		infinite_health_button.text = "Infinite Health: %s" % ("On" if EnemySpawner.infinite_health else "Off")
-		swap_button.set_pressed_no_signal(Settings.hands_swapped())
-		swap_button.text = "Swap Hands: %s" % ("On" if Settings.hands_swapped() else "Off")
 		enemies_button.text = "Enemies: %s" % spawner.choice_name()
 
 
@@ -139,7 +139,11 @@ func _on_swap_toggled(on: bool) -> void:
 	else:
 		Settings.clear_tuning(Settings.SWAP_KEY)
 	Settings.save()
-	_show_enemies_choice()
+
+
+func _show_swap_state() -> void:
+	swap_button.set_pressed_no_signal(Settings.hands_swapped())
+	swap_button.text = "Swap Hands: %s" % ("On" if Settings.hands_swapped() else "Off")
 
 
 func _on_restart_button_pressed() -> void:

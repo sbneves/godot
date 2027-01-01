@@ -4,11 +4,13 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/wind_slash.png" id="2_slash"]
 [ext_resource type="AudioStream" path="res://assets/sounds/wind_cast.wav" id="3_cast"]
 [ext_resource type="AudioStream" path="res://assets/sounds/wind_burst.wav" id="4_burst"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wind_splash.png" id="5_splash"]
 
 [node name="WindSlash" type="Node2D"]
 z_index = 6
 script = ExtResource("1_spell")
 slash_sheet = ExtResource("2_slash")
+splash_sheet = ExtResource("5_splash")
 length = 34.0
 charged_length = 56.0
 half_angle = 75.0

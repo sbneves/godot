@@ -3,37 +3,52 @@ extends WindSpell
 ## The wind in the attacking hand, a test (Settings.hands_swapped()): a blade of air that sweeps
 ## around in front of the knight, towards where he aims, and hurts. Each slash goes the other way:
 ## down, then up. Charging makes it longer and stronger. It doesn't throw the knight.
-## What the wind does to the enemies stays: it pushes them (less), breaks their attacks, sends
-## their projectiles back and, just before a blow lands, parries it (with the same numbers, "wind/parry"...).
-## As it hurts, it can also be the attack that follows the parry.
+## What the wind does to the enemies stays: it pushes them (less), breaks their attacks and sends
+## their projectiles back. But it never parries: that is for the moving hand (asked for by the owner).
+## The attack that follows a parry (asked for by the owner): not aimed, the wind carries him in a dash to the
+## helpless enemy, through anything, and there he slashes it, a critical hit.
 
 @export var damage := 34
 @export var charged_damage := 90
 @export var slash_sheet: Texture2D
+## Of the dash to the one he parried, px per real second: as fast in slow motion.
+@export var dash_speed := 700.0
 
 ## Seconds until the blade gets to the other side, as in wind_slash.mjs.
 const SWING_TIME := 0.12
-## The numbers that it shares with the usual wind in the Developer menu.
-const PARRY_KEYS: Array[String] = ["parry", "parry_window", "slow_time", "slow_speed"]
+## The dash ends this far from the enemy, from feet to feet.
+const STAND_OFF := 18.0
+## The air it leaves behind, from tools/spell_fx/parry_fx.mjs (cell also in render.mjs, PARRY_FX), and the
+## px between one and the next.
+const DASH := {sheet = preload("res://assets/sprites/wind_dash.png"), cell = Vector2(48, 28), origin = Vector2(30, 14), real_time = true}
+const DASH_STRIDE := 11.0
 
 static var _last_side := -1.0
 
 var _side := 1.0  # 1 = clockwise
+var _dashing := false
+var _dash_side := 0.0  # of the enemy that he comes from
+var _dash_at := Vector2.INF  # the last piece of its trail
 
 
 func _ready() -> void:
 	super()
 	_last_side = -_last_side
-	# Down first when he looks to either side.
+	_choose_swing()
+	if _is_homing():
+		_dashing = true
+		_dash_side = -1.0 if direction.x > 0.0 else 1.0
+		knight.start_lunge()
+		Debug.event("spell", "dashes to %s" % homes_on.name)
+
+
+## Down first when he looks to either side.
+func _choose_swing() -> void:
 	_side = _last_side * (-1.0 if direction.x < 0.0 else 1.0)
 
 
-func apply_tuning() -> void:
-	for key in PARRY_KEYS:
-		if Settings.tuning.has("wind/" + key):
-			var value: float = Settings.tuning["wind/" + key]
-			set(key, value > 0.0 if get(key) is bool else value)
-	super()
+func can_cast() -> bool:
+	return not knight.is_lunging()
 
 
 func is_attack() -> bool:
@@ -45,16 +60,61 @@ func unaimed_direction(_world: World2D, _from: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 
-## It stays where it was cast, even when it follows a parry.
-func _process(_delta: float) -> void:
-	pass
+## The dash: here, because in slow motion there are few physics frames.
+func _process(delta: float) -> void:
+	if not _dashing:
+		return
+	if not _is_homing() or not knight.is_lunging():
+		_end_dash()  # a slash like any other, wherever he is
+		return
+	var goal := _beside(homes_on)
+	var from := knight.global_position
+	knight.global_position = from.move_toward(goal, dash_speed * delta / Impact.speed())
+	_leave_trail(from, knight.global_position)
+	if knight.global_position.distance_to(goal) < 0.5:
+		_end_dash()
+		direction = global_position.direction_to(homes_on.global_position + ENEMY_MIDDLE)
+		_choose_swing()
+		_catch(homes_on, -_dash_side, 0.0)
+
+
+func _end_dash() -> void:
+	_dashing = false
+	knight.end_lunge()
+	global_position = knight.cast_origin()
+
+
+## Where he stands to slash it: on the side he comes from if he fits there, or on the other one.
+func _beside(enemy: Enemy) -> Vector2:
+	var query := PhysicsShapeQueryParameters2D.new()
+	var body := CircleShape2D.new()
+	body.radius = Player.BODY_RADIUS - 0.5
+	query.shape = body
+	query.collision_mask = WORLD_MASK
+	for side: float in [_dash_side, -_dash_side]:
+		var place := enemy.global_position + Vector2(side * STAND_OFF, -1.0)
+		query.transform = Transform2D(0.0, place + Player.BODY_MIDDLE)
+		if get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty() \
+				and ray(get_world_2d(), enemy.global_position + ENEMY_MIDDLE, place + Player.BODY_MIDDLE).is_empty():
+			return place
+	return enemy.global_position + Vector2(0.0, -1.0)
+
+
+func _leave_trail(from: Vector2, to: Vector2) -> void:
+	if _dash_at == Vector2.INF:
+		_dash_at = from
+	var way := _dash_at.direction_to(to)
+	while _dash_at.distance_to(to) >= DASH_STRIDE:
+		_dash_at += way * DASH_STRIDE
+		var air := FoeEffect.play(DASH, get_parent(), Vector2.ZERO)
+		air.global_position = _dash_at + FireFlight.DRAWN_MIDDLE
+		air.rotation = way.angle()
+		air.z_index = knight.z_index - 1
 
 
 func _physics_process(delta: float) -> void:
-	super(delta)
-	# The one that he parried, even if it ended up a little too far.
-	if _is_homing() and _age >= SWING_TIME / 2.0 and not homes_on.get_instance_id() in _caught:
-		_catch(homes_on, signf(homes_on.global_position.x - global_position.x), 0.0)
+	if not _dashing:
+		super(delta)
 
 
 ## What the blade has passed over by now.
@@ -74,11 +134,8 @@ static func swing(age: float) -> float:
 func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 	var dealt := roundi(lerpf(damage, charged_damage, charge))
 	if enemy.is_helpless():
-		Parry.show_critical(enemy, global_position.direction_to(enemy.global_position + ENEMY_MIDDLE))
+		Parry.show_critical(enemy, global_position.direction_to(enemy.global_position + ENEMY_MIDDLE), Parry.WIND_CRITICAL)
 		enemy.take_critical(dealt, self, side)
-		return
-	if _is_parry(enemy.strike_in()):
-		_parry(enemy)
 		return
 	enemy.spread_fire()
 	var push := enemy_push.lerp(charged_enemy_push, charge)
