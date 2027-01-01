@@ -181,6 +181,12 @@ func _run() -> void:
 	await _scenario("parry: several at once, and there is time for a critical hit on each", _test_parry_group)
 	await _scenario("parry: too early, too late or switched off it is the usual wind", _test_parry_timing)
 	await _scenario("parry: a bone goes back to who threw it, critical, without slow motion", _test_parry_bone)
+	await _scenario("swapped hands: the pause menu of the sandbox swaps spells, buttons and hands", _test_swap)
+	await _scenario("swapped hands: the wind slashes what is in front of him", _test_slash)
+	await _scenario("swapped hands: a slash in time parries, and the next one is critical", _test_slash_parry)
+	await _scenario("swapped hands: in flames he flies, burns and isn't hurt, once until he lands", _test_flight)
+	await _scenario("swapped hands: the flight is the one that was shown", _test_flight_preview)
+	await _scenario("swapped hands: flying climbs between two walls, never up a single one", _test_flight_walls)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
 	await _scenario("movement sandbox: tapping the wind climbs the walls without aiming", _test_wind_climb_taps)
@@ -897,6 +903,263 @@ func _test_parry_bone() -> void:
 	# Its thrower stopped by the wind just before the throw is only thrown.
 	var near: Node2D = (await _foe("bones", 60, 0))[0]
 	_check(not await _parry(near, 0.1, 1.0), "the thrower itself isn't parried")
+
+
+func _test_swap() -> void:
+	var settings := root.get_node("Settings")
+	await _start(SANDBOX_COMBAT)
+	var player := _player()
+	var touch := current_scene.get_node("TouchControls")
+	var hero: Node2D = player.get_node("AnimatedSprite2D/Hero")
+	var fire := player.get_node("FireCaster")
+	var wind := player.get_node("WindCaster")
+	for swapped: bool in [false, true, false]:
+		if swapped != settings.hands_swapped():
+			await _tap_action("pause")
+			var button: Button = current_scene.get_node("PauseMenu").get_node("%SwapButton")
+			_check(button.is_visible_in_tree(), "in the pause menu")
+			button.button_pressed = swapped
+			_check(button.text == "Swap Hands: %s" % ("On" if swapped else "Off"), button.text)
+			await _tap_action("pause")
+		await _frames(3)
+		_check(fire.current_spell().name == ("FireFlight" if swapped else "FireSpell"), "fire: %s" % fire.current_spell().name)
+		_check(wind.current_spell().name == ("WindSlash" if swapped else "WindSpell"), "wind: %s" % wind.current_spell().name)
+		_check(touch.get_node("Aim").element == int(swapped) and touch.get_node("Jump").element == int(not swapped), "the touch buttons")
+		_check(hero.hands() == ([0, 1] if swapped else [1, 0]), "the hands %s" % [hero.hands()])
+		_check(fire.mouse_button == MOUSE_BUTTON_RIGHT and wind.mouse_button == MOUSE_BUTTON_LEFT, "the mouse keeps its elements")
+		await _tap_action("attack")
+		_check(await _wait_event("spell", "WindSlash" if swapped else "FireSpell"), "F attacks")
+		await _tap_action("attack_wind")
+		_check(await _wait_event("spell", "FireFlight" if swapped else "WindSpell"), "Space moves")
+		await _frames(60)
+	settings.load_settings()
+	await _back_to_test_level()
+
+
+## On a floor of his own, with the hands swapped. Returns the middle of it.
+func _start_swapped() -> Vector2:
+	root.get_node("Settings").set_tuning("hands/swapped", 1.0)
+	await _load(GAME)
+	var top := _add_block(Vector2(0, -2000), Vector2(900, 16))
+	_player().global_position = top + Vector2(0, -1)
+	_player().velocity = Vector2.ZERO
+	_show_knight()
+	await _frames(10)
+	return top
+
+
+func _test_slash() -> void:
+	# The two swings, to both sides: who is in front, not behind or too far.
+	for side: float in [1.0, -1.0]:
+		for swing in 2:
+			var top: Vector2 = await _start_swapped()
+			var wind := _player().get_node("WindCaster")
+			var near := _add_slime(top + Vector2(24 * side, 0))
+			var behind := _add_slime(top + Vector2(-24 * side, 0))
+			var far := _add_slime(top + Vector2(60 * side, 0))
+			await _frames(3)
+			_player().health = 1000  # touching them isn't the matter here
+			_player().animated_sprite.flip_h = side < 0.0
+			for i in swing:
+				wind.cast(Vector2.UP)
+				await _frames(25)
+			wind.press()
+			wind.release(Vector2.ZERO)
+			await _frames(12)
+			_check(near.health == 66, "side %.0f swing %d: in front, %d" % [side, swing, near.health])
+			_check(behind.health == 100 and far.health == 100, "side %.0f swing %d: not the others" % [side, swing])
+			_check((near.global_position.x - top.x) * side > 25.0, "pushed back (%.0f)" % near.global_position.x)
+			_check(_player().global_position.distance_to(top) < 2.0, "he stays where he was")
+	# Charged: farther and stronger. A wall protects.
+	var top: Vector2 = await _start_swapped()
+	var wind := _player().get_node("WindCaster")
+	var far := _add_slime(top + Vector2(50, 0))
+	var hidden := _add_slime(top + Vector2(-34, 0))
+	_add_block(top + Vector2(-20, -20), Vector2(8, 40))
+	await _frames(3)
+	wind.cast(Vector2.LEFT, 0.5)
+	await _frames(40)
+	_check(hidden.health == 100, "not through a wall")
+	wind.cast(Vector2.RIGHT, 1.0)
+	await _frames(12)
+	_check(far.health == 10, "charged: farther and stronger (%d)" % far.health)
+	# It sends projectiles back.
+	var made: Array = await _foe("bones", 120, 0)
+	var bones: Node2D = made[0]
+	wind = _player().get_node("WindCaster")
+	_check(await _wait_until(func(): return get_nodes_in_group("enemy_projectiles").any(func(shot):
+		return shot.global_position.distance_to(_player().global_position) < 30.0), 600), "a bone comes")
+	wind.cast(Vector2.RIGHT)
+	_check(await _wait_event("spell", "wind deflected"), "sent back")
+	_check(is_instance_valid(bones) and _player().health == 100, "and he isn't hurt")
+	# The sheet has the sizes of the script.
+	var arc: Script = load("res://player/wind_slash_arc.gd")
+	var height := 0
+	for row in arc.REACHES.size():
+		height += arc.cell(row).y
+	_check(load("res://assets/sprites/wind_slash.png").get_height() == height, "the rows of the sheet")
+	root.get_node("Settings").load_settings()
+
+
+func _test_slash_parry() -> void:
+	var settings := root.get_node("Settings")
+	settings.set_tuning("hands/swapped", 1.0)
+	var maw: Node2D = (await _foe("maw", 60, 0))[0]
+	_check(await _parry(maw, 0.05), "parried")
+	_check(_is_slow() and maw.health == 130, "slow motion, and no damage yet")
+	var wind := _player().get_node("WindCaster")
+	_player().animated_sprite.flip_h = maw.global_position.x > _player().global_position.x  # no need to look at it
+	await _seconds(0.2)
+	wind.press()
+	wind.release(Vector2.ZERO)
+	_check(await _wait_event("maw", "critical hit", 90), "the next slash is critical")
+	_check(Engine.time_scale == 1.0 or _is_slow() == false, "normal speed")
+	await _seconds(0.5)
+	# Too early: a slash like any other.
+	maw = (await _foe("maw", 60, 0))[0]
+	await _parry(maw, 0.25)
+	_check(not maw.is_helpless() and maw.health < 130, "too early it only hurts")
+	settings.set_tuning("wind/parry", 0.0)
+	_check(not _player().get_node("WindCaster").current_spell().parry, "the switch of the parry is the same")
+	settings.load_settings()
+
+
+func _test_flight() -> void:
+	var top: Vector2 = await _start_swapped()
+	var player := _player()
+	var fire := player.get_node("FireCaster")
+	# A tap: as high as a jump. Once until he lands.
+	var highest := {}
+	for charge: float in [0.0, 1.0]:
+		await _wait_until(func(): return player.is_on_floor() and fire._cooldown <= 0.0)
+		await _frames(3)
+		fire.cast(fire.cast_direction(), charge)
+		await _frames(3)
+		_check(player.is_flying() and player.velocity.is_equal_approx(Vector2(0, -300)), "flies up %s" % player.velocity)
+		await _wait_until(func(): return not player.is_flying())
+		fire._cooldown = 0.0
+		_check(not fire.cast(Vector2.UP) and fire.cooldown_left() == 1.0, "not again in the air, and the button shows it")
+		await _wait_until(func(): return player.velocity.y >= 0.0)
+		highest[charge] = top.y - player.global_position.y
+	print("  tap %.0f px high, charged %.0f px" % [highest[0.0], highest[1.0]])
+	_check(highest[0.0] >= 49.0 and highest[1.0] > 1.5 * highest[0.0], "high enough %s" % highest)
+	await _wait_until(func(): return player.is_on_floor() and fire._cooldown <= 0.0)
+	# Running, it leans that way, as far as a jump.
+	player.global_position = top + Vector2(-300, 0)
+	_bot_move(1.0)
+	await _frames(30)
+	var from := player.global_position.x
+	fire.cast(fire.cast_direction())
+	await _frames(5)
+	await _wait_until(func(): return player.is_on_floor())
+	_bot_move(0.0)
+	print("  running tap %.0f px far" % (player.global_position.x - from))
+	_check(player.global_position.x - from >= 96.0, "as far as a jump")
+	# Through the enemies: they burn, once each, and he isn't hurt.
+	top = await _start_swapped()
+	player = _player()
+	fire = player.get_node("FireCaster")
+	var slimes := [_add_slime(top + Vector2(40, 0)), _add_slime(top + Vector2(60, 0))]
+	await _frames(3)
+	fire.cast(Vector2.RIGHT, 1.0)
+	await _frames(2)
+	_check(player.get_node("AnimatedSprite2D/Hero").hands() == [0, 0], "both hands on fire")
+	player.take_damage(20)
+	await _wait_until(func(): return not player.is_flying())
+	await _frames(20)
+	_check(player.health == 100 and player.global_position.x > top.x + 100.0, "through them, unhurt (%d hp)" % player.health)
+	_check(slimes.all(func(slime): return slime.health == 50), "burned once")
+	player.take_damage(20)
+	_check(player.health == 80, "and later he can be hurt")
+	# Not protected: a hit ends it.
+	root.get_node("Settings").set_tuning("flight/untouchable", 0.0)
+	top = await _start_swapped()
+	player = _player()
+	player.get_node("FireCaster").cast(Vector2.UP, 1.0)
+	await _frames(3)
+	player.take_damage(20)
+	_check(player.health == 80 and not player.is_flying(), "switched off, a hit ends the flight")
+	root.get_node("Settings").load_settings()
+
+
+func _test_flight_preview() -> void:
+	var start: Vector2 = await _start_swapped()
+	var player := _player()
+	var fire := player.get_node("FireCaster")
+	_add_block(start + Vector2(130, -40), Vector2(16, 80))  # a wall
+	_add_block(start + Vector2(-110, -66), Vector2(60, 16))  # a ceiling
+	var worst := 0.0
+	for x: float in [0.0, -60.0, 95.0]:
+		for degrees: float in [270, 300, 330, 0, 180, 225, 45]:
+			for charged: bool in [false, true]:
+				for run: float in [0.0, 1.0]:
+					_bot_move(0.0)
+					player.global_position = start + Vector2(x, 0)
+					player.velocity = Vector2.ZERO
+					fire._cooldown = 0.0
+					await _frames(12)
+					_press_vector("wind_aim", Vector2.from_angle(deg_to_rad(degrees)))
+					await _frames(2)
+					if charged:
+						fire._hold_time = 5.0
+					_bot_move(run)
+					await _frames(2)
+					var flight: PackedVector2Array = player.predict_flight(fire._line_recoil, fire._flight_time)
+					var recoil: Vector2 = fire._line_recoil
+					var time: float = fire._flight_time
+					fire.cancel()
+					_press_vector("wind_aim", Vector2.ZERO)
+					_check(flight.size() > 10 and time > 0.0, "shown")
+					player.fly(recoil, time, 0.0)
+					var off := 0.0
+					for i in range(1, flight.size()):
+						await process_frame
+						off = maxf(off, player.global_position.distance_to(flight[i]))
+					_check(off < 2.0, "x %.0f, %.0f degrees, charged %s, run %.0f: off by %.1f px" % [x, degrees, charged, run, off])
+					worst = maxf(worst, off)
+	_bot_move(0.0)
+	print("  off by %.1f px at most" % worst)
+	root.get_node("Settings").load_settings()
+
+
+func _test_flight_walls() -> void:
+	var settings := root.get_node("Settings")
+	settings.set_tuning("hands/swapped", 1.0)
+	await _start(SANDBOX_MOVEMENT)
+	var player := _player()
+	var fire := player.get_node("FireCaster")
+	player.global_position = Vector2(-8.5 * 16, -2)
+	await _wait_until(func(): return player.is_on_floor())
+	var top := -14 * 16.0
+	var side := 1.0
+	fire.cast(fire.cast_direction())
+	# A tap as soon as the button is ready, holding on to each wall meanwhile.
+	for i in 30:
+		_bot_move(side)
+		await _frames(6)
+		await _wait_until(func(): return player.global_position.y < top or player.slide_side() and fire.cooldown_left() == 0.0, 120)
+		if player.global_position.y < top or player.is_on_floor():
+			break
+		side = -player.slide_side()
+		fire.cast(fire.cast_direction())
+	_check(player.global_position.y < top, "above the walls (%s)" % player.global_position.round())
+	_bot_move(0.0)
+	# Straight up a single wall: only once.
+	var start: Vector2 = await _start_swapped()
+	_add_block(start + Vector2(40, -200), Vector2(16, 400))
+	player = _player()
+	fire = player.get_node("FireCaster")
+	player.global_position = start + Vector2(25, -100)
+	_bot_move(1.0)
+	await _wait_until(func(): return player.slide_side() == 1.0)
+	_check(fire.cast(Vector2.UP), "once")
+	await _wait_until(func(): return not player.is_flying())
+	await _wait_until(func(): return player.slide_side() == 1.0)
+	fire._cooldown = 0.0
+	_check(not player.can_fly(), "not again from the same wall")
+	_bot_move(0.0)
+	settings.load_settings()
+	await _back_to_test_level()
 
 
 func _test_infinite_health() -> void:
@@ -2098,10 +2361,11 @@ func _test_developer_combat() -> void:
 	_check(dev.get_node("Scroll/Rows/fire_radius").visible and not dev.get_node("Scroll/Rows/speed").visible,
 		"the combat tab shows only the spells")
 	# Every row must match a real value, inside its slider's range.
+	var spells := {fire = fire.base_spell, wind = wind.base_spell, flight = fire.base_swapped_spell, slash = wind.base_swapped_spell}
 	for row in dev.COMBAT_ROWS:
-		if row is Array:
+		if row is Array and row[0] != settings.SWAP_KEY:
 			var parts: PackedStringArray = row[0].split("/")
-			var source: Object = player.base_stats if parts.size() == 1 else (fire if parts[0] == "fire" else wind).base_spell
+			var source: Object = player.base_stats if parts.size() == 1 else spells[parts[0]]
 			var value = source.get(parts[-1])
 			value = value.x if value is Vector2 else float(value)
 			_check(is_equal_approx(dev._sliders[row[0]].value, value), "%s slider shows %s" % [row[0], value])
@@ -2177,7 +2441,7 @@ func _test_warmup() -> void:
 	var warmup := root.get_node("Warmup")
 	for kind: Dictionary in [load("res://player/parry.gd").BURST, load("res://player/parry.gd").CRITICAL]:
 		_check(kind.sound in warmup.SOUNDS, kind.sound.resource_path)
-	for path in ["player/fire_spell", "player/wind_spell", "player/player", "enemies/slime/slime",
+	for path in ["player/fire_spell", "player/wind_spell", "player/fire_flight", "player/wind_slash", "player/player", "enemies/slime/slime",
 			"enemies/maw/maw", "enemies/bones/bones", "enemies/tar/tar", "enemies/wraith/wraith",
 			"objects/checkpoint", "objects/aether", "objects/chest", "objects/gate", "objects/goal"]:
 		var scene: Node = load("res://%s.tscn" % path).instantiate()
@@ -2188,7 +2452,7 @@ func _test_warmup() -> void:
 					"%s: %s" % [path, sound.resource_path if sound else "-"])
 		scene.free()
 	var effects: CanvasLayer = warmup.draw_effects()
-	_check(effects.get_child_count() == 62, "%d effects" % effects.get_child_count())
+	_check(effects.get_child_count() == 65, "%d effects" % effects.get_child_count())
 	await _frames(60)
 	effects.free()
 

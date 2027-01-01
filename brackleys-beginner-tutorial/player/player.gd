@@ -65,6 +65,8 @@ const SLIDE_PULL := 40.0
 ## How fast he slows down when he holds on, steering at the wall, and gets his speed
 ## back when he stops, px/s².
 const SLIDE_HOLD_RATE := 600.0
+## Flying in flames (see fly()): the part of that speed he keeps at the end.
+const FLIGHT_KEEP := 0.4
 ## His body, a circle: its middle from his origin, and its radius.
 const BODY_MIDDLE := Vector2(0.0, -6.0)
 const BODY_RADIUS := 6.0
@@ -102,6 +104,12 @@ var _jump_buffer_left := 0.0
 var _off_floor_time := INF
 ## How many times the wind has thrown him in the air since he last stood on the floor.
 var _air_pushes := 0
+## Seconds left of a flight in flames, and until something can hurt him again after it.
+var _flight_left := 0.0
+var _flight_safe := 0.0
+## Whether he can fly again: once until he lands or slides down a wall other than `_flown_from`.
+var _can_fly := true
+var _flown_from := 0.0
 ## The highest he has been (y) since he left the floor.
 var _fall_top := INF
 ## Rising or falling from a jump (not a ledge or a knockback).
@@ -170,8 +178,17 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_timers(delta)
-	_apply_gravity(delta)
-	if player_state == PlayerState.NORMAL:
+	if is_flying():
+		_flight_left -= delta
+		if not is_flying():
+			_end_flight()
+	if is_flying():
+		_play_movement_animation()
+	else:
+		_apply_gravity(delta)
+	if is_flying():
+		pass  # straight on, whatever he steers
+	elif player_state == PlayerState.NORMAL:
 		_handle_jump(delta)
 		_handle_run(delta)
 		_handle_slide(delta)
@@ -226,6 +243,37 @@ func holds_wall() -> bool:
 	return _slide != 0.0 and _run_direction() == _slide
 
 
+## Flies straight at `flight_velocity` for `time` seconds, without gravity or control: the fire of the
+## moving hand (fire_flight.gd). `safe_after`: nothing hurts him until this long after it, seconds;
+## negative = it does.
+func fly(flight_velocity: Vector2, time: float, safe_after: float) -> void:
+	if not can_act():
+		return
+	_flown_from = _slide
+	_can_fly = false
+	_slide = 0.0
+	_push_left = 0.0
+	_reset_jump()
+	velocity = flight_velocity
+	_flight_left = time
+	_flight_safe = time + safe_after if safe_after >= 0.0 else 0.0
+	Debug.event("player", "flies %s for %.2f s from %s" % [velocity.round(), time, position.round()])
+
+
+func is_flying() -> bool:
+	return _flight_left > 0.0
+
+
+func can_fly() -> bool:
+	return _can_fly and not is_flying()
+
+
+func _end_flight() -> void:
+	_flight_left = 0.0
+	velocity *= FLIGHT_KEEP
+	Debug.event("player", "flight over at %s" % position.round())
+
+
 func is_invulnerable() -> bool:
 	return _invulnerable_left > 0.0
 
@@ -236,6 +284,8 @@ func set_state(new_state: PlayerState) -> void:
 	Debug.event("player", "state %s -> %s hp %d" % [
 		PlayerState.keys()[player_state], PlayerState.keys()[new_state], health])
 	player_state = new_state
+	if new_state != PlayerState.NORMAL:
+		_flight_left = 0.0
 
 
 func play(anim: StringName) -> void:
@@ -252,7 +302,7 @@ func take_damage(dmg: int, source: Node = null, is_fall := false) -> void:
 	# nothing can hurt him once the level is complete.
 	if player_state == PlayerState.DEATH or player_state == PlayerState.WIN:
 		return
-	if is_invulnerable() and not is_fall:
+	if (is_invulnerable() or _flight_safe > 0.0) and not is_fall:
 		return
 	if EnemySpawner.infinite_health and get_tree().has_group("enemy_spawner"):
 		dmg = 0
@@ -325,16 +375,25 @@ func _check_fall() -> void:
 ## is until he lands or starts to slide down a wall (or FLIGHT_FRAMES). It takes the same steps as
 ## _physics_process(), as if he kept running the way he is now (or not running).
 ## Enemies are left out, and platforms stay where they are now. Call it from a
-## physics frame.
-func predict_flight(push_velocity: Vector2) -> PackedVector2Array:
+## physics frame. With `flight_time`, of a fly() instead.
+func predict_flight(push_velocity: Vector2, flight_time := 0.0) -> PackedVector2Array:
 	var delta := get_physics_process_delta_time()
 	_ghost.global_transform = global_transform
-	_ghost.velocity = _pushed_velocity(push_velocity)
-	var push_left := PUSH_TIME if absf(push_velocity.x) > PUSH_MIN_SPEED else _push_left
+	_ghost.velocity = push_velocity if flight_time else _pushed_velocity(push_velocity)
+	var push_left := PUSH_TIME if absf(push_velocity.x) > PUSH_MIN_SPEED and not flight_time else _push_left
 	var direction := _run_direction()
 	var on_floor := is_on_floor()
 	var points := PackedVector2Array([global_position])
 	for i in FLIGHT_FRAMES:
+		if flight_time > 0.0:
+			flight_time -= delta
+			if flight_time > 0.0:
+				_ghost.global_position += _corner_shift(_ghost.global_transform, _ghost.velocity, delta) if _ghost.velocity.y < 0.0 else Vector2.ZERO
+				_ghost.move_and_slide()
+				points.append(_ghost.global_position)
+				on_floor = _ghost.is_on_floor()
+				continue
+			_ghost.velocity *= FLIGHT_KEEP
 		push_left = maxf(push_left - delta, 0.0)
 		if not on_floor:
 			_ghost.velocity = _fall(_ghost.velocity, false, delta)
@@ -460,6 +519,8 @@ func _handle_jump(delta: float) -> void:
 		_coyote_left = stats.coyote_time
 		_off_floor_time = 0.0
 		_air_pushes = 0
+		_can_fly = true
+		_flown_from = 0.0
 		_jumping = false
 	else:
 		_coyote_left = maxf(_coyote_left - delta, 0.0)
@@ -535,6 +596,8 @@ func _handle_slide(delta: float) -> void:
 		_slide_speed = stats.wall_slide_speed
 		_slide_limit = _slide_speed
 		_dust_left = 0.0
+		if side and side != _flown_from:
+			_can_fly = true
 	if side == 0.0:
 		return
 	velocity.x = side * maxf(velocity.x * side, SLIDE_PULL)
@@ -697,6 +760,7 @@ func _play_movement_animation() -> void:
 
 func _update_timers(delta: float) -> void:
 	_push_left = maxf(_push_left - delta, 0.0)
+	_flight_safe = maxf(_flight_safe - delta, 0.0)
 	if _stun_left > 0.0:
 		_stun_left -= delta
 		if _stun_left <= 0.0 and player_state == PlayerState.DAMAGE:

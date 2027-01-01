@@ -24,7 +24,7 @@ const GRIP := preload("res://assets/sprites/hero_grip.png")
 const LIGHT_SHADER := preload("res://player/hero.gdshader")
 const TEXTURES: Array[Texture2D] = [BODY, HANDS, CHARGE, SWAP, CAST, FADE, GRIP]
 
-## The order of the elements in the sheets: the `tuning_name` of their spells.
+## The order of the elements in the sheets: see SpellCaster.element.
 const ELEMENTS: Array[String] = ["fire", "wind"]
 const NONE := -1
 enum { NEAR, FAR }
@@ -32,6 +32,8 @@ enum { NEAR, FAR }
 const GLOWS: Array[Vector3] = [Vector3(0.55, 0.3, 0.09), Vector3(0.18, 0.26, 0.24)]
 ## The element of each hand when no spell is in use.
 const HAND_ELEMENTS: Array[int] = [1, 0]
+## The same with the hands swapped, a test (Settings.hands_swapped()).
+const SWAPPED_ELEMENTS: Array[int] = [0, 1]
 
 ## His feet in the poses.
 const FEET := Vector2(20.0, 36.0)
@@ -216,7 +218,7 @@ func _on_casted(direction: Vector2, charge: float, caster: Node) -> void:
 	_cast_behind = going * direction.x < 0.0
 	if _cast_behind:
 		sprite.flip_h = going < 0.0
-	_cast_hand = NONE if _cast_charged else HAND_ELEMENTS.find(_cast_element)
+	_cast_hand = NONE if _cast_charged else _hand_elements().find(_cast_element)
 
 
 ## The way he goes: where he is steered or, let go, where he looks if he still moves
@@ -278,7 +280,11 @@ func _charging_caster() -> Node:
 
 
 func _element_of(caster: Node) -> int:
-	return ELEMENTS.find(caster.current_spell().tuning_name)
+	return caster.element
+
+
+func _hand_elements() -> Array[int]:
+	return SWAPPED_ELEMENTS if Settings.hands_swapped() else HAND_ELEMENTS
 
 
 func _facing(charging: Node) -> float:
@@ -336,7 +342,8 @@ func _cast_pose(legs: String) -> String:
 	var blow := _cast_name.replace("front", "back") if _cast_behind else _cast_name
 	if _cast_hand == NONE or legs == "slide":
 		return "%s_%s" % [blow, legs]
-	return "%s_%s_%s" % [ELEMENTS[_cast_element], blow, legs]
+	# The poses have the name of the usual element of their hand.
+	return "%s_%s_%s" % [ELEMENTS[HAND_ELEMENTS[_cast_hand]], blow, legs]
 
 
 func _show(pose_name: String, frame: int) -> void:
@@ -410,11 +417,13 @@ func _choose_death() -> void:
 
 func _light_hands(charging: Node) -> void:
 	for hand in 2:
-		var element := HAND_ELEMENTS[hand]
+		var element := _hand_elements()[hand]
 		if _state == Player.PlayerState.DAMAGE or _state == Player.PlayerState.DEATH and _down_time > HANDS_OUT:
 			element = NONE
 		elif hand == NEAR and player.slide_side():
 			element = ELEMENTS.find("wind")  # it holds him to the wall, whatever the other one does
+		elif player.is_flying():
+			element = ELEMENTS.find("fire")
 		elif _cast_time < CAST_KEEP and (_cast_hand == NONE or _on_wall()):
 			element = _cast_element
 		elif charging:

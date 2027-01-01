@@ -22,6 +22,8 @@ extends Node2D
 ## where it was pressed aims (as dragging out of the button does), letting go
 ## casts. A click without dragging casts without aiming, or, with
 ## `quick_click_at_cursor`, a quick click casts toward the cursor.
+## With the hands swapped, a test (Settings.hands_swapped()), each element moves to the other button
+## and becomes another spell: `swapped_spell_scene`. The mouse buttons stay with their elements.
 ## No aiming or casting while hurt or dead, nor casting before the spell's `cooldown` is over.
 
 ## Cast, with that charge (hero.gd shows it).
@@ -29,6 +31,8 @@ signal casted(direction: Vector2, charge: float)
 
 ## The spell to cast: a scene whose script extends Spell.
 @export var spell_scene: PackedScene
+## Its element, a row in the sheets: 0 = fire, 1 = wind.
+@export var element := 0
 @export var aim_prefix := "aim"
 @export var cast_action := "attack"
 ## Where it goes without aiming, quick or charged. Zero = the way he faces.
@@ -44,6 +48,9 @@ signal casted(direction: Vector2, charge: float)
 @export var can_auto_aim := false
 ## Optional sound while charging, a loop: pitch and volume rise with the charge.
 @export var charge_sound: AudioStream
+## With the hands swapped: the spell, and the values of the properties with these names.
+@export var swapped_spell_scene: PackedScene
+@export var swapped := {}
 
 ## How strong the aim_* input must be (0..1) to count as aiming.
 const AIM_THRESHOLD := 0.5
@@ -79,6 +86,7 @@ const CHARGE_VOLUME_DB := Vector2(-24.0, -7.0)
 ## Fade when it stops, so it doesn't click.
 const CHARGE_FADE := 0.08
 
+var _is_swapped := false
 var _cooldown := 0.0
 var _holding := false
 var _hold_time := 0.0
@@ -95,6 +103,8 @@ var _line_area := PackedVector2Array()
 var _line_strip := PackedVector2Array()
 var _line_recoil := Vector2.ZERO
 var _flight := PackedVector2Array()
+## Seconds that the spell carries him (FireFlight), at the speed `_line_recoil`.
+var _flight_time := 0.0
 ## Mouse: held on the game (not on a menu), where it went down (viewport
 ## coordinates), where it is now and the aim it gives (zero = not aimed).
 var _mouse_held := false
@@ -111,10 +121,13 @@ var _twin_dir := Vector2.ZERO
 var _charge_fade: Tween
 ## Never cast, only to read the values: the spell as it is now (range, burst
 ## radius...) and as it is in its scene, without the Developer menu's changes.
+@onready var player: Player = get_parent()
 @onready var _probe: Spell = _new_spell()
 @onready var base_spell: Spell = spell_scene.instantiate()
-
-@onready var player: Player = get_parent()
+## The same of `swapped_spell_scene`.
+@onready var base_swapped_spell: Spell = swapped_spell_scene.instantiate()
+## The values that `swapped` replaces.
+@onready var _usual := {}
 @onready var sprite: AnimatedSprite2D = player.get_node("AnimatedSprite2D")
 @onready var hero: Hero = sprite.get_node("Hero")
 
@@ -124,6 +137,8 @@ func _ready() -> void:
 	z_index = 10
 	Settings.tuning_changed.connect(_on_tuning_changed)
 	Run.upgrades_changed.connect(_on_tuning_changed)
+	_usual = _values_of(swapped)
+	_place_in_hand()
 	charges = max_charges()
 	if charge_sound:
 		_charge_player = AudioStreamPlayer.new()
@@ -139,6 +154,8 @@ func _notification(what: int) -> void:
 			_probe.free()
 		if base_spell:
 			base_spell.free()
+		if base_swapped_spell:
+			base_swapped_spell.free()
 	elif what == NOTIFICATION_PAUSED and _mouse_held:
 		# Let go on the pause menu or not: nothing is cast.
 		_drop_mouse()
@@ -299,6 +316,8 @@ func count_hits(hits: int) -> void:
 
 ## What is left of the wait for the next cast, 1 to 0. Only of a spell whose charge waits for it.
 func cooldown_left() -> float:
+	if not _probe.can_cast():
+		return 1.0
 	return clampf(_cooldown / _probe.cooldown, 0.0, 1.0) if _probe.charge_waits and _probe.cooldown > 0.0 else 0.0
 
 
@@ -308,7 +327,7 @@ func hold_time() -> float:
 
 
 func cast(direction: Vector2, with_charge := 0.0) -> bool:
-	if _cooldown > 0.0 or direction == Vector2.ZERO:
+	if _cooldown > 0.0 or direction == Vector2.ZERO or not _probe.can_cast():
 		return false
 	_cooldown = _probe.cooldown
 	if uses_charges() and with_charge > 0.0:
@@ -353,12 +372,36 @@ func current_spell() -> Spell:
 
 
 func _new_spell() -> Spell:
-	var spell: Spell = spell_scene.instantiate()
+	var spell: Spell = (swapped_spell_scene if _is_swapped else spell_scene).instantiate()
+	spell.knight = player
 	spell.apply_tuning()
 	return spell
 
 
+func _values_of(names: Dictionary) -> Dictionary:
+	var values := {}
+	for property: String in names:
+		values[property] = get(property)
+	return values
+
+
+## Changes buttons and spells if the hands were swapped, or back.
+func _place_in_hand() -> void:
+	if _is_swapped == Settings.hands_swapped():
+		return
+	drop_button()
+	_drop_mouse()
+	_is_swapped = not _is_swapped
+	var values := swapped if _is_swapped else _usual
+	for property: String in values:
+		set(property, values[property])
+	_cooldown = 0.0
+	_probe.free()
+	_probe = _new_spell()
+
+
 func _on_tuning_changed() -> void:
+	_place_in_hand()
 	var had := uses_charges()
 	_probe.free()
 	_probe = _new_spell()
@@ -493,10 +536,11 @@ func _update_line() -> void:
 	_line_area = global_transform.affine_inverse() * (path.area as PackedVector2Array)
 	_line_strip = global_transform.affine_inverse() * (path.strip as PackedVector2Array)
 	_line_recoil = path.recoil
+	_flight_time = path.get("flight_time", 0.0)
 	_flight.clear()
 	if _line_recoil:
 		# From his feet to the middle of his body.
-		_flight = global_transform.affine_inverse().translated(BODY_MIDDLE) * player.predict_flight(_line_recoil)
+		_flight = global_transform.affine_inverse().translated(BODY_MIDDLE) * player.predict_flight(_line_recoil, _flight_time)
 	queue_redraw()
 
 
@@ -520,6 +564,9 @@ func _draw_mouse_aim() -> void:
 
 
 func _draw_line() -> void:
+	if _flight_time > 0.0:
+		_draw_flight()
+		return
 	var start := _line_dir * MUZZLE
 	var length := _line_end.length() - MUZZLE
 	var d := 0.0

@@ -22,9 +22,12 @@ extends TouchScreenButton
 @export var aim_prefix := "aim"
 ## The spell and its lit rim: rows of button_<element>.png.
 @export var sheet: Texture2D
-## Its row in the images that both buttons share: 0 = fire, 1 = wind.
+## Its row in the images that both buttons share: 0 = fire, 1 = wind. These two and the disc change with the
+## element of the caster, when the hands are swapped.
 @export var element := 0
 
+const SHEETS: Array[Texture2D] = [preload("res://assets/sprites/button_fire.png"), preload("res://assets/sprites/button_wind.png")]
+const DISCS: Array[Texture2D] = [preload("res://assets/sprites/button_fire_base.png"), preload("res://assets/sprites/button_wind_base.png")]
 const WAIT := preload("res://assets/sprites/button_wait.png")
 const AIM := preload("res://assets/sprites/button_aim.png")
 const CROSSHAIR := preload("res://assets/sprites/button_crosshair.png")
@@ -87,8 +90,14 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	_time = fmod(_time + delta, COLUMNS / FPS) if _finger != -1 else STILL[element] / FPS
 	var caster := _caster()
+	if caster and caster.element != element:
+		element = caster.element
+		sheet = SHEETS[element]
+		texture_normal = DISCS[element]
+		_drawn = []
+		ring.queue_redraw()
+	_time = fmod(_time + delta, COLUMNS / FPS) if _finger != -1 else STILL[element] / FPS
 	_charges_drawn = caster.charges + caster.charge_progress() if caster and caster.uses_charges() else -1.0
 	_cooldown_drawn = caster.cooldown_left() if caster else 0.0
 	var charge: float = caster.charge() if caster and _finger != -1 else 0.0

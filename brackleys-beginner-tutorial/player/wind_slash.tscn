@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://player/wind_slash.gd" id="1_spell"]
+[ext_resource type="Texture2D" path="res://assets/sprites/wind_slash.png" id="2_slash"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_cast.wav" id="3_cast"]
+[ext_resource type="AudioStream" path="res://assets/sounds/wind_burst.wav" id="4_burst"]
+
+[node name="WindSlash" type="Node2D"]
+z_index = 6
+script = ExtResource("1_spell")
+slash_sheet = ExtResource("2_slash")
+length = 34.0
+charged_length = 56.0
+half_angle = 75.0
+charged_half_angle = 75.0
+enemy_push = Vector2(100, -70)
+charged_enemy_push = Vector2(280, -130)
+spread_reach = 0.0
+charged_spread_reach = 0.0
+player_push = 0.0
+charged_player_push = 0.0
+muzzle = 0.0
+charge_time = 0.8
+cooldown = 0.35
+charge_waits = true
+tuning_name = "slash"
+cast_sound = ExtResource("3_cast")
+burst_sound = ExtResource("4_burst")

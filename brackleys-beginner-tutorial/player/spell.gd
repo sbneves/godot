@@ -71,6 +71,8 @@ var can_air_push := false
 var from_hand := Vector2.ZERO
 ## The enemy left helpless by a parry: it flies there, through anything. Set by the caster.
 var homes_on: Enemy
+## Who casts it. Set by the caster, also in the spell that it never casts.
+var knight: Player
 var _age := 0.0
 var _done := false
 
@@ -338,6 +340,11 @@ func _fizzle(reason: String, sparks := true) -> void:
 
 ## Whether it hurts: only then it can be the attack that follows a parry (parry.gd).
 func is_attack() -> bool:
+	return true
+
+
+## Whether he can cast it now, besides the cooldown.
+func can_cast() -> bool:
 	return true
 
 

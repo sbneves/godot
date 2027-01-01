@@ -15,6 +15,8 @@ const DIM_DEVELOPER := 0.88
 @onready var sandbox_row: Control = %SandboxRow
 @onready var infinite_health_button: Button = %InfiniteHealthButton
 @onready var enemies_button: Button = %EnemiesButton
+## Also only there: fire and wind in the other hand, a test.
+@onready var swap_button: Button = %SwapButton
 @onready var quit_button: Button = %QuitButton
 @onready var upgrades_label: Label = %UpgradesLabel
 @onready var main_box: Control = $CenterContainer/VBoxContainer
@@ -33,6 +35,7 @@ const DIM_DEVELOPER := 0.88
 func _ready() -> void:
 	hide()
 	infinite_health_button.toggled.connect(_on_infinite_health_toggled)
+	swap_button.toggled.connect(_on_swap_toggled)
 	auto_aim_button.toggled.connect(Settings.set_fire_auto_aim)
 	Settings.fire_auto_aim_changed.connect(_show_auto_aim_state)
 	_show_auto_aim_state()
@@ -115,6 +118,8 @@ func _show_enemies_choice() -> void:
 	if spawner:
 		infinite_health_button.set_pressed_no_signal(EnemySpawner.infinite_health)
 		infinite_health_button.text = "Infinite Health: %s" % ("On" if EnemySpawner.infinite_health else "Off")
+		swap_button.set_pressed_no_signal(Settings.hands_swapped())
+		swap_button.text = "Swap Hands: %s" % ("On" if Settings.hands_swapped() else "Off")
 		enemies_button.text = "Enemies: %s" % spawner.choice_name()
 
 
@@ -125,6 +130,15 @@ func _on_enemies_button_pressed() -> void:
 
 func _on_infinite_health_toggled(on: bool) -> void:
 	_enemy_spawner().set_infinite_health(on)
+	_show_enemies_choice()
+
+
+func _on_swap_toggled(on: bool) -> void:
+	if on:
+		Settings.set_tuning(Settings.SWAP_KEY, 1.0)
+	else:
+		Settings.clear_tuning(Settings.SWAP_KEY)
+	Settings.save()
 	_show_enemies_choice()
 
 

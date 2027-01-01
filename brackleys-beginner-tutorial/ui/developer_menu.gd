@@ -61,6 +61,24 @@ const ROWS := [
 
 ## The tab Combat. "Min" is a quick tap and "max" a full charge.
 const COMBAT_ROWS := [
+	"Swapped hands",
+	["hands/swapped", "Swap fire and wind", "Test: wind slashes, fire makes him fly", 0.0, 1.0, 1.0, ON_OFF],
+	["slash/length", "Min slash reach", "Quick tap", 12.0, 120.0, 1.0, "px"],
+	["slash/charged_length", "Max slash reach", "Full charge", 12.0, 120.0, 1.0, "px"],
+	["slash/damage", "Min slash damage", "Quick tap", 1.0, 300.0, 1.0, "hp"],
+	["slash/charged_damage", "Max slash damage", "Full charge", 1.0, 300.0, 1.0, "hp"],
+	["slash/enemy_push", "Min slash push", "Quick tap, throws enemies", 5.0, 600.0, 5.0, "px/s"],
+	["slash/charged_enemy_push", "Max slash push", "Full charge, throws enemies", 5.0, 600.0, 5.0, "px/s"],
+	["slash/charge_time", "Slash charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
+	["slash/cooldown", "Slash cooldown", "From one slash to the next", 0.0, 3.0, 0.05, "s"],
+	["flight/speed", "Flight speed", "In flames", 50.0, 800.0, 10.0, "px/s"],
+	["flight/flight_time", "Min flight time", "Quick tap", 0.05, 2.0, 0.01, "s"],
+	["flight/charged_flight_time", "Max flight time", "Full charge", 0.05, 3.0, 0.01, "s"],
+	["flight/damage", "Min flight damage", "To each enemy he goes through, 0 = none", 0.0, 300.0, 1.0, "hp"],
+	["flight/charged_damage", "Max flight damage", "Full charge", 0.0, 300.0, 1.0, "hp"],
+	["flight/untouchable", "Flight protects him", "Nothing hurts him in flight", 0.0, 1.0, 1.0, ON_OFF],
+	["flight/charge_time", "Flight charge time", "To full power, after 0.25 s held", 0.1, 3.0, 0.05, "s"],
+	["flight/cooldown", "Flight cooldown", "From one flight to the next", 0.0, 3.0, 0.05, "s"],
 	"Knight",
 	["max_health", "Health", "The whole bar", 20.0, 300.0, 5.0, "hp"],
 	["last_stand_health", "Last stand", "A fatal blow leaves this, 0 = off", 0.0, 50.0, 1.0, "hp"],
@@ -346,7 +364,7 @@ func _value(property: String, default: bool) -> float:
 		return Settings.tuning[property]
 	if property in _enemy_defaults:
 		return _enemy_defaults[property]
-	if property.begins_with(Run.TEST_KEY):
+	if property.begins_with(Run.TEST_KEY) or property == Settings.SWAP_KEY:
 		return 0.0
 	if property.begins_with(GameCamera.TUNING_PREFIX):
 		return _player().get_node("Camera2D").default_value(property.trim_prefix(GameCamera.TUNING_PREFIX))
@@ -356,8 +374,9 @@ func _value(property: String, default: bool) -> float:
 		source = _player().base_stats
 	else:
 		for caster in get_tree().get_nodes_in_group("spell_caster"):
-			if caster.base_spell.tuning_name == parts[0]:
-				source = caster.base_spell
+			for spell: Spell in [caster.base_spell, caster.base_swapped_spell]:
+				if spell.tuning_name == parts[0]:
+					source = spell
 	var value = source.get(parts[-1])
 	return value.x if value is Vector2 else float(value)
 
