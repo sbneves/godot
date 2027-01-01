@@ -186,6 +186,7 @@ func _run() -> void:
 	await _scenario("swapped hands: the start of the flight parries, and the slash dashes there, critical", _test_flight_parry)
 	await _scenario("swapped hands: in flames he flies and burns, once until he lands, and can be hurt", _test_flight)
 	await _scenario("swapped hands: the flight is the one that was shown", _test_flight_preview)
+	await _scenario("swapped hands: he flies down through thin platforms, never through solid ground", _test_flight_thin)
 	await _scenario("swapped hands: flying climbs between two walls, never up a single one", _test_flight_walls)
 	await _scenario("movement sandbox: no enemies, no deadly falls", _test_sandbox_movement)
 	await _scenario("movement sandbox: quick wind climbs between the two walls", _test_wind_climb)
@@ -1212,6 +1213,71 @@ func _test_flight_preview() -> void:
 	root.get_node("Settings").load_settings()
 
 
+func _test_flight_thin() -> void:
+	var start: Vector2 = await _start_swapped()
+	var player := _player()
+	var fire := player.get_node("FireCaster")
+	# Side by side in rows, so he also meets the places where two of them touch; 32, 64 and 96 px up.
+	for row in 3:
+		for i in 9:
+			_add_thin(start + Vector2(-128 + 32 * i, -28 - 32 * row))
+	var worst := 0.0
+	for height: float in [96.0, 64.0, 130.0]:
+		for x: float in [0.0, 7.0, 15.0]:
+			for degrees: float in [90, 60, 135, 30]:
+				for charged: bool in [false, true]:
+					player.global_position = start + Vector2(x, -height - 1)
+					player.velocity = Vector2.ZERO
+					fire._cooldown = 0.0
+					await _frames(6 if height < 100.0 else 1)
+					player._can_fly = true
+					var way := Vector2.from_angle(deg_to_rad(degrees))
+					var from := player.global_position
+					var time: float = 0.45 if charged else 0.25
+					var flight: PackedVector2Array = player.predict_flight(way * 300.0, time)
+					player.fly(way * 300.0, time, 0.0)
+					var off := 0.0
+					for i in range(1, flight.size()):
+						await process_frame
+						off = maxf(off, player.global_position.distance_to(flight[i]))
+					var what := "%.0f up, x %.0f, %.0f degrees, charged %s" % [height, x, degrees, charged]
+					_check(off < 2.0, "%s: off the preview by %.1f px" % [what, off])
+					worst = maxf(worst, off)
+					var down := minf(way.y * 300.0 * (time - 0.05), height)
+					_check(player.global_position.y - from.y >= down - 1.0, "%s: only %.0f px down" % [what, player.global_position.y - from.y])
+					_check(player.is_on_floor() and player.global_position.y < start.y + 1.0, "%s: lands" % what)
+					_check(player.get_collision_exceptions().is_empty() and player._drop._pieces.is_empty(), "%s: thin platforms hold him again" % what)
+	print("  off the preview by %.1f px at most" % worst)
+	# The button, with the stick of the aim straight down.
+	player.global_position = start + Vector2(0, -97)
+	player.velocity = Vector2.ZERO
+	await _frames(10)
+	fire._cooldown = 0.0
+	_check(fire.cast(Vector2.DOWN), "cast")
+	await _wait_until(func(): return not player.is_flying())
+	await _wait_until(func(): return player.is_on_floor())
+	_check(player.global_position.y > start.y - 40.0, "through two of them (%.0f)" % (start.y - player.global_position.y))
+	# Every thin platform of the game, above all where there are walls and solid ground around.
+	for path: String in [SANDBOX_COMBAT, LEVEL_1, LEVEL_2, LEVEL_3, LEVEL_4, TUTORIAL]:
+		await _start(path)
+		for spawner in get_nodes_in_group("enemy_spawner"):
+			spawner.process_mode = Node.PROCESS_MODE_DISABLED
+		var spots: Array[Vector2] = []
+		if path == SANDBOX_COMBAT:
+			var bridges: TileMapLayer = _level().get_node("Tiles/Bridges")
+			for cell in bridges.get_used_cells():
+				for x in range(-8, 8, 2):
+					spots.append(bridges.to_global(bridges.map_to_local(cell)) + Vector2(x + 0.4, -6))
+		for block in _level().find_children("*", "StaticBody2D", true, false):
+			if block.scene_file_path.ends_with("one_way_platform.tscn"):
+				for x in range(-14, 15, 4):
+					spots.append(block.global_position + Vector2(x, -4))
+		var held := await _held_at(spots, true)
+		_check(not spots.is_empty() and held.is_empty(), "%s: held at %s" % [path, held])
+	root.get_node("Settings").load_settings()
+	await _back_to_test_level()
+
+
 func _test_flight_walls() -> void:
 	var settings := root.get_node("Settings")
 	settings.set_tuning("hands/swapped", 1.0)
@@ -1956,7 +2022,8 @@ func _test_drop_solid() -> void:
 
 
 ## Drops him from `spots`, a level's places on thin platforms, and returns those that hold him.
-func _held_at(spots: Array[Vector2]) -> Array[Vector2]:
+## `flying`: he flies down in flames instead.
+func _held_at(spots: Array[Vector2], flying := false) -> Array[Vector2]:
 	var player := _player()
 	var held: Array[Vector2] = []
 	player.set("_invulnerable_left", 1000.0)
@@ -1965,7 +2032,11 @@ func _held_at(spots: Array[Vector2]) -> Array[Vector2]:
 		player.global_position = spot - Vector2(0, 1)
 		player.velocity = Vector2.ZERO
 		await _wait_until(func(): return player.is_on_floor(), 10)
-		Input.action_press("move_down")
+		if flying:
+			await _frames(4)  # a spot inside a wall: it pushes him out first
+			player.fly(Vector2(0, 300), 0.1, 0.0)
+		else:
+			Input.action_press("move_down")
 		await _wait_until(func(): return player.global_position.y > spot.y + 9.0, 30)
 		Input.action_release("move_down")
 		if player.global_position.y <= spot.y + 9.0:
