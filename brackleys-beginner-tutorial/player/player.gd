@@ -272,11 +272,10 @@ func can_fly() -> bool:
 	return _can_fly and not is_flying() and not _lunging
 
 
-## The fire met a blow (a parry): he stops there.
-func stop_flight() -> void:
+## The fire met a blow (a parry): nothing hurts him for the rest of the flight, and until `safe_after` seconds after it.
+func protect_flight(safe_after: float) -> void:
 	if is_flying():
-		_end_flight()
-		velocity = Vector2.ZERO
+		_flight_safe = maxf(_flight_safe, _flight_left + safe_after)
 
 
 ## From here to end_lunge() it is the spell that moves him (WindSlash), through anything, and nothing hurts him.

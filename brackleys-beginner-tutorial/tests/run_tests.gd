@@ -1007,11 +1007,11 @@ func _test_slash() -> void:
 
 
 ## Waits until the blow of `foe` is `before` seconds away, and flies at it.
-func _fly_at(foe: Node2D, before := 0.05) -> bool:
+func _fly_at(foe: Node2D, before := 0.05, charge := 0.0) -> bool:
 	var fire := _player().get_node("FireCaster")
 	if not await _wait_until(func(): return foe.strike_in() <= before, 500):
 		return false
-	fire.cast(fire.global_position.direction_to(foe.global_position + Vector2(0, -6)))
+	fire.cast(fire.global_position.direction_to(foe.global_position + Vector2(0, -6)), charge)
 	return await _wait_until(func(): return foe.is_helpless(), 20)
 
 
@@ -1028,13 +1028,19 @@ func _test_flight_parry() -> void:
 		_check(await _fly_at(foe), "%s: parried by the flames" % kind)
 		var player := _player()
 		_check(_is_slow() and foe.health == hp and player.health == 100, "%s: slow motion, nobody hurt" % kind)
-		_check(not player.is_flying() and _effects("parry_burst_fire") == 1, "%s: he stops, with the burst of the fire" % kind)
+		_check(player.is_flying() and _effects("parry_burst_fire") == 1, "%s: he flies on, with the burst of the fire" % kind)
+		player.take_damage(20)
+		var from := player.global_position
+		await _wait_until(func(): return not player.is_flying(), 120)
+		_check(player.health == 100 and player.global_position.distance_to(from) > 40.0, "%s: to the end, and nothing hurts him (%d hp, %.0f px)" % [kind, player.health, player.global_position.distance_to(from)])
+		_check(_is_slow() and foe.is_helpless(), "%s: with time left to attack" % kind)
 		# Farther, behind a wall and looking away: the wind takes him there.
-		player.global_position.x -= 70.0
+		player.global_position = foe.global_position + Vector2(-90, -1)
+		player.velocity = Vector2.ZERO
 		var other := _add_slime(player.global_position.lerp(foe.global_position, 0.5))
 		other.set_physics_process(false)
 		player.animated_sprite.flip_h = true
-		await _seconds(0.3)
+		await _seconds(0.1)
 		_check(foe.health == hp, "%s: the flight isn't the attack" % kind)
 		var wind := player.get_node("WindCaster")
 		wind.press()
@@ -1045,6 +1051,12 @@ func _test_flight_parry() -> void:
 		_check(not player.is_lunging() and player.health == 100, "%s: unhurt" % kind)
 		_check(not is_instance_valid(foe) or foe.is_dead and absf(foe.global_position.x - player.global_position.x) < 30.0, "%s: right beside it" % kind)
 		_check(await _wait_until(func(): return player.is_on_floor() and Engine.time_scale == 1.0), "%s: back to normal" % kind)
+	# A charged flight is long, and leaves the same time to attack.
+	var target: Node2D = (await _foe("maw", 60, 0))[0]
+	_check(await _fly_at(target, 0.05, 1.0), "parried, charged")
+	await _wait_until(func(): return not _player().is_flying(), 200)
+	await _seconds(1.2)
+	_check(_is_slow() and target.is_helpless() and _player().health == 100, "still time after a charged flight")
 	# Several, one dash for each.
 	var made: Array = await _foe("maw", 60, 0)
 	var foes: Array = [made[0]]
@@ -1094,6 +1106,8 @@ func _test_flight_parry() -> void:
 	fire.cast(fire.global_position.direction_to(shot.global_position), 1.0)
 	_check(await _wait_event("parry", "Bone parried", 20), "the bone is parried")
 	_check(Engine.time_scale == 1.0 and _player().is_flying(), "without slow motion")
+	_player().take_damage(20)
+	_check(_player().health == 100 and _player().is_flying(), "and protected too")
 	_check(await _wait_event("bones", "critical hit", 60) and is_instance_valid(_player()), "critical for who threw it")
 	settings.load_settings()
 

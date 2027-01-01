@@ -131,8 +131,9 @@ func _process(delta: float) -> void:
 	if _enemies.is_empty():
 		return
 	if _slow_left > 0.0:
-		# The time to choose the next one, so not while an attack is on its way.
-		if _helpless().size() == _waiting().size():
+		# The time to choose the next one, so not while an attack is on its way, nor while he still
+		# flies, in slow motion too: a charged flight would take all of it.
+		if _helpless().size() == _waiting().size() and not player.is_flying():
 			_slow_left -= delta / Engine.time_scale
 	else:
 		_hit_left -= delta

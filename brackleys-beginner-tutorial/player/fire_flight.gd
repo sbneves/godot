@@ -3,8 +3,9 @@ extends Spell
 ## The fire in the moving hand, a test (Settings.hands_swapped()): the knight catches fire and flies
 ## straight in one direction for a moment (Player.fly()), burning the enemies he goes through. They still
 ## hurt him (asked for by the owner), unless `untouchable`.
-## Parry: the flames that meet a blow about to land, as he starts (`parry_window`), stop it and the flight
-## (parry.gd), or send a projectile back to who threw it, and he flies on.
+## Parry: the flames that meet a blow about to land, as he starts (`parry_window`), stop it
+## (parry.gd), or send a projectile back to who threw it. He flies on, and nothing hurts him in that flight
+## (asked for by the owner).
 ## Charging makes the flight longer and the burn stronger. Once until he lands or gets to another
 ## wall (Player.can_fly()). This node goes along with him: the flames and the burning.
 ## Not aimed: up, leaning to the side he runs to; on a wall, up and away from it.
@@ -40,7 +41,6 @@ const FPS := 30.0
 const PUFF := {sheet = preload("res://assets/sprites/fire_flight_puff.png"), cell = Vector2(24, 28), origin = Vector2(12, 18)}
 const PUFF_STRIDE := 9.0  # px flown between two puffs
 
-var _has_parried := false
 var _burned := {}  # instance ids of the enemies
 var _puff_at := Vector2.INF
 var _layers: Array[Node2D] = []
@@ -77,8 +77,6 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	_follow()
 	_meet_blows()
-	if _has_parried and _age < parry_window and knight.can_act():
-		return  # others may be about to strike too
 	if not knight.is_flying():
 		Debug.event("spell", "flight over at %s, burned %d" % [global_position.round(), _burned.size()])
 		if burst_light_reach > 0.0:
@@ -110,13 +108,13 @@ func _meet_blows() -> void:
 		if shot.global_position.distance_to(global_position) <= PARRY_TOUCH and shot.has_method("parried") \
 				and _is_parry(shot.strike_in(), _age) and shot.parried():
 			Parry.show_return(shot, parry_look())
+			knight.protect_flight(SAFE_AFTER)
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy.is_dead or enemy.is_helpless() or not _is_parry(enemy.strike_in(), _age) \
 				or enemy.global_position.distance_to(global_position - ENEMY_MIDDLE) > PARRY_TOUCH:
 			continue
 		_parry(enemy)
-		_has_parried = true
-		knight.stop_flight()
+		knight.protect_flight(SAFE_AFTER)
 
 
 func _process(_delta: float) -> void:
