@@ -1051,12 +1051,20 @@ func _test_flight_parry() -> void:
 		_check(not player.is_lunging() and player.health == 100, "%s: unhurt" % kind)
 		_check(not is_instance_valid(foe) or foe.is_dead and absf(foe.global_position.x - player.global_position.x) < 30.0, "%s: right beside it" % kind)
 		_check(await _wait_until(func(): return player.is_on_floor() and Engine.time_scale == 1.0), "%s: back to normal" % kind)
-	# A charged flight is long, and leaves the same time to attack.
-	var target: Node2D = (await _foe("maw", 60, 0))[0]
-	_check(await _fly_at(target, 0.05, 1.0), "parried, charged")
-	await _wait_until(func(): return not _player().is_flying(), 200)
-	await _seconds(1.2)
-	_check(_is_slow() and target.is_helpless() and _player().health == 100, "still time after a charged flight")
+	# The time to attack counts from the parry, whatever is left of the flight.
+	for charge: float in [0.0, 1.0]:
+		var target: Node2D = (await _foe("maw", 60, 0))[0]
+		_check(await _fly_at(target, 0.05, charge), "parried, charge %.0f" % charge)
+		var frames := 0
+		var flying := 0
+		while target.is_helpless() and frames < 300:
+			await _frames(1)
+			frames += 1
+			flying += int(_player().is_flying())
+		print("      charge %.0f: %.2f s to attack, %.2f of them flying" % [charge, frames / 60.0, flying / 60.0])
+		_check(absf(frames / 60.0 - 1.5) < 0.1 and not _is_slow(), "1.5 s from the parry, charge %.0f (%.2f)" % [charge, frames / 60.0])
+		await _wait_until(func(): return not _player().is_flying(), 200)
+		_check(_player().health == 100, "unhurt to the end, charge %.0f" % charge)
 	# Several, one dash for each.
 	var made: Array = await _foe("maw", 60, 0)
 	var foes: Array = [made[0]]
