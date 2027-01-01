@@ -219,7 +219,7 @@ func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks
 		name, dmg, source.name, health + dmg, health])
 	health_bar.set_health(health, max_health)
 	_flash_left = FLASH_TIME
-	if _is_attacking() and not breaks:
+	if is_attacking() and not breaks:
 		_on_hit_unmoved()
 		return
 	_hit_left = maxf(_hit_left if _stunned else 0.0, fire_stagger)
@@ -653,13 +653,13 @@ func _on_hit() -> void:
 	pass
 
 
-## Hurt in the middle of an attack that goes on (_is_attacking()).
+## Hurt in the middle of an attack that goes on (is_attacking()).
 func _on_hit_unmoved() -> void:
 	pass
 
 
 ## About to attack or attacking: the fire doesn't stop it.
-func _is_attacking() -> bool:
+func is_attacking() -> bool:
 	return false
 
 

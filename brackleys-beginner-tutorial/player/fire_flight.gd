@@ -1,11 +1,11 @@
 class_name FireFlight
 extends Spell
 ## The fire in the moving hand, a test (Settings.hands_swapped()): the knight catches fire and flies
-## straight in one direction for a moment (Player.fly()), burning the enemies he goes through. They still
-## hurt him (asked for by the owner), unless `untouchable`.
+## straight in one direction for a moment (Player.fly()), burning the enemies he goes through.
+## Nothing hurts him meanwhile (asked for by the owner), unless `untouchable` is off.
 ## Parry: the flames that meet a blow about to land, as he starts (`parry_window`), stop it
-## (parry.gd), or send a projectile back to who threw it. He flies on, and nothing hurts him in that flight
-## (asked for by the owner).
+## (parry.gd), or send a projectile back to who threw it. He flies on, and nothing hurts him in that flight,
+## `untouchable` or not (asked for by the owner).
 ## Charging makes the flight longer and the burn stronger. Once until he lands or gets to another
 ## wall (Player.can_fly()). This node goes along with him: the flames and the burning.
 ## Not aimed: up, leaning to the side he runs to; on a wall, up and away from it.
@@ -17,7 +17,7 @@ extends Spell
 @export var damage := 12
 @export var charged_damage := 25
 ## Whether nothing hurts him while he flies, and for SAFE_AFTER seconds more, to get out of an enemy.
-@export var untouchable := false
+@export var untouchable := true
 
 const SAFE_AFTER := 0.15
 ## Not aimed, from the horizontal, while he runs or holds on to a wall.

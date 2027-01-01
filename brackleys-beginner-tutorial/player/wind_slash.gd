@@ -3,13 +3,16 @@ extends WindSpell
 ## The wind in the attacking hand, a test (Settings.hands_swapped()): a blade of air that sweeps
 ## around in front of the knight, towards where he aims, and hurts. Each slash goes the other way:
 ## down, then up. Charging makes it longer and stronger. It doesn't throw the knight.
-## What the wind does to the enemies stays: it pushes them (less), breaks their attacks and sends
-## their projectiles back. But it never parries: that is for the moving hand (asked for by the owner).
+## It pushes the enemies (less than the other wind) and sends their projectiles back, but one that is
+## attacking is only hurt and goes on (asked for by the owner), unless `breaks_attacks`. It never
+## parries: that is for the moving hand (asked for by the owner).
 ## The attack that follows a parry (asked for by the owner): not aimed, the wind carries him in a dash to the
 ## helpless enemy, through anything, and there he slashes it, a critical hit.
 
 @export var damage := 34
 @export var charged_damage := 90
+## Whether it stops and pushes an enemy in the middle of an attack.
+@export var breaks_attacks := false
 @export var slash_sheet: Texture2D
 ## Of the dash to the one he parried, px per real second: as fast in slow motion.
 @export var dash_speed := 700.0
@@ -138,10 +141,13 @@ func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 		enemy.take_critical(dealt, self, side)
 		return
 	enemy.spread_fire()
-	var push := enemy_push.lerp(charged_enemy_push, charge)
-	push.x *= side * lerpf(1.0, edge_strength, distance)
-	enemy.take_hit(dealt, self, enemy.pushed(push))
-	enemy.arm_slam({gust = get_instance_id(), charge = charge, min_speed = slam_min_speed, transfer = bump_transfer})
+	if enemy.is_attacking() and not breaks_attacks and dealt < enemy.health:
+		enemy.take_light_hit(dealt, self, side)
+	else:
+		var push := enemy_push.lerp(charged_enemy_push, charge)
+		push.x *= side * lerpf(1.0, edge_strength, distance)
+		enemy.take_hit(dealt, self, enemy.pushed(push))
+		enemy.arm_slam({gust = get_instance_id(), charge = charge, min_speed = slam_min_speed, transfer = bump_transfer})
 	if charge == 0.0:
 		get_tree().call_group("spell_caster", "count_hits", 1)
 

@@ -155,7 +155,7 @@ func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks
 		_goes_on = true
 
 
-func _is_attacking() -> bool:
+func is_attacking() -> bool:
 	return phase in [Phase.WINDUP, Phase.ATTACK] and not _stunned
 
 

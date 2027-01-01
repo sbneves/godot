@@ -183,8 +183,9 @@ func _run() -> void:
 	await _scenario("parry: a bone goes back to who threw it, critical, without slow motion", _test_parry_bone)
 	await _scenario("swapped hands: the pause menu of any level swaps spells, buttons and hands", _test_swap)
 	await _scenario("swapped hands: the wind slashes what is in front of him", _test_slash)
+	await _scenario("swapped hands: the slash hurts an enemy that attacks, and doesn't stop it", _test_slash_attackers)
 	await _scenario("swapped hands: the start of the flight parries, and the slash dashes there, critical", _test_flight_parry)
-	await _scenario("swapped hands: in flames he flies and burns, once until he lands, and can be hurt", _test_flight)
+	await _scenario("swapped hands: in flames he flies and burns, once until he lands, and nothing hurts him", _test_flight)
 	await _scenario("swapped hands: the flight is the one that was shown", _test_flight_preview)
 	await _scenario("swapped hands: he flies down through thin platforms, never through solid ground", _test_flight_thin)
 	await _scenario("swapped hands: flying climbs between two walls, never up a single one", _test_flight_walls)
@@ -1007,6 +1008,35 @@ func _test_slash() -> void:
 	root.get_node("Settings").load_settings()
 
 
+func _test_slash_attackers() -> void:
+	for breaks: bool in [false, true]:
+		for kind: String in MELEE + ["bones"]:
+			for phase: int in [1, 2]:  # WINDUP, ATTACK
+				if kind == "bones" and phase == 2:
+					continue  # over as soon as the bone leaves
+				var foe: Node2D = (await _foe(kind, 60, 0))[0]
+				var settings := root.get_node("Settings")
+				settings.set_tuning("hands/swapped", 1.0)
+				if breaks:
+					settings.set_tuning("slash/breaks_attacks", 1.0)
+				var player := _player()
+				var what := "%s, phase %d, breaks %s" % [kind, phase, breaks]
+				player.set("_invulnerable_left", 1000.0)
+				_check(await _wait_until(func(): return foe.phase == phase, 600), "%s: attacks" % what)
+				var hp: int = foe.health
+				player.global_position = foe.global_position + Vector2(-20, 0)
+				player.velocity = Vector2.ZERO
+				var wind := player.get_node("WindCaster")
+				wind._cooldown = 0.0
+				wind.cast(wind.global_position.direction_to(foe.global_position + Vector2(0, -6)))
+				_check(await _wait_until(func(): return foe.health < hp, 15), "%s: hurt" % what)
+				_check(foe.health == hp - 34, "%s: as much as ever (%d)" % [what, foe.health])
+				_check((foe.phase in [1, 2] and not foe._stunned and not foe._blown) != breaks, "%s: phase %d after it" % [what, foe.phase])
+				if phase == 1 and not breaks:
+					_check(await _wait_until(func(): return foe.phase == 2, 60), "%s: and the blow comes" % what)
+				settings.load_settings()
+
+
 ## Waits until the blow of `foe` is `before` seconds away, and flies at it.
 func _fly_at(foe: Node2D, before := 0.05, charge := 0.0) -> bool:
 	var fire := _player().get_node("FireCaster")
@@ -1019,6 +1049,7 @@ func _fly_at(foe: Node2D, before := 0.05, charge := 0.0) -> bool:
 func _test_flight_parry() -> void:
 	var settings := root.get_node("Settings")
 	settings.set_tuning("hands/swapped", 1.0)
+	settings.set_tuning("flight/untouchable", 0.0)  # the parry protects by itself
 	# The slash never does, whatever the moment.
 	for before: float in [0.02, 0.05, 0.1]:
 		var maw: Node2D = (await _foe("maw", 60, 0))[0]
@@ -1109,6 +1140,7 @@ func _test_flight_parry() -> void:
 	settings.load_settings()
 	# A bone goes back, and he flies on.
 	settings.set_tuning("hands/swapped", 1.0)
+	settings.set_tuning("flight/untouchable", 0.0)
 	var bones: Node2D = (await _foe("bones", 110, 0))[0]
 	var shot := await _bone_near(0.08)
 	var fire := _player().get_node("FireCaster")
@@ -1152,9 +1184,10 @@ func _test_flight() -> void:
 	_bot_move(0.0)
 	print("  running tap %.0f px far" % (player.global_position.x - from))
 	_check(player.global_position.x - from >= 96.0, "as far as a jump")
-	# Through the enemies: they burn once each, and hurt him, which ends it.
-	for protected: bool in [false, true]:
-		root.get_node("Settings").set_tuning("flight/untouchable", float(protected))
+	# Through the enemies: they burn once each. Without the protection they hurt him, which ends it.
+	for protected: bool in [true, false]:
+		if not protected:
+			root.get_node("Settings").set_tuning("flight/untouchable", 0.0)
 		top = await _start_swapped()
 		player = _player()
 		fire = player.get_node("FireCaster")
@@ -1166,7 +1199,7 @@ func _test_flight() -> void:
 		await _wait_until(func(): return not player.is_flying())
 		if protected:
 			await _frames(5)
-			_check(player.health == 100 and player.global_position.x > top.x + 100.0, "switched on, through them unhurt (%d hp)" % player.health)
+			_check(player.health == 100 and player.global_position.x > top.x + 100.0, "through them unhurt (%d hp)" % player.health)
 			_check(slimes.all(func(slime): return slime.health == 75), "burned once")
 		else:
 			_check(slimes[0].health == 75 and player.health == 85, "burns it and is hurt (%d, %d)" % [slimes[0].health, player.health])
