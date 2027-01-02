@@ -1224,7 +1224,15 @@ func _test_flight_dodge() -> void:
 				var fire := _player().get_node("FireCaster")
 				_check(await _wait_until(func(): return foe.strike_in() <= before, 500), "%s attacks" % kind)
 				fire.cast(ways[way])
-				var met := await _wait_until(func(): return foe.is_helpless(), 14)
+				var frames := 0
+				while not foe.is_helpless() and frames < 14:
+					await _frames(1)
+					frames += 1
+				var met: bool = foe.is_helpless()
+				if met:
+					print("      %s, %s, %.2f s before: parried after %.2f s" % [kind, way, before, frames / 60.0])
+					# A tar comes down through the way up.
+					_check(frames / 60.0 <= 0.17 and (before < 0.1 or frames / 60.0 > 0.06 or kind == "tar" and way == "up"), "%s, %s: when the blow lands (%.2f s)" % [kind, way, frames / 60.0])
 				_check(met == (before < 0.15), "%s, %s, %.2f s before: %s" % [kind, way, before, "parried" if met else "not parried"])
 				_check(_player().health == 100, "%s, %s: unhurt" % [kind, way])
 				if met:

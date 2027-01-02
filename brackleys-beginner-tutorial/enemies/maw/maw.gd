@@ -9,7 +9,6 @@ extends Hunter
 const SNAP_AT := 0.2
 const SNAP_TIME := 0.12
 const SAME_FLOOR := 22.0  # he is not worth a bite higher or lower than this
-const LUNGE_STEP := 4.0  # px, to see where the lunge will stop
 const JAWS := Vector2(6.0, -7.0)
 
 var _snapped := false
@@ -56,20 +55,8 @@ func _blow_in(player: Player) -> float:
 	return minf(maxf(SNAP_AT - time, 0.0), _time_to(player, lunge_speed))
 
 
-func _blow_at(_player: Player, ahead: float, since: float) -> Rect2:
-	if since > SNAP_AT + SNAP_TIME:
-		return Rect2()
-	var at := global_position
-	var left := (minf(since, SNAP_AT) - minf(since - ahead, SNAP_AT)) * lunge_speed
-	while left > 0.0 and _is_clear(direction, at):
-		at.x += minf(left, LUNGE_STEP) * direction
-		left -= LUNGE_STEP
-	var area := _hurt_area($HitBox, at)
-	if since >= SNAP_AT:
-		var jaws := _hurt_area(_bite, at)
-		jaws.position.x += (absf(_bite.position.x) * direction) - _bite.position.x
-		area = area.merge(jaws)
-	return area
+func strikes(path: PackedVector2Array) -> bool:
+	return phase_time <= SNAP_AT + SNAP_TIME and super(path)
 
 
 func _end_attack() -> void:

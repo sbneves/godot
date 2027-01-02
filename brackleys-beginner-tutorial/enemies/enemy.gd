@@ -243,9 +243,9 @@ func strike_in() -> float:
 	return INF
 
 
-## Whether its attack lands on a point of `path`, places of the knight, in the next `within` seconds.
-## For the parry of the flight (FireFlight).
-func strikes(_path: PackedVector2Array, _within: float) -> bool:
+## Whether the blow of its attack is, right now, on a point of `path`, places of the knight: he isn't there
+## anymore, or not yet. For the parry of the flight (FireFlight).
+func strikes(_path: PackedVector2Array) -> bool:
 	return false
 
 

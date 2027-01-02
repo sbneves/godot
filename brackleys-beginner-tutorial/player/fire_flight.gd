@@ -4,8 +4,9 @@ extends Spell
 ## straight in one direction for a moment (Player.fly()), burning the enemies he goes through.
 ## Nothing hurts him meanwhile (asked for by the owner), unless `untouchable` is off.
 ## Parry, a perfect dodge (asked for by the owner): a blow that lands, up to `parry_window` after he starts, on
-## any point of his way, the place he left too, whatever the direction he flies in, or that his flames meet, is
-## stopped (parry.gd), or a projectile sent back to who threw it. He flies on, and nothing hurts him in that flight,
+## any point of his way, the place he left too, whatever the direction he flies in. At the moment when it lands
+## there, not before (asked for by the owner), the enemy is left helpless (parry.gd), or the projectile goes back
+## to who threw it. He flies on, and nothing hurts him in that flight,
 ## `untouchable` or not (asked for by the owner).
 ## Charging makes the flight longer and the burn stronger. Once until he lands or gets to another
 ## wall (Player.can_fly()). This node goes along with him: the flames and the burning.
@@ -25,8 +26,6 @@ const SAFE_AFTER := 0.15
 const LEAN := 50.0
 ## Distance between the middle of his body and the one of an enemy that burns.
 const TOUCH := 15.0
-## The same for the blow that the flames stop: as far as they are drawn.
-const PARRY_TOUCH := 26.0
 ## The numbers of the parry are the ones of the wind, in the Developer menu too.
 const PARRY_KEYS: Array[String] = ["parry", "parry_window", "slow_time", "slow_speed"]
 ## What they feel, compared to the touch of the fire.
@@ -104,25 +103,19 @@ func _physics_process(delta: float) -> void:
 			enemy.ignite()
 
 
-## The blows that land on his way, or that the flames reach, just in time.
+## The blows that land on his way, just in time.
 func _meet_blows() -> void:
 	if not parry or _age > parry_window or not knight.can_act():
 		return
 	for shot: Node2D in get_tree().get_nodes_in_group("enemy_projectiles"):
-		if shot.has_method("parried") and _is_met(shot, shot.global_position) and shot.parried():
+		if shot.has_method("parried") and shot.strikes(_path) and shot.parried():
 			Parry.show_return(shot, parry_look())
 			knight.protect_flight(SAFE_AFTER)
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy.is_dead or enemy.is_helpless() or not _is_met(enemy, enemy.global_position + ENEMY_MIDDLE):
+		if enemy.is_dead or enemy.is_helpless() or not enemy.strikes(_path):
 			continue
 		_parry(enemy)
 		knight.protect_flight(SAFE_AFTER)
-
-
-## `foe`: an enemy or a projectile, with its middle at `middle`.
-func _is_met(foe: Node2D, middle: Vector2) -> bool:
-	return foe.strikes(_path, parry_window - _age) \
-		or _is_parry(foe.strike_in(), _age) and middle.distance_to(global_position) <= PARRY_TOUCH
 
 
 func _process(_delta: float) -> void:
