@@ -37,7 +37,7 @@ const RADII = [18, 23, 29, 36, 44, 52];
 const LENGTHS = [36, 48, 60, 72, 84, 96];
 const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
 // The slash of the wind in the attacking hand. In player/wind_slash_arc.gd too.
-const SLASHES = [34, 44, 56];
+const SLASHES = [50, 58, 65];
 const SLASH_ANGLE = 75;
 const REACHES = [18, 26, 38, 52];
 const SPLASH_HEIGHT = 0.4;

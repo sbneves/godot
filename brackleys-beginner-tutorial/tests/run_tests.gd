@@ -965,7 +965,7 @@ func _test_slash() -> void:
 			var wind := _player().get_node("WindCaster")
 			var near := _add_slime(top + Vector2(24 * side, 0))
 			var behind := _add_slime(top + Vector2(-24 * side, 0))
-			var far := _add_slime(top + Vector2(60 * side, 0))
+			var far := _add_slime(top + Vector2(75 * side, 0))
 			await _frames(3)
 			_player().health = 1000  # touching them isn't the matter here
 			_player().animated_sprite.flip_h = side < 0.0
@@ -982,7 +982,7 @@ func _test_slash() -> void:
 	# Charged: farther and stronger. A wall protects.
 	var top: Vector2 = await _start_swapped()
 	var wind := _player().get_node("WindCaster")
-	var far := _add_slime(top + Vector2(50, 0))
+	var far := _add_slime(top + Vector2(63, 0))
 	var hidden := _add_slime(top + Vector2(-34, 0))
 	_add_block(top + Vector2(-20, -20), Vector2(8, 40))
 	await _frames(3)

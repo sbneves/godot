@@ -5,7 +5,7 @@ extends Node2D
 ## The sheet is made by tools/spell_fx/render.mjs, with the same SLASHES (REACHES), SLASH_ANGLE
 ## (HALF_ANGLE), MARGIN and FPS: one row per size, the nearest one is bent to fit.
 
-const REACHES: Array[int] = [34, 44, 56]
+const REACHES: Array[int] = [50, 58, 65]
 const HALF_ANGLE := 75.0
 const MARGIN := 1
 const FPS := 30.0
