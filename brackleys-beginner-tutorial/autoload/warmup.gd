@@ -24,6 +24,7 @@ const SPELLS: Array[PackedScene] = [
 	preload("res://player/fire_spell.tscn"),
 ]
 const WIND_SPELL := preload("res://player/wind_spell.tscn")
+const WIND_SLASH_SHEET := preload("res://assets/sprites/wind_slash.png")
 const WallDust := preload("res://player/wall_dust.gd")
 const WIND_GUST := preload("res://player/wind_gust.tscn")
 ## Kept here, they stay loaded and so stay decoded. Music does not
@@ -106,7 +107,7 @@ func draw_effects() -> CanvasLayer:
 		collectible.free()
 	# The images of the hero and of the enemies, so that the first use doesn't have to send them to the GPU.
 	for texture: Texture2D in Hero.TEXTURES + Goo.textures() + FOES + [WallDust.SHEET, WindSlam.SHEET,
-			Parry.BURST.sheet, Parry.BOLT.sheet, Parry.CRITICAL.sheet,
+			Parry.BURST.sheet, Parry.BOLT.sheet, Parry.CRITICAL.sheet, Parry.FIRE_BURST.sheet, Parry.WIND_CRITICAL.sheet, WindSlash.DASH.sheet, WIND_SLASH_SHEET, FireFlight.SHEET, FireFlight.PUFF.sheet,
 			Aether.MOTE.sheet, StillCollectible.HOLD, Chest.SHEET, Collectible.ICONS]:
 		var part := Sprite2D.new()
 		part.texture = texture

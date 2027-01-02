@@ -55,6 +55,10 @@ func _blow_in(player: Player) -> float:
 	return minf(maxf(SNAP_AT - time, 0.0), _time_to(player, lunge_speed))
 
 
+func strikes(path: PackedVector2Array) -> bool:
+	return phase_time <= SNAP_AT + SNAP_TIME and super(path)
+
+
 func _end_attack() -> void:
 	# It can be broken from inside a physics callback.
 	_bite.set_deferred("monitoring", false)

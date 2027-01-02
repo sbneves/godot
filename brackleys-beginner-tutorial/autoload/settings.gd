@@ -19,6 +19,7 @@ const TOUCH_LAYOUT_KEY := "layout_v2"
 ## Renamed when it became on by default: the old key was saved as off on every
 ## device, chosen or not.
 const FLOATING_STICK_KEY := "floating_stick_v2"
+const SWAP_KEY := "hands/swapped"
 const MIN_TOUCH_SCALE := 0.6
 const MAX_TOUCH_SCALE := 1.8
 
@@ -94,6 +95,12 @@ func set_tuning(property: String, value: float) -> void:
 	tuning[property] = value
 	Debug.event("settings", "tuning %s %s" % [property, value])
 	tuning_changed.emit()
+
+
+## Fire and wind in the other hand, where each one is another spell (spell_caster.gd): a test, switched on in
+## the pause menu of the combat sandbox or in Pause > Developer > Combat.
+func hands_swapped() -> bool:
+	return tuning.get(SWAP_KEY, 0.0) > 0.0
 
 
 func clear_tuning(property: String) -> void:

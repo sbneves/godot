@@ -20,6 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as collectibles from "./collectibles.mjs";
 import * as fire from "./fire_burst.mjs";
+import * as fireFlight from "./fire_flight.mjs";
 import { FOES } from "./foe_bodies.mjs";
 import * as foeFx from "./foe_fx.mjs";
 import * as buttons from "./magic_buttons.mjs";
@@ -29,11 +30,15 @@ import * as death from "./slime_death.mjs";
 import * as wallDust from "./wall_dust.mjs";
 import * as windCone from "./wind_cone.mjs";
 import * as windSlam from "./wind_slam.mjs";
+import * as windSlash from "./wind_slash.mjs";
 import * as windSplash from "./wind_splash.mjs";
 
 const RADII = [18, 23, 29, 36, 44, 52];
 const LENGTHS = [36, 48, 60, 72, 84, 96];
 const HALF_ANGLES = [24, 25.6, 27.2, 28.8, 30.4, 32];
+// The slash of the wind in the attacking hand. In player/wind_slash_arc.gd too.
+const SLASHES = [34, 44, 56];
+const SLASH_ANGLE = 75;
 const REACHES = [18, 26, 38, 52];
 const SPLASH_HEIGHT = 0.4;
 const SLIME_BODY = { width: 32, height: 28, x: 16, y: 28, rows: POSES };
@@ -51,6 +56,14 @@ const PARRY_FX = {
   parry_burst: [parryFx.parry, { width: 72, height: 72, x: 36, y: 36, rows: [3, 9] }], // seeds
   parry_bolt: [parryFx.bolt, { width: 36, height: 18, x: 29, y: 9, rows: [0] }],
   parry_critical: [parryFx.critical, { width: 96, height: 80, x: 40, y: 40, rows: [4, 12] }], // seeds
+  parry_burst_fire: [parryFx.parryFire, { width: 72, height: 72, x: 36, y: 36, rows: [3, 9] }], // seeds
+  parry_critical_wind: [parryFx.criticalWind, { width: 96, height: 80, x: 40, y: 40, rows: [4, 12] }], // seeds
+  wind_dash: [parryFx.dash, { width: 48, height: 28, x: 30, y: 14, rows: [1, 2, 3] }], // seeds. In player/wind_slash.gd
+};
+// The flames of his flight, behind and in front of him (a loop), and what they leave. In player/fire_flight.gd too.
+const FLIGHT_FX = {
+  fire_flight: [fireFlight.flight, { width: 64, height: 44, x: 44, y: 22, rows: fireFlight.LAYERS }],
+  fire_flight_puff: [fireFlight.puff, { width: 24, height: 28, x: 12, y: 18, rows: [1, 2, 3] }], // seeds
 };
 // Cell and origin of each part of the death of a slime (or another enemy made of goo), and what
 // the rows are.
@@ -140,6 +153,15 @@ const cone = (effect) => sheet(effect.duration, LENGTHS.map((length, i) => {
   };
 }));
 
+const slash = (effect) => sheet(effect.duration, SLASHES.map((reach) => {
+  const angle = SLASH_ANGLE * Math.PI / 180;
+  return {
+    width: reach + 2 * MARGIN, height: 2 * (reach + MARGIN), x: MARGIN, y: reach + MARGIN,
+    inside: (x, y) => Math.hypot(x, y) <= reach && Math.abs(Math.atan2(y, x)) <= angle,
+    make: () => effect.create(fx, reach, angle),
+  };
+}));
+
 const splash = (effect) => sheet(effect.duration, REACHES.map((half) => ({
   width: 2 * half, height: Math.floor(half * SPLASH_HEIGHT), x: half, y: Math.floor(half * SPLASH_HEIGHT),
   inside: () => true,
@@ -159,14 +181,14 @@ const slam = ({ rows, ...cell }) => sheet(windSlam.duration, rows.map((kind) => 
 })));
 
 const sheets = [["fire_burst", burst(fire)], ["wind_cone", cone(windCone)], ["wind_splash", splash(windSplash)],
-  ["wall_dust", dust(DUST)], ["wind_slam", slam(SLAM)]];
+  ["wall_dust", dust(DUST)], ["wind_slam", slam(SLAM)], ["wind_slash", slash(windSlash)]];
 sheets.push(["slime_body", part(body, SLIME_BODY)]);
 for (const [name, foe] of Object.entries(FOES)) sheets.push([`${name}_body`, part(foe, { ...FOE_BODY, rows: foe.rows })]);
 for (const [name, colors] of Object.entries(death.GOOS)) {
   const parts = death.partsOf(colors);
   for (const [key, cell] of Object.entries(DEATH)) sheets.push([`${name}_${key}`, part(parts[key], cell)]);
 }
-for (const [name, [effect, cell]] of Object.entries({ ...FOE_FX, ...PARRY_FX, ...COLLECTIBLES })) sheets.push([name, part(effect, cell)]);
+for (const [name, [effect, cell]] of Object.entries({ ...FOE_FX, ...PARRY_FX, ...FLIGHT_FX, ...COLLECTIBLES })) sheets.push([name, part(effect, cell)]);
 sheets.push(...buttons.sheets(fx, fx.fire, encodePNG));
 for (const [name, png] of sheets) {
   const file = join(out, `${name}.png`);

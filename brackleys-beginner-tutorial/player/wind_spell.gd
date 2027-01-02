@@ -65,13 +65,6 @@ extends Spell
 ## wall (GRAZING_ANGLE), which doesn't throw him.
 @export var wall_aim := true
 @export_range(0.0, 65.0) var wall_aim_angle := 60.0
-## Parry, a test (parry.gd): an enemy whose blow would land this many seconds after the wind was cast, or
-## sooner, is left helpless instead of thrown.
-@export var parry := true
-@export var parry_window := 0.15
-## The slow motion that follows: how long it lasts, in real seconds, and the speed of the game.
-@export var slow_time := 1.5
-@export var slow_speed := 0.25
 ## The frames of the cone (see wind_cone.gd) and of the air that spreads over
 ## the ground or wall that throws him (see wind_splash.gd).
 @export var cone_sheet: Texture2D
@@ -288,8 +281,8 @@ func _deflect_shots(world: World2D, front: float, half: float, strip: Dictionary
 		if direction.y > 0.5:
 			way = Vector2(-1.0 if offset.x < 0.0 else 1.0, -0.2).normalized()
 		Debug.event("spell", "wind deflected %s to %s" % [shot.name, way.snapped(Vector2.ONE * 0.01)])
-		if shot.has_method("parried") and _is_parry(shot.strike_in()) and shot.parried():
-			Parry.show_return(shot)
+		if shot.has_method("parried") and _is_parry(shot.strike_in(), _age) and shot.parried():
+			Parry.show_return(shot, parry_look())
 		else:
 			shot.deflect(way)
 		_play_burst()
@@ -365,23 +358,12 @@ func _draw_splash(strip: Dictionary) -> void:
 	get_parent().add_child(splash)
 
 
-## Whether a blow that lands in `strike_in` seconds was met in time.
-func _is_parry(strike_in: float) -> bool:
-	return parry and _age + strike_in <= parry_window
-
-
-func _parry(enemy: Enemy) -> void:
-	var player := get_tree().get_first_node_in_group("player") as Player
-	if player and player.can_act():
-		player.parry.start(enemy, self)
-
-
 func is_attack() -> bool:
 	return false
 
 
 func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
-	if _is_parry(enemy.strike_in()):
+	if _is_parry(enemy.strike_in(), _age):
 		_parry(enemy)
 		return
 	enemy.spread_fire()

@@ -17,5 +17,6 @@ muzzle = 0.0
 air_recoil = 0.5
 charge_time = 1.1
 tuning_name = "wind"
+parry = true
 cast_sound = ExtResource("4_cast")
 burst_sound = ExtResource("5_burst")

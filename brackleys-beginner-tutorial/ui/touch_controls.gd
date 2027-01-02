@@ -246,10 +246,8 @@ func _update_edit_label() -> void:
 func _display_name(c: CanvasItem) -> String:
 	if c == joystick:
 		return "Move"
-	if c == fire_button:
-		return "Fire"
-	if c == wind_button:
-		return "Wind"
+	if c == fire_button or c == wind_button:
+		return "Wind" if c.element else "Fire"
 	return c.name
 
 

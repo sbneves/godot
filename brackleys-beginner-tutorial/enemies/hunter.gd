@@ -135,6 +135,20 @@ func strike_in() -> float:
 	return INF
 
 
+## With any of its HitBoxes that hurts now, as it attacks.
+func strikes(path: PackedVector2Array) -> bool:
+	if phase != Phase.ATTACK or _stunned or not can_hurt():
+		return false
+	for box in get_children():
+		if box is HitBox and box.monitoring:
+			var collision: CollisionShape2D = box.get_node("CollisionShape2D")
+			var area := collision.shape.get_rect()
+			area.position += collision.global_position
+			if Parry.is_on_path(path, area):
+				return true
+	return false
+
+
 ## Seconds to cover the distance between their bodies at this speed.
 func _time_to(player: Player, pace: float) -> float:
 	return maxf(_to(player).length() - TOUCH, 0.0) / pace
@@ -155,7 +169,7 @@ func take_light_hit(dmg: int, source: Node, side: float, strength := 1.0, breaks
 		_goes_on = true
 
 
-func _is_attacking() -> bool:
+func is_attacking() -> bool:
 	return phase in [Phase.WINDUP, Phase.ATTACK] and not _stunned
 
 

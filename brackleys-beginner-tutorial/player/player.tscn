@@ -10,6 +10,8 @@
 [ext_resource type="AudioStream" path="res://assets/sounds/wind_charge.wav" id="6_charge"]
 [ext_resource type="AudioStream" path="res://assets/sounds/fire_charge.wav" id="7_charge"]
 [ext_resource type="Script" path="res://player/parry.gd" id="9_parry"]
+[ext_resource type="PackedScene" path="res://player/fire_flight.tscn" id="10_flight"]
+[ext_resource type="PackedScene" path="res://player/wind_slash.tscn" id="11_slash"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_li2ur"]
 radius = 6.0
@@ -47,17 +49,32 @@ mouse_button = 2
 quick_click_at_cursor = true
 can_auto_aim = true
 charge_sound = ExtResource("7_charge")
+swapped_spell_scene = ExtResource("10_flight")
+swapped = {
+"aim_prefix": "wind_aim",
+"can_auto_aim": false,
+"cast_action": "attack_wind",
+"quick_click_at_cursor": false
+}
 
 [node name="WindCaster" type="Node2D" parent="."]
 position = Vector2(0, -10)
 script = ExtResource("2_caster")
 spell_scene = ExtResource("5_wind")
+element = 1
 aim_prefix = "wind_aim"
 cast_action = "attack_wind"
 default_direction = Vector2(0, 1)
 line_color = Color(0.7, 0.95, 1, 0.9)
 mouse_button = 1
 charge_sound = ExtResource("6_charge")
+swapped_spell_scene = ExtResource("11_slash")
+swapped = {
+"aim_prefix": "aim",
+"cast_action": "attack",
+"default_direction": Vector2(0, 0),
+"quick_click_at_cursor": true
+}
 
 [node name="Parry" type="Node" parent="."]
 script = ExtResource("9_parry")

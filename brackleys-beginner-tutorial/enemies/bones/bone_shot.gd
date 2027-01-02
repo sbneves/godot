@@ -65,6 +65,11 @@ func strike_in() -> float:
 	return maxf(offset.length() - RADIUS - Player.BODY_RADIUS, 0.0) / maxf(velocity.length(), 1.0) if velocity.dot(offset) > 0.0 else INF
 
 
+## Whether it is, right now, on a point of `path` (Enemy.strikes()).
+func strikes(path: PackedVector2Array) -> bool:
+	return can_hurt() and Parry.is_on_path(path, Rect2(global_position, Vector2.ZERO).grow(RADIUS))
+
+
 ## Called by the wind when its front gets here. `way`: a unit vector.
 func deflect(way: Vector2) -> void:
 	is_deflected = true

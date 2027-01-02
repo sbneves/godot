@@ -66,6 +66,10 @@ func _blow_in(_player: Player) -> float:
 	return INF
 
 
+func strikes(_path: PackedVector2Array) -> bool:
+	return false
+
+
 ## Up to a little before the end, which is the knight.
 func _is_arc_clear(from: Vector2, throw: Vector2, time: float) -> bool:
 	var last := from
