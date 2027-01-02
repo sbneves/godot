@@ -3,8 +3,9 @@ extends Spell
 ## The fire in the moving hand, a test (Settings.hands_swapped()): the knight catches fire and flies
 ## straight in one direction for a moment (Player.fly()), burning the enemies he goes through.
 ## Nothing hurts him meanwhile (asked for by the owner), unless `untouchable` is off.
-## Parry: the flames that meet a blow about to land, as he starts (`parry_window`), stop it
-## (parry.gd), or send a projectile back to who threw it. He flies on, and nothing hurts him in that flight,
+## Parry, a perfect dodge (asked for by the owner): a blow that lands, up to `parry_window` after he starts, on
+## any point of his way, the place he left too, whatever the direction he flies in, or that his flames meet, is
+## stopped (parry.gd), or a projectile sent back to who threw it. He flies on, and nothing hurts him in that flight,
 ## `untouchable` or not (asked for by the owner).
 ## Charging makes the flight longer and the burn stronger. Once until he lands or gets to another
 ## wall (Player.can_fly()). This node goes along with him: the flames and the burning.
@@ -41,6 +42,7 @@ const FPS := 30.0
 const PUFF := {sheet = preload("res://assets/sprites/fire_flight_puff.png"), cell = Vector2(24, 28), origin = Vector2(12, 18)}
 const PUFF_STRIDE := 9.0  # px flown between two puffs
 
+var _path := PackedVector2Array()  # his way, from where he starts
 var _burned := {}  # instance ids of the enemies
 var _puff_at := Vector2.INF
 var _layers: Array[Node2D] = []
@@ -57,6 +59,8 @@ func _ready() -> void:
 	_play_sound(cast_sound)
 	if light_reach > 0.0:
 		shed_light(self, light_reach)
+	_path = knight.predict_flight(direction * speed, flight(charge))
+	_path = _path.slice(0, ceili(flight(charge) * Engine.physics_ticks_per_second) + 1)  # what comes after isn't flight
 	knight.fly(direction * speed, flight(charge), SAFE_AFTER if untouchable else -1.0)
 	_follow()
 
@@ -100,21 +104,25 @@ func _physics_process(delta: float) -> void:
 			enemy.ignite()
 
 
-## The blows that the flames reach just in time.
+## The blows that land on his way, or that the flames reach, just in time.
 func _meet_blows() -> void:
 	if not parry or _age > parry_window or not knight.can_act():
 		return
 	for shot: Node2D in get_tree().get_nodes_in_group("enemy_projectiles"):
-		if shot.global_position.distance_to(global_position) <= PARRY_TOUCH and shot.has_method("parried") \
-				and _is_parry(shot.strike_in(), _age) and shot.parried():
+		if shot.has_method("parried") and _is_met(shot, shot.global_position) and shot.parried():
 			Parry.show_return(shot, parry_look())
 			knight.protect_flight(SAFE_AFTER)
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy.is_dead or enemy.is_helpless() or not _is_parry(enemy.strike_in(), _age) \
-				or enemy.global_position.distance_to(global_position - ENEMY_MIDDLE) > PARRY_TOUCH:
+		if enemy.is_dead or enemy.is_helpless() or not _is_met(enemy, enemy.global_position + ENEMY_MIDDLE):
 			continue
 		_parry(enemy)
 		knight.protect_flight(SAFE_AFTER)
+
+
+## `foe`: an enemy or a projectile, with its middle at `middle`.
+func _is_met(foe: Node2D, middle: Vector2) -> bool:
+	return foe.strikes(_path, parry_window - _age) \
+		or _is_parry(foe.strike_in(), _age) and middle.distance_to(global_position) <= PARRY_TOUCH
 
 
 func _process(_delta: float) -> void:

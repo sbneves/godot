@@ -37,6 +37,9 @@ const CRITICAL_SHAKE := 2.5
 const BLAST_WAIT := 0.03
 ## Game seconds that the enemy stays helpless after his attack leaves, for it to arrive.
 const HIT_TIME := 1.0
+## lands_on(): seconds between two looks, and px that a blow may miss him by.
+const STEP := 1.0 / 60.0
+const NEAR := 3.0
 
 var _enemies: Array[Enemy] = []
 var _slow_left := 0.0  # real seconds
@@ -72,6 +75,26 @@ static func show_return(shot: Node2D, look: Dictionary) -> void:
 	Debug.event("parry", "%s parried" % shot.name)
 	_show(look, shot, shot.global_position)
 	Impact.shake(SHAKE)
+
+
+## Whether a blow lands on a point of `path`, places of the knight, in the next `within` seconds.
+## `blow_at`: where it hurts that many seconds from now (Rect2, empty = nowhere). `is_blocked`: whether
+## something between two places stops it.
+static func lands_on(path: PackedVector2Array, within: float, blow_at: Callable, is_blocked: Callable) -> bool:
+	var last := Vector2.INF
+	for i in int(within / STEP + 0.001) + 1:
+		var blow: Rect2 = blow_at.call(i * STEP)
+		if not blow.has_area():
+			continue
+		var middle := blow.get_center()
+		if last.is_finite() and is_blocked.call(last, middle):
+			return false
+		last = middle
+		blow = blow.grow(Player.BODY_RADIUS + NEAR)
+		for place in path:
+			if blow.has_point(place + Player.BODY_MIDDLE):
+				return true
+	return false
 
 
 ## In slow motion the wait for the next shot would be a long one.

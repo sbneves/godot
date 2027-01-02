@@ -65,6 +65,16 @@ func strike_in() -> float:
 	return maxf(offset.length() - RADIUS - Player.BODY_RADIUS, 0.0) / maxf(velocity.length(), 1.0) if velocity.dot(offset) > 0.0 else INF
 
 
+## Whether it gets to a point of `path`, places of the knight, in the next `within` seconds (Enemy.strikes()).
+func strikes(path: PackedVector2Array, within: float) -> bool:
+	if is_deflected:
+		return false
+	var size := Vector2.ONE * RADIUS * 2.0
+	var blow_at := func(time: float) -> Rect2:
+		return Rect2(global_position + velocity * time + Vector2(0.0, gravity * time * time / 2.0) - size / 2.0, size)
+	return Parry.lands_on(path, within, blow_at, func(from, to): return not Spell.ray(get_world_2d(), from, to).is_empty())
+
+
 ## Called by the wind when its front gets here. `way`: a unit vector.
 func deflect(way: Vector2) -> void:
 	is_deflected = true

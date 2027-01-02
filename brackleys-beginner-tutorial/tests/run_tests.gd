@@ -186,6 +186,7 @@ func _run() -> void:
 	await _scenario("swapped hands: the slash hurts an enemy that attacks, and doesn't stop it", _test_slash_attackers)
 	await _scenario("swapped hands: the critical slash pushes the others out of his way", _test_critical_push)
 	await _scenario("swapped hands: the start of the flight parries, and the slash dashes there, critical", _test_flight_parry)
+	await _scenario("swapped hands: the flight is a perfect dodge, whatever its direction", _test_flight_dodge)
 	await _scenario("swapped hands: in flames he flies and burns, once until he lands, and nothing hurts him", _test_flight)
 	await _scenario("swapped hands: the flight is the one that was shown", _test_flight_preview)
 	await _scenario("swapped hands: he flies down through thin platforms, never through solid ground", _test_flight_thin)
@@ -1208,6 +1209,49 @@ func _test_flight_parry() -> void:
 	_player().take_damage(20)
 	_check(_player().health == 100 and _player().is_flying(), "and protected too")
 	_check(await _wait_event("bones", "critical hit", 60) and is_instance_valid(_player()), "critical for who threw it")
+	settings.load_settings()
+
+
+## A perfect dodge: whatever the way he flies, if the blow lands on a point of it in time.
+func _test_flight_dodge() -> void:
+	var settings := root.get_node("Settings")
+	settings.set_tuning("hands/swapped", 1.0)
+	var ways := {away = Vector2.LEFT, up = Vector2.UP, back = Vector2(-1, -1).normalized()}
+	for kind: String in MELEE:
+		for way: String in ways:
+			for before: float in [0.03, 0.12, 0.3]:
+				var foe: Node2D = (await _foe(kind, 60, 0))[0]
+				var fire := _player().get_node("FireCaster")
+				_check(await _wait_until(func(): return foe.strike_in() <= before, 500), "%s attacks" % kind)
+				fire.cast(ways[way])
+				var met := await _wait_until(func(): return foe.is_helpless(), 14)
+				_check(met == (before < 0.15), "%s, %s, %.2f s before: %s" % [kind, way, before, "parried" if met else "not parried"])
+				_check(_player().health == 100, "%s, %s: unhurt" % [kind, way])
+				if met:
+					_player().get_node("WindCaster").press()
+					_player().get_node("WindCaster").release(Vector2.ZERO)
+					_check(await _wait_until(func(): return not is_instance_valid(foe) or foe.is_dead, 60), "%s, %s: and the critical hit" % [kind, way])
+	# The bone too.
+	for before: float in [0.03, 0.12, 0.3]:
+		var bones: Node2D = (await _foe("bones", 110, 0))[0]
+		await _bone_near(before)
+		_player().get_node("FireCaster").cast(Vector2.LEFT)
+		var met := await _wait_event("parry", "Bone parried", 12)
+		_check(met == (before < 0.15), "bone, %.2f s before: %s" % [before, "parried" if met else "not parried"])
+		_check(is_instance_valid(bones), "bones")
+	# Not an attack that goes somewhere else, or on the other side of a wall.
+	for walled: bool in [false, true]:
+		var made: Array = await _foe("maw", 60, 0)
+		var maw: Node2D = made[0]
+		await _wait_until(func(): return maw.strike_in() <= 0.05, 500)
+		if walled:
+			_add_block(Vector2(maw.global_position.x - 18.0, made[1].y - 20), Vector2(16, 40))
+			_player().global_position.x = maw.global_position.x - 36.0
+		else:
+			_player().global_position.x = maw.global_position.x + 30.0
+		await _frames(2)
+		_player().get_node("FireCaster").cast(Vector2.LEFT if walled else Vector2.RIGHT)
+		_check(not await _wait_until(func(): return maw.is_helpless(), 12), "not %s" % ("through a wall" if walled else "behind its back"))
 	settings.load_settings()
 
 

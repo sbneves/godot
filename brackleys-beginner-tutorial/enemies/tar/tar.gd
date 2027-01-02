@@ -101,6 +101,14 @@ func _blow_in(player: Player) -> float:
 	return minf(lands, _time_to(player, speed.length()))
 
 
+func _blow_at(player: Player, ahead: float, _since: float) -> Rect2:
+	var leap := _knock_velocity if phase == Phase.ATTACK else _leap_to(player)
+	if leap == Vector2.ZERO:
+		return Rect2()
+	var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+	return _hurt_area($HitBox, global_position + leap * ahead + Vector2(0.0, gravity * ahead * ahead / 2.0))
+
+
 func _on_landed() -> void:
 	super()
 	if is_dead or phase != Phase.ATTACK:

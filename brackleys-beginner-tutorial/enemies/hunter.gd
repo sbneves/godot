@@ -135,6 +135,26 @@ func strike_in() -> float:
 	return INF
 
 
+func strikes(path: PackedVector2Array, within: float) -> bool:
+	var player := _knight()
+	if player == null or not is_attacking() or not _is_on_camera():
+		return false
+	var blow_at := func(time: float) -> Rect2:
+		if phase == Phase.ATTACK:
+			return _blow_at(player, time, phase_time + time)
+		time -= windup_time - phase_time
+		return _blow_at(player, time, time) if time >= 0.0 else Rect2()
+	return Parry.lands_on(path, within, blow_at, _hits_solid)
+
+
+## The area of one of its HitBoxes when its feet are at `at`.
+func _hurt_area(box: HitBox, at: Vector2) -> Rect2:
+	var collision: CollisionShape2D = box.get_node("CollisionShape2D")
+	var area := collision.shape.get_rect()
+	area.position += at + box.position + collision.position
+	return area
+
+
 ## Seconds to cover the distance between their bodies at this speed.
 func _time_to(player: Player, pace: float) -> float:
 	return maxf(_to(player).length() - TOUCH, 0.0) / pace
@@ -265,8 +285,7 @@ func _is_one_way(hit: Dictionary) -> bool:
 # --- walking -----------------------------------------------------------------
 
 ## Whether the way ahead has ground and no wall.
-func _is_clear(side: int) -> bool:
-	var at := global_position
+func _is_clear(side: int, at := global_position) -> bool:
 	if side > 0 and at.x >= end_x:
 		return false
 	return not _hits_world(at + Vector2(0.0, -6.0), at + Vector2(side * WALL_DISTANCE, -6.0)) \
@@ -315,6 +334,12 @@ func _is_attack_over() -> bool:
 ## (INF = not anymore).
 func _blow_in(_player: Player) -> float:
 	return 0.0
+
+
+## Where its attack hurts `ahead` seconds after it starts or, when it has started, from now; that is `since`
+## seconds after the start. Empty = nowhere.
+func _blow_at(_player: Player, _ahead: float, _since: float) -> Rect2:
+	return Rect2()
 
 
 ## It is over, or was broken by a hit.

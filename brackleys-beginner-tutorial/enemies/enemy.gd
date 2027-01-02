@@ -243,6 +243,12 @@ func strike_in() -> float:
 	return INF
 
 
+## Whether its attack lands on a point of `path`, places of the knight, in the next `within` seconds.
+## For the parry of the flight (FireFlight).
+func strikes(_path: PackedVector2Array, _within: float) -> bool:
+	return false
+
+
 ## Its attack was met by the wind just in time (parry.gd): it stops where it is, or drops to the
 ## ground, and can't do anything until recover_from_parry() or take_critical().
 func be_parried() -> void:

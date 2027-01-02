@@ -113,6 +113,13 @@ func _blow_in(player: Player) -> float:
 	return _time_to(player, dive_speed)
 
 
+func _blow_at(player: Player, ahead: float, since: float) -> Rect2:
+	var dive := _dive if phase == Phase.ATTACK else _to(player).normalized() * dive_speed
+	if phase == Phase.ATTACK and since > _dive_time:
+		return Rect2()
+	return _hurt_area($HitBox, global_position + dive * ahead)
+
+
 ## Slows down and rises again.
 func _recover(delta: float) -> void:
 	_age += delta
