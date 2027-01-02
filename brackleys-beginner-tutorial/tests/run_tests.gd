@@ -184,6 +184,7 @@ func _run() -> void:
 	await _scenario("swapped hands: the pause menu of any level swaps spells, buttons and hands", _test_swap)
 	await _scenario("swapped hands: the wind slashes what is in front of him", _test_slash)
 	await _scenario("swapped hands: the slash hurts an enemy that attacks, and doesn't stop it", _test_slash_attackers)
+	await _scenario("swapped hands: the critical slash pushes the others out of his way", _test_critical_push)
 	await _scenario("swapped hands: the start of the flight parries, and the slash dashes there, critical", _test_flight_parry)
 	await _scenario("swapped hands: in flames he flies and burns, once until he lands, and nothing hurts him", _test_flight)
 	await _scenario("swapped hands: the flight is the one that was shown", _test_flight_preview)
@@ -1035,6 +1036,51 @@ func _test_slash_attackers() -> void:
 				if phase == 1 and not breaks:
 					_check(await _wait_until(func(): return foe.phase == 2, 60), "%s: and the blow comes" % what)
 				settings.load_settings()
+
+
+func _test_critical_push() -> void:
+	var settings := root.get_node("Settings")
+	# Places from the one he attacks; he ends up 18 px to the left of it. Behind him, over him, in between and beyond.
+	for kind: String in ["slime", "maw", "tar", "wraith", "bones"]:
+		for x: float in [-40.0, -26.0, -18.0, -9.0, 0.0, 30.0]:
+			var made: Array = await _foe("maw", 60, 0)
+			settings.set_tuning("hands/swapped", 1.0)
+			var player := _player()
+			var target: Node2D = made[0]
+			var other: Node2D = load("res://enemies/%s/%s.tscn" % [kind, kind]).instantiate()
+			other.position = target.position + Vector2(x, 0)
+			_level().add_child(other)
+			await _frames(3)
+			if kind != "slime":
+				other.set_phase(1)  # WINDUP
+			var hp: int = other.health
+			player.parry.start(target, player.get_node("FireCaster").current_spell())
+			player.get_node("WindCaster").press()
+			player.get_node("WindCaster").release(Vector2.ZERO)
+			await _wait_until(func(): return not player.is_lunging(), 60)
+			var what := "%s at %.0f" % [kind, x]
+			_check(target.is_dead and other.is_stunned() and (kind == "slime" or not other.is_attacking()), "%s: pushed, its attack over" % what)
+			await _frames(45)
+			_check(player.health == 100 and other.health == hp, "%s: nobody hurt (%d, %d)" % [what, player.health, other.health])
+	# Not the ones far away, behind a wall, or parried too.
+	var made: Array = await _foe("maw", 60, 0)
+	settings.set_tuning("hands/swapped", 1.0)
+	_add_block(made[1] + Vector2(84, -20), Vector2(8, 40))
+	var others := [_add_slime(made[1] + Vector2(100, 0)), _add_slime(made[1] + Vector2(-60, 0))]
+	var parried: Node2D = load("res://enemies/maw/maw.tscn").instantiate()
+	parried.position = made[1] + Vector2(30, 0)
+	_level().add_child(parried)
+	await _frames(3)
+	var spell: Node = _player().get_node("FireCaster").current_spell()
+	for foe: Node2D in [made[0], parried]:
+		_player().parry.start(foe, spell)
+	var slash := _player().get_node("WindCaster")
+	slash.press()
+	slash.release(Vector2.ZERO)
+	await _wait_until(func(): return not _player().is_lunging(), 60)
+	_check(others.all(func(slime): return not slime.is_stunned()), "not far away or behind a wall")
+	_check([made[0], parried].filter(func(foe): return is_instance_valid(foe) and foe.is_helpless()).size() == 1, "the other one he parried waits for its own")
+	settings.load_settings()
 
 
 ## Waits until the blow of `foe` is `before` seconds away, and flies at it.

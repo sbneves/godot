@@ -73,6 +73,8 @@ const COMBAT_ROWS := [
 	["slash/cooldown", "Slash cooldown", "From one slash to the next", 0.0, 3.0, 0.05, "s"],
 	["slash/breaks_attacks", "Slash breaks attacks", "Off: an enemy that attacks goes on", 0.0, 1.0, 1.0, ON_OFF],
 	["slash/dash_speed", "Critical dash speed", "To the enemy he parried", 100.0, 2000.0, 50.0, "px/s"],
+	["slash/critical_radius", "Critical push radius", "Others this near are pushed, 0 = none", 0.0, 150.0, 1.0, "px"],
+	["slash/critical_push", "Critical push", "Away from him, doesn't hurt", 5.0, 600.0, 5.0, "px/s"],
 	["flight/speed", "Flight speed", "In flames", 50.0, 800.0, 10.0, "px/s"],
 	["flight/flight_time", "Min flight time", "Quick tap", 0.05, 2.0, 0.01, "s"],
 	["flight/charged_flight_time", "Max flight time", "Full charge", 0.05, 3.0, 0.01, "s"],

@@ -7,7 +7,8 @@ extends WindSpell
 ## attacking is only hurt and goes on (asked for by the owner), unless `breaks_attacks`. It never
 ## parries: that is for the moving hand (asked for by the owner).
 ## The attack that follows a parry (asked for by the owner): not aimed, the wind carries him in a dash to the
-## helpless enemy, through anything, and there he slashes it, a critical hit.
+## helpless enemy, through anything, and there he slashes it, a critical hit. The blow pushes the others
+## around a little, out of his way, so that nothing hurts him right after it (asked for by the owner).
 
 @export var damage := 34
 @export var charged_damage := 90
@@ -16,6 +17,10 @@ extends WindSpell
 @export var slash_sheet: Texture2D
 ## Of the dash to the one he parried, px per real second: as fast in slow motion.
 @export var dash_speed := 700.0
+## The critical hit pushes the enemies this near to it, px, away from him, without hurting them: px/s, to the
+## side and up. Each one feels it by its weight (Enemy.pushed()).
+@export var critical_radius := 56.0
+@export var critical_push := Vector2(190, -130)
 
 ## Seconds until the blade gets to the other side, as in wind_slash.mjs.
 const SWING_TIME := 0.12
@@ -139,6 +144,7 @@ func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 	if enemy.is_helpless():
 		Parry.show_critical(enemy, global_position.direction_to(enemy.global_position + ENEMY_MIDDLE), Parry.WIND_CRITICAL)
 		enemy.take_critical(dealt, self, side)
+		_push_around(enemy)
 		return
 	enemy.spread_fire()
 	if enemy.is_attacking() and not breaks_attacks and dealt < enemy.health:
@@ -150,6 +156,24 @@ func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 		enemy.arm_slam({gust = get_instance_id(), charge = charge, min_speed = slam_min_speed, transfer = bump_transfer})
 	if charge == 0.0:
 		get_tree().call_group("spell_caster", "count_hits", 1)
+
+
+## It stops their attacks too: a blow on its way would still land. Walls protect them, and the ones he parried
+## stay where they are, for their own critical hit.
+func _push_around(target: Enemy) -> void:
+	var middle := target.global_position + ENEMY_MIDDLE
+	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy == target or enemy.is_dead or enemy.is_helpless():
+			continue
+		var place := enemy.global_position + ENEMY_MIDDLE
+		if place.distance_to(middle) > critical_radius or ray(get_world_2d(), middle, place):
+			continue
+		_caught[enemy.get_instance_id()] = true  # not by the rest of this slash
+		# Seen from him, right beside it: one in between would land on him.
+		var away := signf(place.x - knight.global_position.x)
+		if away == 0.0:
+			away = signf(middle.x - knight.global_position.x)
+		enemy.take_hit(0, self, enemy.pushed(Vector2(critical_push.x * away, critical_push.y)))
 
 
 func _draw_cone(world: World2D, origin: Vector2, reach: float, half: float) -> void:
