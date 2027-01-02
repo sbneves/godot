@@ -1042,7 +1042,7 @@ func _test_critical_push() -> void:
 	var settings := root.get_node("Settings")
 	# Places from the one he attacks; he ends up 18 px to the left of it. Behind him, over him, in between and beyond.
 	for kind: String in ["slime", "maw", "tar", "wraith", "bones"]:
-		for x: float in [-40.0, -26.0, -18.0, -9.0, 0.0, 30.0]:
+		for x: float in [-40.0, -26.0, -18.0, -9.0, 0.0, 24.0]:
 			var made: Array = await _foe("maw", 60, 0)
 			settings.set_tuning("hands/swapped", 1.0)
 			var player := _player()
@@ -1059,14 +1059,27 @@ func _test_critical_push() -> void:
 			player.get_node("WindCaster").release(Vector2.ZERO)
 			await _wait_until(func(): return not player.is_lunging(), 60)
 			var what := "%s at %.0f" % [kind, x]
-			_check(target.is_dead and other.is_stunned() and (kind == "slime" or not other.is_attacking()), "%s: pushed, its attack over" % what)
+			_check(target.is_dead and other.is_stunned() and (kind == "slime" or not other.is_attacking()), "%s: pushed, its attack over (%.0f px from him)" % [what, other.position.distance_to(player.position)])
 			await _frames(45)
 			_check(player.health == 100 and other.health == hp, "%s: nobody hurt (%d, %d)" % [what, player.health, other.health])
-	# Not the ones far away, behind a wall, or parried too.
+	# As far behind him as ahead, however near the one he attacks; not farther away or behind a wall.
+	for place: Array in [[-50.0, false, true], [50.0, false, true], [-62.0, false, false], [62.0, false, false], [50.0, true, false]]:
+		var made: Array = await _foe("maw", 60, 20)
+		settings.set_tuning("hands/swapped", 1.0)
+		made[0].set_physics_process(false)
+		var slime := _add_slime(made[1] + Vector2(42.0 + place[0], 0))
+		slime.speed = 0.0
+		if place[1]:
+			_add_block(made[1] + Vector2(76, -20), Vector2(8, 40))
+		await _frames(3)
+		_player().parry.start(made[0], _player().get_node("FireCaster").current_spell())
+		_player().get_node("WindCaster").press()
+		_player().get_node("WindCaster").release(Vector2.ZERO)
+		await _wait_until(func(): return not _player().is_lunging(), 60)
+		_check(made[0].is_dead and slime.is_stunned() == place[2], "%.0f px from him%s: %s (he is at %.0f)" % [place[0], ", behind a wall" if place[1] else "", "pushed" if place[2] else "not pushed", _player().global_position.x - made[1].x])
+	# Nor one he parried too.
 	var made: Array = await _foe("maw", 60, 0)
 	settings.set_tuning("hands/swapped", 1.0)
-	_add_block(made[1] + Vector2(84, -20), Vector2(8, 40))
-	var others := [_add_slime(made[1] + Vector2(100, 0)), _add_slime(made[1] + Vector2(-60, 0))]
 	var parried: Node2D = load("res://enemies/maw/maw.tscn").instantiate()
 	parried.position = made[1] + Vector2(30, 0)
 	_level().add_child(parried)
@@ -1078,7 +1091,6 @@ func _test_critical_push() -> void:
 	slash.press()
 	slash.release(Vector2.ZERO)
 	await _wait_until(func(): return not _player().is_lunging(), 60)
-	_check(others.all(func(slime): return not slime.is_stunned()), "not far away or behind a wall")
 	_check([made[0], parried].filter(func(foe): return is_instance_valid(foe) and foe.is_helpless()).size() == 1, "the other one he parried waits for its own")
 	settings.load_settings()
 

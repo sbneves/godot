@@ -17,7 +17,7 @@ extends WindSpell
 @export var slash_sheet: Texture2D
 ## Of the dash to the one he parried, px per real second: as fast in slow motion.
 @export var dash_speed := 700.0
-## The critical hit pushes the enemies this near to it, px, away from him, without hurting them: px/s, to the
+## The critical hit pushes the enemies this near to him, px, all around, away from him, without hurting them: px/s, to the
 ## side and up. Each one feels it by its weight (Enemy.pushed()).
 @export var critical_radius := 56.0
 @export var critical_push := Vector2(190, -130)
@@ -161,7 +161,7 @@ func _affect_enemy(enemy: Enemy, side: float, distance: float) -> void:
 ## It stops their attacks too: a blow on its way would still land. Walls protect them, and the ones he parried
 ## stay where they are, for their own critical hit.
 func _push_around(target: Enemy) -> void:
-	var middle := target.global_position + ENEMY_MIDDLE
+	var middle := knight.global_position + Player.BODY_MIDDLE
 	for enemy: Enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy == target or enemy.is_dead or enemy.is_helpless():
 			continue
@@ -169,10 +169,9 @@ func _push_around(target: Enemy) -> void:
 		if place.distance_to(middle) > critical_radius or ray(get_world_2d(), middle, place):
 			continue
 		_caught[enemy.get_instance_id()] = true  # not by the rest of this slash
-		# Seen from him, right beside it: one in between would land on him.
-		var away := signf(place.x - knight.global_position.x)
+		var away := signf(place.x - middle.x)
 		if away == 0.0:
-			away = signf(middle.x - knight.global_position.x)
+			away = signf(target.global_position.x - middle.x)
 		enemy.take_hit(0, self, enemy.pushed(Vector2(critical_push.x * away, critical_push.y)))
 
 
